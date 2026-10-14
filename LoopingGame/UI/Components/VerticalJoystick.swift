@@ -1,0 +1,38 @@
+import SwiftUI
+
+/// Arcade-style vertical stick. Drag up/down to set `value` in -1...1 (up is positive);
+/// it springs back to 0 when released.
+struct VerticalJoystick: View {
+    @Binding var value: Double
+    var height: CGFloat = 170
+    var width: CGFloat = 64
+
+    @State private var isDragging = false
+
+    var body: some View {
+        let travel = (height - width) / 2
+        ZStack {
+            Capsule().fill(Theme.surface)
+            Capsule().stroke(Theme.surfaceStrong, lineWidth: 2)
+            Image(systemName: "chevron.up").offset(y: -height / 2 + 16).foregroundStyle(Theme.mutedInk)
+            Image(systemName: "chevron.down").offset(y: height / 2 - 16).foregroundStyle(Theme.mutedInk)
+            Circle()
+                .fill(Theme.accent)
+                .frame(width: width - 8, height: width - 8)
+                .offset(y: -value * travel)
+        }
+        .frame(width: width, height: height)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    if !isDragging { isDragging = true; Haptics.tap() }
+                    value = max(-1, min(1, -drag.translation.height / travel))
+                }
+                .onEnded { _ in
+                    isDragging = false
+                    withAnimation(.spring(duration: 0.2)) { value = 0 }
+                }
+        )
+    }
+}

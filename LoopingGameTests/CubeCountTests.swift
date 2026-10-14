@@ -1,0 +1,179 @@
+import Testing
+@testable import LoopingGame
+
+struct CubeCountTests {
+    static let difficulties: [Double] = [0, 0.35, 0.7, 1]
+
+    @Test func generatorInvariantsHoldOverManySeeds() {
+        var styleCounts: [CubeCountStyle: Int] = [:]
+        for difficulty in Self.difficulties {
+            let params = CubeCountGenerator.parameters(difficulty: difficulty)
+            for seed in 0..<500 as Range<UInt64> {
+                var rng = SeededRNG(seed: seed &* 7919 &+ UInt64(difficulty * 1000))
+                let puzzle = CubeCountGenerator.generate(difficulty: difficulty, rng: &rng)
+                styleCounts[puzzle.style, default: 0] += 1
+                #expect(puzzle.size == params.size)
+                #expect(puzzle.heights.count == puzzle.size * puzzle.size)
+                #expect(puzzle.count == puzzle.heights.reduce(0, +))
+                #expect(CubeCountGenerator.absoluteCountRange.contains(puzzle.count))
+                #expect(params.countRange.contains(puzzle.count))
+                #expect(puzzle.heights.allSatisfy { (0...params.maxHeight).contains($0) })
+                #expect(puzzle.heights.filter { $0 > 0 }.count >= 3)
+                #expect(CubeCountFairness.isFair(puzzle), "seed \(seed) difficulty \(difficulty)")
+            }
+        }
+        // Variety: every primary style shows up, and the fallback is rare.
+        let total = styleCounts.values.reduce(0, +)
+        print("CubeCount style distribution:", styleCounts.sorted { $0.key.rawValue < $1.key.rawValue })
+        for style in CubeCountStyle.primary {
+            #expect(styleCounts[style, default: 0] > total / 40, "style \(style) too rare")
+        }
+        #expect(styleCounts[.staircase, default: 0] < total / 20)
+    }
+
+    @Test func generatorIsDeterministic() {
+        var a = SeededRNG(seed: 99), b = SeededRNG(seed: 99)
+        #expect(CubeCountGenerator.generate(difficulty: 0.35, rng: &a) == CubeCountGenerator.generate(difficulty: 0.35, rng: &b))
+    }
+
+    @Test func puzzlesVaryAcrossSeeds() {
+        var layouts = Set<[Int]>()
+        for seed in 0..<200 as Range<UInt64> {
+            var rng = SeededRNG(seed: seed)
+            layouts.insert(CubeCountGenerator.generate(difficulty: 0.35, rng: &rng).heights)
+        }
+        #expect(layouts.count > 190)
+    }
+
+    @Test func difficultyGrowsFootprintAndCount() {
+        let easy = CubeCountGenerator.parameters(difficulty: 0)
+        let hard = CubeCountGenerator.parameters(difficulty: 1)
+        #expect(easy.size == 4 && hard.size == 6)
+        #expect(easy.countRange.lowerBound == 15 && hard.countRange.upperBound == 40)
+        #expect(easy.countRange.upperBound < hard.countRange.upperBound)
+    }
+
+    @Test func staircaseFallbackIsAlwaysFair() {
+        for seed in 0..<300 as Range<UInt64> {
+            var rng = SeededRNG(seed: seed)
+            for difficulty in Self.difficulties {
+                let params = CubeCountGenerator.parameters(difficulty: difficulty)
+                var grid = CubeCountHeightGrid(size: params.size, maxHeight: params.maxHeight)
+                let target = Int.random(in: params.countRange, using: &rng)
+                CubeCountGenerator.buildStaircase(into: &grid, target: target, rng: &rng)
+                let puzzle = CubeCountPuzzle(size: params.size, heights: grid.heights, style: .staircase)
+                #expect(puzzle.count == target)
+                #expect(CubeCountFairness.isFair(puzzle))
+            }
+        }
+    }
+
+    // MARK: Fairness rule
+
+    private func puzzle(_ rows: [[Int]]) -> CubeCountPuzzle {
+        CubeCountPuzzle(size: rows.count, heights: rows.flatMap { $0 }, style: .blocks)
+    }
+
+    @Test func lonelyColumnIsFullyVisible() {
+        let p = puzzle([[0, 0, 0], [0, 3, 0], [0, 0, 0]])
+        let vis = CubeCountVisibility(puzzle: p)
+        #expect(vis.fraction(x: 1, y: 1, z: 2, face: .top) > 0.95)
+        for z in 0..<3 {
+            #expect(vis.fraction(x: 1, y: 1, z: z, face: .left) > 0.95)
+            #expect(vis.fraction(x: 1, y: 1, z: z, face: .right) > 0.95)
+        }
+        #expect(CubeCountFairness.isFair(p))
+    }
+
+    @Test func columnHiddenBehindTallerFrontColumnIsUnfair() {
+        // (0,0) height 1 sits directly behind (1,1) height 4 along the view direction.
+        let p = puzzle([[1, 0, 0], [0, 4, 0], [0, 0, 0]])
+        let vis = CubeCountVisibility(puzzle: p)
+        #expect(vis.fraction(x: 0, y: 0, z: 0, face: .top) < 0.1)
+        #expect(!CubeCountFairness.isFair(p))
+    }
+
+    @Test func backColumnPeekingOverEqualWallIsFair() {
+        // (0,0) height 3 rises one cube above a wall of 2s; that top cube's sides are in plain view.
+        let p = puzzle([[3, 2, 0], [2, 2, 0], [0, 0, 0]])
+        let vis = CubeCountVisibility(puzzle: p)
+        #expect(vis.fraction(x: 0, y: 0, z: 2, face: .top) > 0.95)
+        #expect(vis.fraction(x: 0, y: 0, z: 2, face: .left) > 0.95)
+        #expect(CubeCountFairness.isFair(p))
+    }
+
+    @Test func topVisibleButSidesHiddenIsUnfair() {
+        // (0,0) height 4 shows its top, but the diagonal 3-tower hides the lower side faces it would
+        // need to be measured against its 1-high neighbours, so its height is ambiguous.
+        let q = puzzle([[4, 1, 0], [1, 3, 0], [0, 0, 0]])
+        let vis = CubeCountVisibility(puzzle: q)
+        #expect(vis.fraction(x: 0, y: 0, z: 3, face: .top) > 0.95)
+        #expect(vis.fraction(x: 0, y: 0, z: 1, face: .right) < 0.1)
+        #expect(!CubeCountFairness.isFair(q))
+    }
+
+    @Test func monotoneStaircaseIsFair() {
+        #expect(CubeCountFairness.isFair(puzzle([[4, 3, 2, 1], [3, 3, 2, 1], [2, 2, 1, 0], [1, 1, 0, 0]])))
+    }
+
+    @Test func exposedFacesAreInPainterOrder() {
+        let p = puzzle([[2, 1], [1, 3]])
+        let faces = CubeIso.exposedFaces(p)
+        let depths = faces.map { $0.x + $0.y + $0.z }
+        #expect(depths == depths.sorted())
+        // Hidden internal faces are not drawn: (0,0) level 0 right face touches (1,0).
+        #expect(!faces.contains(CubeIso.FaceRef(x: 0, y: 0, z: 0, face: .right)))
+        #expect(faces.contains(CubeIso.FaceRef(x: 0, y: 0, z: 1, face: .right)))
+    }
+
+    // MARK: Model
+
+    private func model(count: Int) -> CubeCountModel {
+        var heights = Array(repeating: 0, count: 16)
+        var remaining = count
+        var i = 0
+        while remaining > 0 { let add = min(4, remaining); heights[i] = add; remaining -= add; i += 1 }
+        return CubeCountModel(puzzle: CubeCountPuzzle(size: 4, heights: heights, style: .blocks))
+    }
+
+    @Test func correctCountWins() {
+        var m = model(count: 23)
+        m.press(.digit(2))
+        m.confirm()
+        #expect(m.outcome == .lost)  // "2" is a prefix of 23, so confirm matters
+
+        var n = model(count: 23)
+        n.press(.digit(2))
+        n.press(.digit(3))
+        #expect(n.outcome == .playing)
+        n.confirm()
+        #expect(n.outcome == .won)
+    }
+
+    @Test func wrongCountLoses() {
+        var m = model(count: 23)
+        m.press(.digit(3))
+        m.press(.digit(2))
+        m.confirm()
+        #expect(m.outcome == .lost)
+    }
+
+    @Test func entryRulesAndDelete() {
+        var m = model(count: 17)
+        m.confirm()
+        #expect(m.outcome == .playing)  // nothing entered
+        m.press(.digit(0))
+        #expect(m.entry.isEmpty)  // no leading zero
+        m.press(.symbol(.circle))
+        #expect(m.entry.isEmpty)
+        m.press(.digit(1)); m.press(.digit(8)); m.press(.digit(9))
+        #expect(m.enteredValue == 18)  // capped at two digits
+        m.delete()
+        m.press(.digit(7))
+        #expect(m.enteredValue == 17)
+        m.confirm()
+        #expect(m.outcome == .won)
+        m.delete()
+        #expect(m.enteredValue == 17)  // locked after the result
+    }
+}

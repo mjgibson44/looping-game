@@ -1,0 +1,55 @@
+name: LoopingGame
+options:
+  bundleIdPrefix: com.mgibson
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  LoopingGame:
+    type: application
+    platform: iOS
+    sources:
+      - path: LoopingGame
+        type: syncedFolder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mgibson.loopinggame
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Looping
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UIStatusBarHidden: NO
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: YP8F3MJ2Y3
+  LoopingGameTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: LoopingGameTests
+        type: syncedFolder
+    dependencies:
+      - target: LoopingGame
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.mgibson.loopinggame.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LoopingGame.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LoopingGame"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  LoopingGame:
+    build:
+      targets:
+        LoopingGame: all
+        LoopingGameTests: [test]
+    test:
+      targets:
+        - LoopingGameTests

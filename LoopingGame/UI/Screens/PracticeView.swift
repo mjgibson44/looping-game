@@ -1,0 +1,116 @@
+import SwiftUI
+
+/// Play any single mini game with no time bank. Used for testing and tuning.
+struct PracticeView: View {
+    let onExit: () -> Void
+    @State private var difficulty = DifficultyCurve.baseline
+    @State private var selected: MiniGameID?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading) {
+                        Text("Difficulty \(difficulty, format: .number.precision(.fractionLength(2)))")
+                        Slider(value: $difficulty, in: 0...1)
+                    }
+                }
+                Section {
+                    ForEach(MiniGameRegistry.all) { game in
+                        Button(game.title) { selected = game.id }
+                            .foregroundStyle(Theme.ink)
+                    }
+                }
+            }
+            .navigationTitle("Practice")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done", action: onExit)
+                }
+            }
+        }
+        // Full-screen cover rather than a push, so in-game drags can't trigger swipe-back.
+        .fullScreenCover(item: $selected) { id in
+            NavigationStack {
+                PracticeGameView(descriptor: MiniGameRegistry.descriptor(for: id), difficulty: difficulty)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { selected = nil }
+                        }
+                    }
+            }
+            .defersSystemGestures(on: .bottom)
+        }
+    }
+}
+
+private struct PracticeGameView: View {
+    let descriptor: MiniGameDescriptor
+    let difficulty: Double
+
+    @State private var attempt = 0
+    @State private var seed = UInt64.random(in: .min ... .max)
+    @State private var result: MiniGameResult?
+    @State private var penalties: TimeInterval = 0
+
+    var body: some View {
+        ZStack {
+            if let result {
+                VStack(spacing: 24) {
+                    ResultCard(result: result, delta: result == .success ? descriptor.reward : -3)
+                    Text("Seed \(String(seed, radix: 16))")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(Theme.mutedInk)
+                    HStack {
+                        Button("Same puzzle") { restart(newSeed: false) }
+                            .buttonStyle(.bordered)
+                        Button("Next") { restart(newSeed: true) }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .controlSize(.large)
+                }
+            } else {
+                descriptor.makeView(context)
+                    .id(attempt)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
+        .navigationTitle(descriptor.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if penalties > 0 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Text(String(format: "−%.0fs", penalties))
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(Theme.failure)
+                }
+            }
+        }
+    }
+
+    private var context: MiniGameContext {
+        let attempt = attempt
+        return MiniGameContext(
+            difficulty: difficulty,
+            seed: seed,
+            finish: { outcome in
+                guard self.attempt == attempt, self.result == nil else { return }
+                outcome == .success ? Haptics.success() : Haptics.failure()
+                self.result = outcome
+            },
+            penalize: { seconds in
+                guard self.attempt == attempt else { return }
+                Haptics.warning()
+                self.penalties += seconds
+            }
+        )
+    }
+
+    private func restart(newSeed: Bool) {
+        if newSeed { seed = UInt64.random(in: .min ... .max) }
+        penalties = 0
+        result = nil
+        attempt += 1
+    }
+}

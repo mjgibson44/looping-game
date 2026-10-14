@@ -1,0 +1,273 @@
+import Foundation
+
+enum CubeCountStyle: String, CaseIterable {
+    case terraces, pyramid, towers, lShape, steps, blocks
+    /// Monotone staircase rising toward the back corner. Always fair; used only as a fallback.
+    case staircase
+
+    static let primary: [CubeCountStyle] = [.terraces, .pyramid, .towers, .lShape, .steps, .blocks]
+}
+
+/// A heightmap of solid cube columns on a size × size footprint.
+struct CubeCountPuzzle: Equatable {
+    let size: Int
+    /// Row-major: index = y * size + x.
+    let heights: [Int]
+    let style: CubeCountStyle
+
+    var count: Int { heights.reduce(0, +) }
+
+    /// 0 outside the footprint.
+    func height(x: Int, y: Int) -> Int {
+        guard x >= 0, y >= 0, x < size, y < size else { return 0 }
+        return heights[y * size + x]
+    }
+}
+
+enum CubeCountGenerator {
+    static let absoluteCountRange = 15...40
+
+    struct Parameters: Equatable {
+        let size: Int
+        let maxHeight: Int
+        let countRange: ClosedRange<Int>
+    }
+
+    static func parameters(difficulty: Double) -> Parameters {
+        Parameters(
+            size: Int.lerp(4, 6, difficulty),
+            maxHeight: Int.lerp(4, 6, difficulty),
+            countRange: Int.lerp(15, 26, difficulty)...Int.lerp(22, 40, difficulty)
+        )
+    }
+
+    static let maxAttempts = 80
+
+    static func generate(difficulty: Double, rng: inout SeededRNG) -> CubeCountPuzzle {
+        let params = parameters(difficulty: difficulty)
+        for _ in 0..<maxAttempts {
+            let style = CubeCountStyle.primary.randomElement(using: &rng)!
+            let target = Int.random(in: params.countRange, using: &rng)
+            var grid = CubeCountHeightGrid(size: params.size, maxHeight: params.maxHeight)
+            build(style, into: &grid, target: target, rng: &rng)
+            grid.adjust(toCount: target, rng: &rng)
+            guard grid.count == target, grid.nonEmptyColumns >= 3 else { continue }
+            // Fairness depends on which way the pile faces, so try its four mirror images.
+            for flip in [0, 1, 2, 3].shuffled(using: &rng) {
+                let puzzle = CubeCountPuzzle(size: params.size, heights: grid.mirrored(flip), style: style)
+                if CubeCountFairness.isFair(puzzle) { return puzzle }
+            }
+        }
+        // Fallback: always fair by construction.
+        let target = Int.random(in: params.countRange, using: &rng)
+        var grid = CubeCountHeightGrid(size: params.size, maxHeight: params.maxHeight)
+        buildStaircase(into: &grid, target: target, rng: &rng)
+        return CubeCountPuzzle(size: params.size, heights: grid.heights, style: .staircase)
+    }
+
+    // MARK: - Styles
+
+    private static func build(_ style: CubeCountStyle, into grid: inout CubeCountHeightGrid, target: Int, rng: inout SeededRNG) {
+        switch style {
+        case .terraces: buildTerraces(into: &grid, target: target, rng: &rng)
+        case .pyramid: buildPyramid(into: &grid, rng: &rng)
+        case .towers: buildTowers(into: &grid, rng: &rng)
+        case .lShape: buildLShape(into: &grid, rng: &rng)
+        case .steps: buildSteps(into: &grid, rng: &rng)
+        case .blocks: buildBlocks(into: &grid, target: target, rng: &rng)
+        case .staircase: buildStaircase(into: &grid, target: target, rng: &rng)
+        }
+    }
+
+    /// A random walk that drops a cube wherever it goes: clumpy, organic terraces.
+    private static func buildTerraces(into grid: inout CubeCountHeightGrid, target: Int, rng: inout SeededRNG) {
+        let n = grid.size
+        var x = Int.random(in: 0..<n, using: &rng), y = Int.random(in: 0..<n, using: &rng)
+        var guardSteps = 0
+        while grid.count < target, guardSteps < 2000 {
+            guardSteps += 1
+            if grid[x, y] < grid.maxHeight { grid[x, y] += 1 }
+            if rng.chance(0.7) {
+                let (dx, dy) = [(1, 0), (-1, 0), (0, 1), (0, -1)].randomElement(using: &rng)!
+                x = min(n - 1, max(0, x + dx))
+                y = min(n - 1, max(0, y + dy))
+            }
+        }
+    }
+
+    /// Pyramid (diamond rings) or ziggurat (square rings) around a peak.
+    private static func buildPyramid(into grid: inout CubeCountHeightGrid, rng: inout SeededRNG) {
+        let n = grid.size
+        let cx = Int.random(in: 0..<n, using: &rng), cy = Int.random(in: 0..<n, using: &rng)
+        let peak = Int.random(in: max(2, grid.maxHeight - 1)...grid.maxHeight, using: &rng)
+        let ziggurat = rng.chance(0.5)
+        for y in 0..<n {
+            for x in 0..<n {
+                let dx = abs(x - cx), dy = abs(y - cy)
+                let distance = ziggurat ? max(dx, dy) : dx + dy
+                grid[x, y] = max(0, peak - distance)
+            }
+        }
+    }
+
+    /// A handful of separate towers.
+    private static func buildTowers(into grid: inout CubeCountHeightGrid, rng: inout SeededRNG) {
+        let n = grid.size
+        let towerCount = Int.random(in: 3...min(7, n + 1), using: &rng)
+        let cells = Array(0..<(n * n)).shuffled(using: &rng).prefix(towerCount)
+        for cell in cells {
+            grid.heights[cell] = Int.random(in: 2...grid.maxHeight, using: &rng)
+        }
+    }
+
+    /// Two walls meeting at a corner, one or two cubes thick.
+    private static func buildLShape(into grid: inout CubeCountHeightGrid, rng: inout SeededRNG) {
+        let n = grid.size
+        let thickness = Int.random(in: 1...2, using: &rng)
+        let cx = Int.random(in: 0...(n - thickness), using: &rng)
+        let cy = Int.random(in: 0...(n - thickness), using: &rng)
+        let base = Int.random(in: 1...grid.maxHeight, using: &rng)
+        let armX = Int.random(in: 2...n, using: &rng)
+        let armY = Int.random(in: 2...n, using: &rng)
+        let flipX = rng.chance(0.5), flipY = rng.chance(0.5)
+        for i in 0..<armX {
+            for t in 0..<thickness {
+                let x = flipX ? cx - i : cx + i
+                let wobble = Int.random(in: -1...1, using: &rng)
+                grid.setClamped(x, cy + t, base + wobble)
+            }
+        }
+        for i in 0..<armY {
+            for t in 0..<thickness {
+                let y = flipY ? cy - i : cy + i
+                let wobble = Int.random(in: -1...1, using: &rng)
+                grid.setClamped(cx + t, y, base + wobble)
+            }
+        }
+    }
+
+    /// A staircase along one axis or the diagonal, over a sub-rectangle of the footprint.
+    private static func buildSteps(into grid: inout CubeCountHeightGrid, rng: inout SeededRNG) {
+        let n = grid.size
+        let w = Int.random(in: 2...n, using: &rng), d = Int.random(in: 2...n, using: &rng)
+        let ox = Int.random(in: 0...(n - w), using: &rng), oy = Int.random(in: 0...(n - d), using: &rng)
+        let axis = Int.random(in: 0...2, using: &rng)
+        let ascending = rng.chance(0.5)
+        let start = Int.random(in: 1...2, using: &rng)
+        for y in 0..<d {
+            for x in 0..<w {
+                var t: Int
+                switch axis {
+                case 0: t = x
+                case 1: t = y
+                default: t = (x + y) / 2
+                }
+                let span = axis == 0 ? w - 1 : (axis == 1 ? d - 1 : (w + d - 2) / 2)
+                if !ascending { t = span - t }
+                grid.setClamped(ox + x, oy + y, start + t)
+            }
+        }
+    }
+
+    /// Rectangular boxes stacked on each other.
+    private static func buildBlocks(into grid: inout CubeCountHeightGrid, target: Int, rng: inout SeededRNG) {
+        let n = grid.size
+        var guardSteps = 0
+        while grid.count < target, guardSteps < 40 {
+            guardSteps += 1
+            let w = Int.random(in: 1...min(3, n), using: &rng), d = Int.random(in: 1...min(3, n), using: &rng)
+            let ox = Int.random(in: 0...(n - w), using: &rng), oy = Int.random(in: 0...(n - d), using: &rng)
+            let boxHeight = Int.random(in: 1...2, using: &rng)
+            for y in oy..<(oy + d) {
+                for x in ox..<(ox + w) {
+                    grid.setClamped(x, y, grid[x, y] + boxHeight)
+                }
+            }
+        }
+    }
+
+    /// Heights never increase toward the viewer (+x, +y), so every top and every exposed side is in
+    /// plain sight. Grown one cube at a time to hit the exact target.
+    static func buildStaircase(into grid: inout CubeCountHeightGrid, target: Int, rng: inout SeededRNG) {
+        let n = grid.size
+        while grid.count < target {
+            var candidates: [Int] = []
+            for y in 0..<n {
+                for x in 0..<n {
+                    let h = grid[x, y]
+                    guard h < grid.maxHeight else { continue }
+                    if x > 0, grid[x - 1, y] <= h { continue }
+                    if y > 0, grid[x, y - 1] <= h { continue }
+                    candidates.append(y * n + x)
+                }
+            }
+            guard let cell = candidates.randomElement(using: &rng) else { return }
+            grid.heights[cell] += 1
+        }
+    }
+}
+
+/// Mutable heightmap used while building a puzzle.
+struct CubeCountHeightGrid {
+    let size: Int
+    let maxHeight: Int
+    var heights: [Int]
+
+    init(size: Int, maxHeight: Int) {
+        self.size = size
+        self.maxHeight = maxHeight
+        heights = Array(repeating: 0, count: size * size)
+    }
+
+    var count: Int { heights.reduce(0, +) }
+    var nonEmptyColumns: Int { heights.filter { $0 > 0 }.count }
+
+    subscript(x: Int, y: Int) -> Int {
+        get { heights[y * size + x] }
+        set { heights[y * size + x] = newValue }
+    }
+
+    /// Mirror image: bit 0 flips x, bit 1 flips y. (Swapping x and y never changes fairness: the view is symmetric.)
+    func mirrored(_ flip: Int) -> [Int] {
+        var result = heights
+        for y in 0..<size {
+            for x in 0..<size {
+                let sx = flip & 1 != 0 ? size - 1 - x : x
+                let sy = flip & 2 != 0 ? size - 1 - y : y
+                result[y * size + x] = heights[sy * size + sx]
+            }
+        }
+        return result
+    }
+
+    mutating func setClamped(_ x: Int, _ y: Int, _ value: Int) {
+        guard x >= 0, y >= 0, x < size, y < size else { return }
+        self[x, y] = min(maxHeight, max(0, value))
+    }
+
+    /// Nudges single cubes on or off until the total matches, keeping the overall shape.
+    mutating func adjust(toCount target: Int, rng: inout SeededRNG) {
+        while count > target {
+            let filled = heights.indices.filter { heights[$0] > 0 }
+            // Prefer trimming the tallest columns so the silhouette stays tidy.
+            let tallest = filled.map { heights[$0] }.max() ?? 0
+            let pool = rng.chance(0.6) ? filled.filter { heights[$0] == tallest } : filled
+            guard let cell = pool.randomElement(using: &rng) else { return }
+            heights[cell] -= 1
+        }
+        while count < target {
+            let growable = heights.indices.filter { cell in
+                guard heights[cell] < maxHeight else { return false }
+                if heights[cell] > 0 { return true }
+                let x = cell % size, y = cell / size
+                return [(1, 0), (-1, 0), (0, 1), (0, -1)].contains { dx, dy in
+                    let nx = x + dx, ny = y + dy
+                    return nx >= 0 && ny >= 0 && nx < size && ny < size && self[nx, ny] > 0
+                }
+            }
+            let pool = growable.isEmpty ? heights.indices.filter { heights[$0] < maxHeight } : growable
+            guard let cell = pool.randomElement(using: &rng) else { return }
+            heights[cell] += 1
+        }
+    }
+}

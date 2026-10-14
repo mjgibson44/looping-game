@@ -1,0 +1,106 @@
+import Testing
+@testable import LoopingGame
+
+struct MemorySequenceTests {
+    static let difficulties: [Double] = [0, 0.35, 0.7, 1]
+
+    private func isSymbol(_ token: PadToken) -> Bool {
+        if case .symbol = token { return true }
+        return false
+    }
+
+    @Test func generatorInvariantsHoldOverManySeeds() {
+        for difficulty in Self.difficulties {
+            let params = MemorySequenceGenerator.parameters(difficulty: difficulty)
+            for seed in 0..<600 as Range<UInt64> {
+                var rng = SeededRNG(seed: seed)
+                let puzzle = MemorySequenceGenerator.generate(difficulty: difficulty, rng: &rng)
+                #expect(puzzle.tokens.count == 10)
+                #expect(puzzle.tokens.allSatisfy { MemorySequenceGenerator.alphabet.contains($0) })
+                #expect(params.symbolCount.contains(puzzle.tokens.filter(isSymbol).count))
+                for i in 2..<puzzle.tokens.count {
+                    #expect(!(puzzle.tokens[i] == puzzle.tokens[i - 1] && puzzle.tokens[i] == puzzle.tokens[i - 2]))
+                }
+                #expect(puzzle.studyDuration > 0)
+            }
+        }
+    }
+
+    @Test func studyTimeShrinksWithDifficulty() {
+        let easy = MemorySequenceGenerator.parameters(difficulty: 0).studyDuration
+        let normal = MemorySequenceGenerator.parameters(difficulty: 0.35).studyDuration
+        let hard = MemorySequenceGenerator.parameters(difficulty: 1).studyDuration
+        #expect(easy > normal && normal > hard)
+        #expect(hard >= 3)
+    }
+
+    @Test func usesEveryTokenAcrossSeeds() {
+        var seen = Set<PadToken>()
+        for seed in 0..<300 as Range<UInt64> {
+            var rng = SeededRNG(seed: seed)
+            seen.formUnion(MemorySequenceGenerator.generate(difficulty: 0.35, rng: &rng).tokens)
+        }
+        #expect(seen.count == 14)
+    }
+
+    private func makeModel(seed: UInt64 = 3) -> MemorySequenceModel {
+        var rng = SeededRNG(seed: seed)
+        return MemorySequenceModel(puzzle: MemorySequenceGenerator.generate(difficulty: 0.35, rng: &rng))
+    }
+
+    private func runShowPhase(_ model: inout MemorySequenceModel) {
+        while model.phase == .showing { model.step(dt: 1.0 / 120) }
+    }
+
+    @Test func sequenceIsShownForTheStudyDurationThenHidden() {
+        var model = makeModel()
+        #expect(model.studyRemainingFraction == 1)
+        model.step(dt: model.puzzle.studyDuration / 2)
+        #expect(model.phase == .showing)
+        #expect(abs(model.studyRemainingFraction - 0.5) < 0.01)
+        runShowPhase(&model)
+        #expect(model.phase == .input)
+        #expect(model.studyRemainingFraction == 0)
+        #expect(abs(model.elapsed - model.puzzle.studyDuration) < 0.02)
+    }
+
+    @Test func inputIsIgnoredWhileShowing() {
+        var model = makeModel()
+        model.enter(.digit(1))
+        #expect(model.entry.isEmpty)
+    }
+
+    @Test func correctEntryWinsImmediately() {
+        var model = makeModel()
+        runShowPhase(&model)
+        for token in model.puzzle.tokens.dropLast() {
+            model.enter(token)
+            #expect(model.outcome == .playing)
+        }
+        model.enter(model.puzzle.tokens.last!)
+        #expect(model.outcome == .won)
+    }
+
+    @Test func wrongFullEntryLoses() {
+        var model = makeModel()
+        runShowPhase(&model)
+        var tokens = model.puzzle.tokens
+        tokens[4] = tokens[4] == .digit(0) ? .digit(1) : .digit(0)
+        for token in tokens { model.enter(token) }
+        #expect(model.outcome == .lost)
+        model.enter(.digit(5))
+        #expect(model.entry.count == 10)
+    }
+
+    @Test func deleteFixesAMistake() {
+        var model = makeModel()
+        runShowPhase(&model)
+        let target = model.puzzle.tokens
+        model.enter(target[0])
+        model.enter(target[1] == .symbol(.circle) ? .symbol(.square) : .symbol(.circle))
+        model.delete()
+        #expect(model.entry == [target[0]])
+        for token in target.dropFirst() { model.enter(token) }
+        #expect(model.outcome == .won)
+    }
+}

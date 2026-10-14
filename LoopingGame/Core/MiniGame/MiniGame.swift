@@ -1,0 +1,47 @@
+import SwiftUI
+
+enum MiniGameID: String, CaseIterable, Identifiable, Hashable {
+    case cubeCount
+    case memorySequence
+    case gridMath
+    case pictureSelect
+    case stacker
+    case tetrisPlacement
+    case jumper
+    case targetPractice
+    case spotDifference
+    case aimTrainer
+    case spaceshipDefense
+    case iceColdBeer
+    case roadCrossing
+    case snake
+
+    var id: String { rawValue }
+}
+
+enum MiniGameResult: Equatable {
+    case success
+    case failure
+}
+
+/// Everything a mini game receives from the run (or practice mode).
+struct MiniGameContext {
+    /// 0.0 (easiest) ... 1.0 (hardest). Games map this onto their own parameters.
+    let difficulty: Double
+    /// Seed for this round's puzzle. Use `makeRNG()` and never the system RNG for layout decisions.
+    let seed: UInt64
+    /// Report the outcome. Safe to call more than once; only the first call counts.
+    let finish: @MainActor (MiniGameResult) -> Void
+    /// Take time from the bank without ending the game (e.g. Aim Trainer stray taps).
+    let penalize: @MainActor (TimeInterval) -> Void
+
+    func makeRNG() -> SeededRNG { SeededRNG(seed: seed) }
+}
+
+struct MiniGameDescriptor: Identifiable {
+    let id: MiniGameID
+    let title: String
+    /// Seconds added to the time bank on success.
+    let reward: TimeInterval
+    let makeView: @MainActor (MiniGameContext) -> AnyView
+}

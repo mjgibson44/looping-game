@@ -1,0 +1,164 @@
+import Foundation
+
+struct TetrisPuzzle: Equatable {
+    static let width = 10
+    static let height = 16
+    /// Rows at or above this index are off-limits once a piece locks. Rows above it are the spawn/sweep zone.
+    static let dangerRow = 12
+
+    /// The half-built stack.
+    let board: TetrisBoard
+    /// Pieces in play order, already rotated.
+    let pieces: [TetrisShape]
+    /// Canonical solution: the column (left edge) to drop each piece at.
+    let solution: [Int]
+    /// Whether each piece starts its sweep at the left edge (moving right) or the right edge.
+    let startsFromLeft: [Bool]
+    /// Seconds per one-column sweep step.
+    let stepInterval: Double
+    /// Draw a landing shadow under the sweeping piece.
+    /// False only if every carving attempt failed and the trivial fallback was used.
+    let isCarved: Bool
+}
+
+/// Builds a half-finished stack by starting from a full, ragged stack and carving the pieces
+/// out of its top surface in reverse order. Each carved slot is exactly where a straight hard drop
+/// of that piece lands, so dropping the queue in order at the carved columns refills the stack.
+enum TetrisPlacementGenerator {
+    /// Difficulty mapping:
+    /// - piece count: 3 (d=0) → 6 (d=1)
+    /// - surface top of the finished stack: row 9 (3 rows of slack under the danger line) → row 12 (no slack)
+    /// - sweep step: 0.30s → 0.16s per column
+    static func make(difficulty: Double, rng: inout SeededRNG) -> TetrisPuzzle {
+        let count = Int.lerp(3, 6, difficulty)
+        let top = Int.lerp(9, TetrisPuzzle.dangerRow, difficulty)
+        let starts = (0..<count).map { _ in rng.chance(0.5) }
+        let stepInterval = Double.lerp(0.30, 0.16, difficulty)
+
+        for _ in 0..<300 {
+            if let (board, pieces, solution) = attempt(count: count, top: top, rng: &rng) {
+                return TetrisPuzzle(
+                    board: board, pieces: pieces, solution: solution, startsFromLeft: starts,
+                    stepInterval: stepInterval, isCarved: true
+                )
+            }
+        }
+        let fallback = fallbackPuzzle(count: count)
+        return TetrisPuzzle(
+            board: fallback.board, pieces: fallback.pieces, solution: fallback.solution, startsFromLeft: starts,
+            stepInterval: stepInterval, isCarved: false
+        )
+    }
+
+    // MARK: - Carving
+
+    private struct Slot {
+        let shape: TetrisShape
+        let x: Int
+        let y: Int
+    }
+
+    private static func attempt(count: Int, top: Int, rng: inout SeededRNG) -> (TetrisBoard, [TetrisShape], [Int])? {
+        let width = TetrisPuzzle.width
+        var board = TetrisBoard(width: width, height: TetrisPuzzle.height)
+
+        // 1. The finished stack: a ragged surface within 3 rows of `top`, solid underneath.
+        var heights: [Int] = []
+        var h = top - Int(rng.next() % 3)
+        for _ in 0..<width {
+            heights.append(h)
+            let roll = rng.unit()
+            let delta = roll < 0.3 ? -1 : (roll < 0.6 ? 1 : 0)
+            h = min(top, max(top - 2, h + delta))
+        }
+        for x in 0..<width {
+            for y in 0..<heights[x] { board[x, y] = .garbage }
+        }
+
+        // 2. Carve pieces out of the surface, last piece first.
+        var slots: [Slot] = []
+        var previousTile: TetrisTile?
+        for _ in 0..<count {
+            let candidates = carveCandidates(on: board)
+            guard !candidates.isEmpty else { return nil }
+            // Pick a kind first so shapes with many fitting spots don't dominate; avoid immediate repeats.
+            var kinds = Array(Set(candidates.map(\.shape.tile))).sorted { "\($0)" < "\($1)" }
+            if kinds.count > 1, let previousTile { kinds.removeAll { $0 == previousTile } }
+            let kind = kinds[Int(rng.next() % UInt64(kinds.count))]
+            let options = candidates.filter { $0.shape.tile == kind }
+            let slot = options[Int(rng.next() % UInt64(options.count))]
+            for cell in slot.shape.cells(atX: slot.x, y: slot.y) { board[cell.x, cell.y] = nil }
+            slots.append(slot)
+            previousTile = kind
+        }
+        slots.reverse()
+        let slotCells = Set(slots.flatMap { $0.shape.cells(atX: $0.x, y: $0.y) })
+        let lowestSlotRow = slotCells.map(\.y).min() ?? 0
+
+        // 3. No row may start full: punch a buried hole (never directly under a slot) into each full row.
+        for y in 0..<board.height where board.isRowFull(y) {
+            let buried = (0..<width).filter { x in y + 1 < board.height && board[x, y + 1] != nil }
+            let pool = buried.isEmpty
+                ? (0..<width).filter { !slotCells.contains(TetrisCell(x: $0, y: y + 1)) }
+                : buried
+            guard !pool.isEmpty else { return nil }
+            board[pool[Int(rng.next() % UInt64(pool.count))], y] = nil
+        }
+
+        // 4. Organic noise: occasional second hole deep in the stack, below the carved area.
+        if lowestSlotRow > 1 {
+            for y in 0..<(lowestSlotRow - 1) where rng.chance(0.3) {
+                let buried = (0..<width).filter { board[$0, y] != nil && board[$0, y + 1] != nil }
+                if !buried.isEmpty { board[buried[Int(rng.next() % UInt64(buried.count))], y] = nil }
+            }
+        }
+
+        // 5. Verify: nothing over the line, no full rows, and the canonical order replays to a win
+        //    (line clears included, since they shift the stack).
+        let pieces = slots.map(\.shape)
+        let columns = slots.map(\.x)
+        guard !TetrisRules.overflows(board, dangerRow: TetrisPuzzle.dangerRow),
+              !(0..<board.height).contains(where: { board.isRowFull($0) }),
+              TetrisRules.replay(board: board, pieces: pieces, columns: columns, dangerRow: TetrisPuzzle.dangerRow)
+        else { return nil }
+        return (board, pieces, columns)
+    }
+
+    /// Every (shape, column) whose cells sit at the very top of their columns, are all filled,
+    /// and rest on something once removed, i.e. a straight hard drop would land exactly there.
+    private static func carveCandidates(on board: TetrisBoard) -> [Slot] {
+        var result: [Slot] = []
+        for shape in TetrisShape.all {
+            for x in 0...(board.width - shape.width) {
+                // Align the piece's top in its first column with that column's surface.
+                let span0 = shape.columnSpan(0)
+                let y = board.columnHeight(x) - 1 - span0.top
+                guard y >= 0 else { continue }
+                var valid = true
+                var rests = false
+                for dx in 0..<shape.width {
+                    let span = shape.columnSpan(dx)
+                    if board.columnHeight(x + dx) != y + span.top + 1 { valid = false; break }
+                    for dy in span.bottom...span.top where board[x + dx, y + dy] == nil { valid = false }
+                    if !valid { break }
+                    if board.isSolid(x + dx, y + span.bottom - 1) { rests = true }
+                }
+                if valid && rests { result.append(Slot(shape: shape, x: x, y: y)) }
+            }
+        }
+        return result
+    }
+
+    // MARK: - Fallback
+
+    /// Trivial but valid layout, used only if carving fails repeatedly: low stack, vertical I-pieces.
+    private static func fallbackPuzzle(count: Int) -> (board: TetrisBoard, pieces: [TetrisShape], solution: [Int]) {
+        var board = TetrisBoard(width: TetrisPuzzle.width, height: TetrisPuzzle.height)
+        for y in 0..<4 {
+            for x in 0..<TetrisPuzzle.width where x != (y * 3) % TetrisPuzzle.width { board[x, y] = .garbage }
+        }
+        let vertical = TetrisShape.all[1]
+        let solution = (0..<count).map { ($0 * 2 + 1) % TetrisPuzzle.width }
+        return (board, Array(repeating: vertical, count: count), solution)
+    }
+}
