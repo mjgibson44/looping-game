@@ -66,8 +66,36 @@ struct StackerTests {
         }
     }
 
-    @Test func schedule() {
-        #expect(StackerPuzzle.widthSchedule == [3, 3, 3, 2, 2, 2, 1, 1, 1, 1])
+    @Test func schedulePerTier() {
+        #expect(puzzle(difficulty: Tier.one.difficulty).widthSchedule == [3, 3, 3, 2, 2, 2, 1, 1, 1, 1])
+        #expect(puzzle(difficulty: Tier.two.difficulty).widthSchedule == [2, 2, 2, 1, 1, 1, 1, 1, 1, 1])
+        #expect(puzzle(difficulty: Tier.three.difficulty).widthSchedule == Array(repeating: 1, count: 10))
+        #expect(puzzle(difficulty: Tier.four.difficulty).widthSchedule == Array(repeating: 1, count: 10))
+        for tier in Tier.allCases {
+            #expect(puzzle(difficulty: tier.difficulty).widthSchedule.count == StackerPuzzle.rows)
+        }
+    }
+
+    @Test func speedPerTier() {
+        let expected: [(Tier, Double, Double)] = [
+            (.one, 0.155, 0.963), (.two, 0.145, 0.963), (.three, 0.145, 0.963), (.four, 0.12, 0.955),
+        ]
+        for (tier, base, speedup) in expected {
+            let p = puzzle(difficulty: tier.difficulty)
+            #expect(p.baseStepInterval == base)
+            #expect(p.rowSpeedup == speedup)
+        }
+    }
+
+    @Test func perfectStackWinsOnEveryTier() {
+        for tier in Tier.allCases {
+            var model = StackerModel(puzzle: puzzle(difficulty: tier.difficulty))
+            for _ in 0..<StackerPuzzle.rows {
+                move(&model, toLeft: 4)
+                #expect(model.drop()?.trimmed == 0)
+            }
+            #expect(model.outcome == .won)
+        }
     }
 
     @Test func blockBouncesBetweenEdges() {
@@ -91,7 +119,7 @@ struct StackerTests {
             let result = model.drop()
             #expect(result?.trimmed == 0)
         }
-        #expect(widths == StackerPuzzle.widthSchedule)
+        #expect(widths == model.puzzle.widthSchedule)
         #expect(model.outcome == .won)
         #expect(model.placed.count == StackerPuzzle.rows)
     }

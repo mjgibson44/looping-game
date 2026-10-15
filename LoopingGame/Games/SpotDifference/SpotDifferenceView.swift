@@ -19,10 +19,12 @@ struct SpotDifferenceRings: View {
     var body: some View {
         GeometryReader { proxy in
             let size = min(proxy.size.width, proxy.size.height)
+            let count = combo.rings.count
             ZStack {
-                ring(combo.outer, size: size)
-                ring(combo.middle, size: size * 0.66)
-                ring(combo.inner, size: size * 0.33)
+                // Outermost first; each ring is an equal step smaller (3 rings: 1, 0.67, 0.33).
+                ForEach(Array(combo.rings.enumerated()), id: \.offset) { index, color in
+                    ring(color, size: size * CGFloat(count - index) / CGFloat(count))
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }

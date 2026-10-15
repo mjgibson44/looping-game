@@ -39,7 +39,7 @@ struct IceColdBeerPuzzle: Equatable {
     /// Solid-sphere rolling factor: a = 5/7 · g · sinθ.
     static let rollingFactor = 5.0 / 7.0
     /// Linear rolling resistance (1/s).
-    static let friction = 0.2
+    static let friction = 0.4
 
     /// The band the target is placed in.
     static let targetBand = (height - 0.2)...(height - 0.1)
@@ -50,20 +50,43 @@ struct IceColdBeerPuzzle: Equatable {
 }
 
 enum IceColdBeerGenerator {
-    static func holeCount(for difficulty: Double) -> Int { Int.lerp(14, 26, difficulty) }
-    /// Poisson-disc minimum distance between hole centres.
-    static func minSpacing(for difficulty: Double) -> Double { Double.lerp(0.17, 0.13, difficulty) }
-    static func clearance(for difficulty: Double) -> Double { Double.lerp(0.035, 0.022, difficulty) }
-    /// Holes deliberately dropped near the straight line from start to target.
-    static func blockers(for difficulty: Double) -> Int { Int.lerp(2, 4, difficulty) }
-    static func gravity(for difficulty: Double) -> Double { Double.lerp(4.5, 6.0, difficulty) }
+    struct Settings: Equatable {
+        /// Ordinary holes on the board.
+        let holeCount: Int
+        /// Gravity in units/s² (before the rolling factor).
+        let gravity: Double
+        /// Holes deliberately dropped near the straight line from start to target.
+        let blockers: Int
+        /// Free-space margin the path check guarantees around every hole's capture circle.
+        let clearance: Double
+        /// Poisson-disc minimum distance between hole centres.
+        let minSpacing: Double
+    }
+
+    // MARK: - Tuning table (one row per difficulty tier)
+
+    /// Per-tier settings. Edit here to tune.
+    static func settings(for tier: Tier) -> Settings {
+        //               holes  gravity  blockers  clearance  spacing
+        tier.pick(
+            /* tier 1 */ Settings(holeCount: 15, gravity: 3.8, blockers: 2, clearance: 0.040, minSpacing: 0.17),
+            /* tier 2 */ Settings(holeCount: 17, gravity: 4.1, blockers: 2, clearance: 0.037, minSpacing: 0.16),
+            /* tier 3 */ Settings(holeCount: 19, gravity: 4.3, blockers: 3, clearance: 0.034, minSpacing: 0.15),
+            /* tier 4 */ Settings(holeCount: 22, gravity: 4.6, blockers: 3, clearance: 0.030, minSpacing: 0.14)
+        )
+    }
+
+    static func settings(difficulty: Double) -> Settings {
+        settings(for: Tier(difficulty: difficulty))
+    }
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> IceColdBeerPuzzle {
-        let count = holeCount(for: difficulty)
-        let spacing = minSpacing(for: difficulty)
-        let clearance = clearance(for: difficulty)
-        let gravity = gravity(for: difficulty)
-        let blockerCount = blockers(for: difficulty)
+        let settings = settings(difficulty: difficulty)
+        let count = settings.holeCount
+        let spacing = settings.minSpacing
+        let clearance = settings.clearance
+        let gravity = settings.gravity
+        let blockerCount = settings.blockers
 
         var fallback: IceColdBeerPuzzle?
         for _ in 0..<500 {

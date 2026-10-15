@@ -29,6 +29,12 @@ struct MemorySequenceModel: Equatable {
         if elapsed >= puzzle.studyDuration { phase = .input }
     }
 
+    /// The player is ready before the study time runs out: hide the sequence and start input.
+    mutating func startEarly() {
+        guard phase == .showing else { return }
+        phase = .input
+    }
+
     mutating func enter(_ token: PadToken) {
         guard phase == .input, outcome == .playing, entry.count < puzzle.tokens.count else { return }
         entry.append(token)

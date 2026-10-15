@@ -34,13 +34,14 @@ struct GridMathView: View {
     }
 
     private func grid(side: CGFloat) -> some View {
-        let spacing: CGFloat = 10
-        let cell = max(0, (side - spacing * 2) / 3)
+        let n = model.puzzle.size
+        let spacing: CGFloat = n >= 4 ? 8 : 10
+        let cell = max(0, (side - spacing * CGFloat(n - 1)) / CGFloat(n))
         return Grid(horizontalSpacing: spacing, verticalSpacing: spacing) {
-            ForEach(0..<3, id: \.self) { row in
+            ForEach(0..<n, id: \.self) { row in
                 GridRow {
-                    ForEach(0..<3, id: \.self) { col in
-                        cellView(index: row * 3 + col, size: cell)
+                    ForEach(0..<n, id: \.self) { col in
+                        cellView(index: row * n + col, size: cell)
                     }
                 }
             }
@@ -57,8 +58,11 @@ struct GridMathView: View {
             model.toggle(index)
         } label: {
             Text(Self.format(value, signed: true))
-                .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
+                // Sized so three characters ("−18") fit comfortably, even in a 4×4 grid on an SE.
+                .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(isSelected ? Color.white : tint)
                 .frame(width: size, height: size)
                 .background(

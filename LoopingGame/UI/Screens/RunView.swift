@@ -36,6 +36,9 @@ struct RunView: View {
                 case .result(let result, let delta):
                     ResultCard(result: result, delta: delta)
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
+                case .tierUp(let tier):
+                    TierUpCard(tier: tier)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
                 case .over:
                     GameOverView(score: session.score, isNewBest: session.isNewBest, onPlayAgain: playAgain, onExit: onExit)
                         .transition(.opacity)
@@ -51,6 +54,7 @@ struct RunView: View {
             switch phase {
             case .result(.success, _): Haptics.success()
             case .result(.failure, _), .over: Haptics.failure()
+            case .tierUp: Haptics.success()
             case .ready, .playing: break
             }
         }
@@ -73,6 +77,33 @@ private struct ReadyBadge: View {
             .padding(.vertical, 10)
             .background(.ultraThinMaterial, in: Capsule())
             .transition(.opacity)
+    }
+}
+
+/// Shown for a couple of seconds when the streak reaches a new tier.
+private struct TierUpCard: View {
+    let tier: Tier
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 64))
+                .foregroundStyle(Theme.warning)
+                .symbolEffect(.bounce, value: tier)
+            Text("Getting harder")
+                .font(.system(size: 34, weight: .heavy, design: .rounded))
+            Text("Tier \(tier.rawValue)")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(Theme.mutedInk)
+            HStack(spacing: 8) {
+                ForEach(Tier.allCases) { step in
+                    Capsule()
+                        .fill(step <= tier ? Theme.warning : Theme.surfaceStrong)
+                        .frame(width: 36, height: 8)
+                }
+            }
+            .padding(.top, 4)
+        }
     }
 }
 

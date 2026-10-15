@@ -7,6 +7,8 @@ struct RunConfig {
     var interstitialDuration: TimeInterval = 0.6
     /// The next game is shown frozen for this long before it starts. The clock is paused.
     var readyDuration: TimeInterval = 0.8
+    /// "Getting harder" splash shown when the tier goes up. The clock is paused.
+    var tierUpDuration: TimeInterval = 2
     var pool: [MiniGameID] = MiniGameID.allCases
     /// Save per-game results to `GameStatsStore` (off in tests).
     var recordsStats = true
@@ -21,6 +23,8 @@ final class RunSession {
         case playing
         /// Brief result card between games. The clock is paused here.
         case result(MiniGameResult, delta: TimeInterval)
+        /// The streak just reached a new tier.
+        case tierUp(Tier)
         case over
     }
 
@@ -45,6 +49,9 @@ final class RunSession {
     private var rng: SeededRNG
     private var interstitialRemaining: TimeInterval = 0
     private var readyRemaining: TimeInterval
+    private var tierUpRemaining: TimeInterval = 0
+    /// Set when a win crosses a tier threshold; shown after the result card.
+    private var pendingTierUp: Tier?
     /// Seconds the current game has been playable (excludes the Ready beat).
     private(set) var currentGameElapsed: TimeInterval = 0
     private var flashCounter = 0
@@ -63,6 +70,7 @@ final class RunSession {
     }
 
     var difficulty: Double { DifficultyCurve.difficulty(forScore: score) }
+    var tier: Tier { Tier.forScore(score) }
 
     /// Context for the current round. Calls from a stale round are ignored.
     func context() -> MiniGameContext {
@@ -111,7 +119,18 @@ final class RunSession {
             if timeRemaining <= 0 { endRun() }
         case .result:
             interstitialRemaining -= dt
-            if interstitialRemaining <= 0 { startNextGame() }
+            if interstitialRemaining <= 0 {
+                if let tier = pendingTierUp {
+                    pendingTierUp = nil
+                    tierUpRemaining = config.tierUpDuration
+                    phase = .tierUp(tier)
+                } else {
+                    startNextGame()
+                }
+            }
+        case .tierUp:
+            tierUpRemaining -= dt
+            if tierUpRemaining <= 0 { startNextGame() }
         case .over:
             break
         }
@@ -125,7 +144,9 @@ final class RunSession {
         let delta: TimeInterval
         switch result {
         case .success:
+            let before = tier
             score += 1
+            if tier > before { pendingTierUp = tier }
             delta = current.reward
         case .failure:
             delta = -config.failurePenalty

@@ -11,10 +11,9 @@ struct JumperModel {
     private(set) var jumpStartTime: Double?
     /// Set when Duck is pressed mid-air: the player drops straight down from `height`.
     private(set) var fastFall: (startTime: Double, height: Double)?
-    /// Whether the Duck button is held. Ducking only takes effect on the ground.
-    private(set) var duckHeld = false
-    /// A tap ducks for at least `JumperTuning.minDuckDuration`; holding extends it.
-    private(set) var duckMinEndTime: Double?
+    /// A tap on Duck ducks until this time (`JumperTuning.duckDuration` after the tap).
+    /// Holding the button doesn't extend it, and a new duck can't start until it ends.
+    private(set) var duckEndTime: Double?
     private(set) var outcome: Outcome = .playing
     private(set) var hitObstacleIndex: Int?
 
@@ -27,7 +26,7 @@ struct JumperModel {
     var isAirborne: Bool { jumpStartTime != nil || fastFall != nil }
     var isDucking: Bool {
         guard !isAirborne else { return false }
-        return duckHeld || (duckMinEndTime.map { time < $0 } ?? false)
+        return isDuckActive
     }
 
     /// Height of the player's feet above the ground.
@@ -46,17 +45,26 @@ struct JumperModel {
     mutating func jump() {
         guard outcome == .playing, !isAirborne else { return }
         jumpStartTime = time
-        duckMinEndTime = nil  // jumping cancels a tapped duck
+        duckEndTime = nil  // jumping cancels a duck
     }
 
-    mutating func setDuck(_ held: Bool) {
-        if held, !duckHeld, jumpStartTime != nil {
+    /// The duck timer is running (the player may still be fast-falling into it).
+    private var isDuckActive: Bool { duckEndTime.map { time < $0 } ?? false }
+
+    /// One fixed-length duck per tap. Ignored while a duck is already running.
+    mutating func duck() {
+        guard outcome == .playing, !isDuckActive else { return }
+        if jumpStartTime != nil {
             // Duck responds instantly even mid-jump: drop straight to the ground.
             fastFall = (time, playerBottom)
             jumpStartTime = nil
         }
-        duckHeld = held
-        if held { duckMinEndTime = time + JumperTuning.minDuckDuration }
+        duckEndTime = time + JumperTuning.duckDuration
+    }
+
+    /// Button-style input: a press ducks, a release does nothing (ducks can't be held).
+    mutating func setDuck(_ pressed: Bool) {
+        if pressed { duck() }
     }
 
     mutating func step(dt: Double) {

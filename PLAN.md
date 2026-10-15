@@ -184,7 +184,7 @@ A **Debug Launcher** in DEBUG builds lets you play any game alone, with a diffic
 - Hit by an obstacle means failure. Reaching the top row means success.
 - **Generator** guarantees passability: in every lane the gaps around the player's column are wider than the hop time multiplied by the lane speed (plus a margin).
 
-### 14. Snake (added)
+### 14. Snake (added, later removed: the user didn't enjoy it)
 - Classic grid snake on a board of about 12×12 that ticks at a fixed interval (faster with difficulty).
 - **Control: swipe on a dedicated swipe pad below the board** to change direction. 180° reversals are ignored.
 - Collect **N items** (4–7, a few different kinds shown with distinct shapes and colours). The snake grows when it eats one. Only one or two items are on the board at a time, and the next spawns when one is eaten.
@@ -245,6 +245,7 @@ Every milestone ends with a playable build on the simulator. Each game is checke
 | Platform | iPhone, portrait only, **iOS 18+**. |
 | Project | XcodeGen (`project.yml`). |
 | Style | Very minimal flat UI. No sound or custom art for now. Interactions and flow come first. |
-| Later | Game Center leaderboard and ramping difficulty within a run (the `difficulty` plumbing exists from M0 but is held at a fixed value until then). |
+| Difficulty tiers | 4 tiers that every game moves through together as the streak grows: tier 2 at 8 wins, tier 3 at 16, tier 4 at 32. A 2s "Getting harder" splash shows on each step. Losing doesn't drop a tier, and the time reward stays flat. Each game has an explicit per-tier table in its generator. |
+| Later | Game Center leaderboard. |
 
 `MiniGameContext` gains `penalize(seconds:)` so a game can take time from the bank without ending (Aim Trainer misses).

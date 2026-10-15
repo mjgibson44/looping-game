@@ -15,7 +15,6 @@ enum MiniGameRegistry {
         SpaceshipDefenseGame.descriptor,
         IceColdBeerGame.descriptor,
         RoadCrossingGame.descriptor,
-        SnakeGame.descriptor,
     ]
 
     static func descriptor(for id: MiniGameID) -> MiniGameDescriptor {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Large game button that fires on touch-down (not release), so timing games feel precise.
 /// `onRelease` lets a button be held (e.g. Duck).
@@ -25,22 +26,64 @@ struct PressButton: View {
                 .fill(tint.opacity(isEnabled ? (isPressed ? 0.7 : 1) : 0.35))
         )
         .scaleEffect(isPressed ? 0.97 : 1)
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
+        // Raw UIKit touches: SwiftUI's drag gesture can hold a touch until the finger moves or lifts.
+        .overlay(
+            TouchDownSurface(
+                onDown: {
                     guard isEnabled, !isPressed else { return }
                     isPressed = true
                     onPress()
                     Haptics.tap()
-                }
-                .onEnded { _ in
+                },
+                onUp: {
                     guard isPressed else { return }
                     isPressed = false
                     onRelease?()
                 }
+            )
         )
+        .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(title)
+        .accessibilityAction {
+            guard isEnabled else { return }
+            onPress()
+            onRelease?()
+        }
+    }
+}
+
+/// A transparent view that reports the first finger down and the last finger up, immediately.
+private struct TouchDownSurface: UIViewRepresentable {
+    let onDown: () -> Void
+    let onUp: () -> Void
+
+    func makeUIView(context: Context) -> TouchView {
+        let view = TouchView()
+        view.backgroundColor = .clear
+        view.isMultipleTouchEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: TouchView, context: Context) {
+        view.onDown = onDown
+        view.onUp = onUp
+    }
+
+    final class TouchView: UIView {
+        var onDown: () -> Void = {}
+        var onUp: () -> Void = {}
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            onDown()
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            onUp()
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            onUp()
+        }
     }
 }

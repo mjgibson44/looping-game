@@ -14,7 +14,6 @@ enum MiniGameID: String, CaseIterable, Identifiable, Hashable {
     case spaceshipDefense
     case iceColdBeer
     case roadCrossing
-    case snake
 
     var id: String { rawValue }
 }
@@ -36,6 +35,8 @@ struct MiniGameContext {
     let penalize: @MainActor (TimeInterval) -> Void
 
     func makeRNG() -> SeededRNG { SeededRNG(seed: seed) }
+
+    var tier: Tier { Tier(difficulty: difficulty) }
 }
 
 struct MiniGameDescriptor: Identifiable {

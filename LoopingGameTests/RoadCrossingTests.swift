@@ -2,9 +2,19 @@ import Testing
 @testable import LoopingGame
 
 struct RoadCrossingTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.5, 0.7, 1]
+    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
     static let seedCount: UInt64 = 500
     static let dt = 1.0 / 120
+
+    @Test func tierTableMatchesSpec() {
+        let rows = Tier.allCases.map { RoadCrossingGenerator.params(for: $0) }
+        #expect(rows.map(\.trafficLanes) == [7, 7, 8, 9])
+        #expect(rows.map(\.hasMiddleSafeRow) == [true, false, false, false])
+        #expect(rows.map(\.speed) == [1.5...3.0, 1.7...3.3, 1.8...3.5, 2.0...3.8])
+        #expect(rows.map(\.carLength.upperBound) == [2.0, 2.15, 2.3, 2.4])
+        #expect(rows.map(\.gapMargin) == [0.9, 0.9, 0.8, 0.7])
+        #expect(RoadCrossingGenerator.params(difficulty: Tier.four.difficulty) == rows[3])
+    }
 
     @Test(arguments: difficulties)
     func generatorInvariants(difficulty: Double) {
@@ -19,7 +29,7 @@ struct RoadCrossingTests {
             #expect(puzzle.lanes.first!.isSafe && puzzle.lanes.last!.isSafe)
             let traffic = puzzle.lanes.filter { !$0.isSafe }
             #expect(traffic.count == p.trafficLanes)
-            #expect((6...9).contains(traffic.count))
+            #expect((7...9).contains(traffic.count))
             #expect(puzzle.lanes.count == traffic.count + (p.hasMiddleSafeRow ? 3 : 2))
             for lane in traffic {
                 #expect(lane.period >= tune.width)
@@ -159,16 +169,17 @@ struct RoadCrossingTests {
         #expect(model.row == 0)
     }
 
-    @Test func hopIsIgnoredWhileHopping() {
+    @Test func tapsDuringAHopAreQueued() {
         var model = RoadCrossingModel(puzzle: singleCarPuzzle(start: 8))
         model.hop()
-        model.hop()
+        model.hop()  // queued, not dropped
         #expect(model.row == 1)
-        #expect(model.isHopping)
-        let steps = Int((RoadCrossingTuning.hopTime / Self.dt).rounded(.up)) + 1
-        for _ in 0..<steps { model.step(dt: Self.dt) }
-        #expect(!model.isHopping)
-        #expect(model.outcome == .playing)
+        #expect(model.queuedHops == 1)
+        model.hop()  // would go past the goal row: ignored
+        #expect(model.queuedHops == 1)
+        while model.outcome == .playing { model.step(dt: Self.dt) }
+        #expect(model.row == model.puzzle.goalRow)
+        #expect(model.outcome == .won)
     }
 
     @Test func crossingWins() {

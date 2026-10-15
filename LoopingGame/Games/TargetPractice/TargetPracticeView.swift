@@ -61,7 +61,7 @@ struct TargetPracticeView: View {
 
     private var shotsRemaining: some View {
         HStack(spacing: 4) {
-            ForEach(0..<TargetPracticeTuning.shots, id: \.self) { index in
+            ForEach(0..<model.puzzle.shots, id: \.self) { index in
                 Image(systemName: "arrow.up.right")
                     .font(.headline.weight(.bold))
                     .foregroundStyle(index < model.shotsRemaining ? Theme.ink : Theme.mutedInk.opacity(0.3))
@@ -107,9 +107,9 @@ struct TargetPracticeView: View {
         let puzzle = model.puzzle
         var post = Path()
         post.move(to: screen(puzzle.targetX, 0))
-        post.addLine(to: screen(puzzle.targetX, puzzle.targetY))
+        post.addLine(to: screen(puzzle.targetX, model.targetY))
         context.stroke(post, with: .color(Theme.mutedInk.opacity(0.5)), lineWidth: 3)
-        let center = screen(puzzle.targetX, puzzle.targetY)
+        let center = screen(puzzle.targetX, model.targetY)
         let rings: [(Double, Color)] = [(1, Theme.failure), (0.68, .white), (0.36, Theme.failure)]
         for (fraction, color) in rings {
             let r = puzzle.targetRadius * fraction * s

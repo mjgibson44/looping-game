@@ -80,6 +80,35 @@ struct RunSessionTests {
     }
 }
 
+struct TierTests {
+    @Test func thresholds() {
+        #expect(Tier.forScore(0) == .one)
+        #expect(Tier.forScore(7) == .one)
+        #expect(Tier.forScore(8) == .two)
+        #expect(Tier.forScore(16) == .three)
+        #expect(Tier.forScore(31) == .three)
+        #expect(Tier.forScore(32) == .four)
+        for tier in Tier.allCases { #expect(Tier(difficulty: tier.difficulty) == tier) }
+    }
+
+    @Test func reachingANewTierShowsTheSplashWithTheClockPaused() {
+        let session = RunSession(config: RunConfig(recordsStats: false), seed: 11)
+        for _ in 0..<8 {
+            session.advance(by: session.config.readyDuration)
+            session.finish(round: session.round, result: .success)
+            session.advance(by: session.config.interstitialDuration + 0.01)
+        }
+        #expect(session.tier == .two)
+        #expect(session.phase == .tierUp(.two))
+        let banked = session.timeRemaining
+        session.advance(by: session.config.tierUpDuration / 2)
+        #expect(session.timeRemaining == banked)
+        session.advance(by: session.config.tierUpDuration)
+        #expect(session.phase == .ready)
+        #expect(session.difficulty == Tier.two.difficulty)
+    }
+}
+
 struct GameStatsTests {
     @Test func recordsWinsLossesAndAverages() {
         var stats = GameStats()

@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct MemorySequenceTests {
-    static let difficulties: [Double] = [0, 0.35, 0.7, 1]
+    static let difficulties: [Double] = Tier.allCases.map(\.difficulty)
 
     private func isSymbol(_ token: PadToken) -> Bool {
         if case .symbol = token { return true }
@@ -11,16 +11,20 @@ struct MemorySequenceTests {
 
     @Test func generatorInvariantsHoldOverManySeeds() {
         for difficulty in Self.difficulties {
+            let params = MemorySequenceGenerator.parameters(difficulty: difficulty)
             for seed in 0..<600 as Range<UInt64> {
                 var rng = SeededRNG(seed: seed)
                 let puzzle = MemorySequenceGenerator.generate(difficulty: difficulty, rng: &rng)
                 let tokens = puzzle.tokens
-                #expect(tokens.count == 10)
+                #expect(tokens.count == params.length)
+                #expect(puzzle.length == params.length)
+                #expect(tokens.count <= MemorySequenceGenerator.maxLength)
                 #expect(tokens.allSatisfy { MemorySequenceGenerator.alphabet.contains($0) })
-                // One shape kind, used only as a separator between digit groups of 1...4.
+                // Shapes are used only as single separators between digit groups of 1...4,
+                // and every shape kind for the tier appears.
                 let symbols = tokens.filter(isSymbol)
-                #expect((2...3).contains(symbols.count))
-                #expect(Set(symbols).count == 1)
+                #expect(symbols.count >= params.shapeKinds)
+                #expect(Set(symbols).count == params.shapeKinds)
                 #expect(!isSymbol(tokens.first!) && !isSymbol(tokens.last!))
                 var run = 0
                 for token in tokens {
@@ -40,12 +44,23 @@ struct MemorySequenceTests {
         }
     }
 
-    @Test func studyTimeShrinksWithDifficulty() {
-        let easy = MemorySequenceGenerator.parameters(difficulty: 0).studyDuration
-        let normal = MemorySequenceGenerator.parameters(difficulty: 0.35).studyDuration
-        let hard = MemorySequenceGenerator.parameters(difficulty: 1).studyDuration
-        #expect(easy > normal && normal > hard)
-        #expect(hard >= 3)
+    @Test func tierTableMatchesSpec() {
+        let tiers = Tier.allCases.map { MemorySequenceGenerator.parameters(difficulty: $0.difficulty) }
+        #expect(tiers.map(\.length) == [8, 10, 10, 12])
+        #expect(tiers.map(\.shapeKinds) == [1, 1, 2, 2])
+        #expect(tiers.map(\.studyDuration) == [5.5, 5.0, 4.5, 4.0])
+    }
+
+    @Test func groupCountsAlwaysFitTheLength() {
+        for length in 6...MemorySequenceGenerator.maxLength {
+            for kinds in 1...2 {
+                for groups in MemorySequenceGenerator.groupCounts(length: length, shapeKinds: kinds) {
+                    let digits = length - (groups - 1)
+                    #expect(groups - 1 >= kinds)
+                    #expect(digits >= groups && digits <= groups * MemorySequenceGenerator.maxGroup)
+                }
+            }
+        }
     }
 
     @Test func usesEveryTokenAcrossSeeds() {
@@ -78,6 +93,16 @@ struct MemorySequenceTests {
         #expect(abs(model.elapsed - model.puzzle.studyDuration) < 0.02)
     }
 
+    @Test func startingEarlySkipsTheRestOfTheStudyTime() {
+        var model = makeModel()
+        model.step(dt: 1)
+        model.startEarly()
+        #expect(model.phase == .input)
+        #expect(model.studyRemainingFraction == 0)
+        model.enter(model.puzzle.tokens[0])
+        #expect(model.entry == [model.puzzle.tokens[0]])
+    }
+
     @Test func inputIsIgnoredWhileShowing() {
         var model = makeModel()
         model.enter(.digit(1))
@@ -103,7 +128,7 @@ struct MemorySequenceTests {
         for token in tokens { model.enter(token) }
         #expect(model.outcome == .lost)
         model.enter(.digit(5))
-        #expect(model.entry.count == 10)
+        #expect(model.entry.count == model.puzzle.length)
     }
 
     @Test func deleteFixesAMistake() {

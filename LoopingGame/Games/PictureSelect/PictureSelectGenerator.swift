@@ -16,7 +16,7 @@ struct PictureSelectPuzzle {
 
 enum PictureSelectGenerator {
     struct Parameters {
-        /// Filter rounds: 3x3 grid, or 3 columns x 4 rows at higher difficulty.
+        /// Filter rounds: 3 columns x 3 rows, or 3 columns x 4 rows at higher tiers.
         let filterRows: Int
         /// Share of filter-round distractors drawn from the rule's "tempting" pool.
         let temptingShare: Double
@@ -26,13 +26,26 @@ enum PictureSelectGenerator {
         let orderRatio: Double
         /// Chance a round uses an order rule rather than a filter rule.
         let orderChance: Double
+        /// Share of filter rounds that use a two-attribute ("combined") rule.
+        let combinedShare: Double
 
-        init(difficulty d: Double) {
-            filterRows = d >= 0.6 ? 4 : 3
-            temptingShare = Double.lerp(0.1, 0.75, d)
-            orderCount = d >= 0.5 ? 5 : 4
-            orderRatio = Double.lerp(5, 3, d)
+        // MARK: Tier table (tune here)
+        //
+        // Grid is rows × columns (always 3 columns).
+        // | Tier | Grid | Tricky decoys | Order rounds           | Combined rules     |
+        // |------|------|---------------|------------------------|--------------------|
+        // | 1    | 3×3  | 0.33          | 4 items, ≥4× apart     | none               |
+        // | 2    | 3×3  | 0.5           | 4 items, ≥4× apart     | none               |
+        // | 3    | 4×3  | 0.6           | 5 items, ≥3.5× apart   | none               |
+        // | 4    | 4×3  | 0.75          | 5 items, ≥3× apart     | 40% of filter rounds |
+        init(difficulty: Double) {
+            let tier = Tier(difficulty: difficulty)
+            filterRows = tier.pick(3, 3, 4, 4)
+            temptingShare = tier.pick(0.33, 0.5, 0.6, 0.75)
+            orderCount = tier.pick(4, 4, 5, 5)
+            orderRatio = tier.pick(4, 4, 3.5, 3)
             orderChance = 0.3
+            combinedShare = tier.pick(0, 0, 0, 0.4)
         }
     }
 
@@ -42,9 +55,13 @@ enum PictureSelectGenerator {
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> PictureSelectPuzzle {
         let params = Parameters(difficulty: difficulty)
-        let orders = PictureSelectRules.all.filter(\.isOrder)
-        let filters = PictureSelectRules.all.filter { !$0.isOrder }
-        let pool = rng.chance(params.orderChance) ? orders : filters
+        let pool: [PictureSelectRule]
+        if rng.chance(params.orderChance) {
+            pool = PictureSelectRules.all.filter(\.isOrder)
+        } else {
+            let combined = rng.chance(params.combinedShare)
+            pool = PictureSelectRules.all.filter { !$0.isOrder && $0.isCombined == combined }
+        }
         let rule = pool[Int.random(in: 0..<pool.count, using: &rng)]
         return make(rule: rule, difficulty: difficulty, rng: &rng)
     }
@@ -80,7 +97,10 @@ enum PictureSelectGenerator {
         let chosenMatches = Array(matchPool.shuffled(using: &rng).prefix(matchCount))
 
         let isTempting = tempting ?? defaultTempting(for: chosenMatches)
-        let temptingPool = nonMatches.filter(isTempting).shuffled(using: &rng)
+        var temptingPool = nonMatches.filter(isTempting).shuffled(using: &rng)
+        if !rule.decoyHalves.isEmpty {
+            temptingPool = interleaved(temptingPool, by: rule.decoyHalves)
+        }
         let plainPool = nonMatches.filter { !isTempting($0) }.shuffled(using: &rng)
         let temptingCount = min(temptingPool.count, Int((params.temptingShare * Double(distractorCount)).rounded()))
 
@@ -94,6 +114,24 @@ enum PictureSelectGenerator {
         let matchNames = Set(chosenMatches.map(\.name))
         let matchIndices = Set(tiles.indices.filter { matchNames.contains(tiles[$0].name) })
         return PictureSelectPuzzle(rule: rule, tiles: tiles, columns: filterColumns, goal: .filter(matches: matchIndices))
+    }
+
+    /// Reorders a shuffled pool so it alternates between groups (first group's first item, second
+    /// group's first item, ...). Keeps each group's shuffled order; no item appears twice.
+    private static func interleaved(
+        _ pool: [PictureSelectItem], by groups: [(PictureSelectItem) -> Bool]
+    ) -> [PictureSelectItem] {
+        let lists = groups.map { group in pool.filter(group) }
+        var result: [PictureSelectItem] = []
+        var seen = Set<String>()
+        for i in 0..<(lists.map(\.count).max() ?? 0) {
+            for list in lists where i < list.count {
+                if seen.insert(list[i].name).inserted { result.append(list[i]) }
+            }
+        }
+        // Anything tempting that fits no group keeps its place at the end.
+        result += pool.filter { seen.insert($0.name).inserted }
+        return result
     }
 
     /// Without a rule-specific notion, items of the same broad kind as a match are the tempting ones.

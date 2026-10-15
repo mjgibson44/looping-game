@@ -56,7 +56,7 @@ struct AimTrainerView: View {
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    /// Ten pips showing how many dots have been hit.
+    /// One pip per dot, showing how many dots have been hit.
     private var progress: some View {
         HStack(spacing: 6) {
             ForEach(0..<model.dots.count, id: \.self) { index in
@@ -75,30 +75,36 @@ struct AimTrainerView: View {
         }
     }
 
+    /// Padding that leaves a circle of `diameter` (as a fraction of the cell at normal dot size) centred in the cell.
+    private func inset(_ diameter: Double, size: CGFloat) -> CGFloat {
+        size * CGFloat(1 - diameter * model.puzzle.dotScale) / 2
+    }
+
     @ViewBuilder
     private func dot(in cell: Int, size: CGFloat) -> some View {
+        let scale = CGFloat(model.puzzle.dotScale)
         if let index = model.liveDotIndex(at: cell) {
             let fraction = model.remainingFraction(of: index)
             ZStack {
                 Circle()
                     .fill(Theme.accent)
-                    .padding(size * 0.22)
+                    .padding(inset(0.56, size: size))
                 Circle()
                     .trim(from: 0, to: fraction)
-                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: max(2, size * 0.08), lineCap: .round))
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: max(2, size * 0.08 * scale), lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .padding(size * 0.08)
+                    .padding(inset(0.84, size: size))
             }
         } else if let flash = recentHit(at: cell) {
             Circle()
                 .fill(Theme.success)
-                .padding(size * 0.22)
+                .padding(inset(0.56, size: size))
                 .scaleEffect(1 + 0.4 * (1 - flash))
                 .opacity(flash)
         } else if let index = expiredDot(at: cell) {
             Circle()
                 .stroke(Theme.failure, lineWidth: 3)
-                .padding(size * 0.15)
+                .padding(inset(0.7, size: size))
                 .id(index)
         }
     }

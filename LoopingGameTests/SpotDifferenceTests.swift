@@ -9,7 +9,7 @@ struct SpotDifferenceTests {
         }
     }
 
-    @Test(arguments: [0.0, 0.35, 0.7, 1.0])
+    @Test(arguments: [0.0, 0.35, 0.55, 0.75, 1.0])
     func targetAppearsExactlyOnce(difficulty: Double) {
         for puzzle in puzzles(difficulty) {
             #expect(puzzle.cells.count == 64)
@@ -18,22 +18,28 @@ struct SpotDifferenceTests {
         }
     }
 
-    @Test(arguments: [0.0, 0.35, 1.0])
-    func everyComboUsesThreeDistinctPaletteColours(difficulty: Double) {
-        let expectedColours = SpotDifferenceGenerator.Parameters(difficulty: difficulty).colorCount
+    @Test(arguments: [0.0, 0.35, 0.55, 0.75, 1.0])
+    func everyComboUsesDistinctPaletteColours(difficulty: Double) {
+        let params = SpotDifferenceGenerator.Parameters(difficulty: difficulty)
+        let expectedColours = params.colorCount
         for puzzle in puzzles(difficulty) {
             #expect(puzzle.colors.count == expectedColours)
             #expect(Set(puzzle.colors).count == expectedColours)
+            #expect(puzzle.target.rings.count == params.ringCount)
             for cell in puzzle.cells {
+                #expect(cell.rings.count == params.ringCount)
                 #expect(cell.hasDistinctColors)
                 #expect(cell.rings.allSatisfy { puzzle.colors.contains($0) })
             }
         }
     }
 
-    @Test func colourCountScalesWithDifficulty() {
-        #expect(SpotDifferenceGenerator.Parameters(difficulty: 0).colorCount == 4)
-        #expect(SpotDifferenceGenerator.Parameters(difficulty: 1).colorCount == 6)
+    @Test func tierTableMatchesSpec() {
+        let rows = Tier.allCases.map { SpotDifferenceGenerator.Parameters(difficulty: $0.difficulty) }
+        #expect(rows.map(\.colorCount) == [5, 5, 6, 6])
+        #expect(rows.map(\.ringCount) == [3, 3, 3, 4])
+        #expect(rows.map(\.oneRingWeight) == [0.37, 0.45, 0.55, 0.60])
+        #expect(rows.allSatisfy { $0.colorCount <= SpotDifferenceGenerator.paletteSize && $0.ringCount <= $0.colorCount })
     }
 
     @Test func harderPuzzlesHaveMoreOneRingDecoys() {

@@ -9,19 +9,23 @@ struct AimTrainerTests {
         return AimTrainerGenerator.make(difficulty: difficulty, rng: &rng)
     }
 
-    @Test func timingMatchesSpec() {
-        #expect(abs(AimTrainerGenerator.lifetime(difficulty: 0) - 1.3) < 1e-9)
-        #expect(abs(AimTrainerGenerator.lifetime(difficulty: DifficultyCurve.baseline) - 1.0) < 1e-9)
-        #expect(abs(AimTrainerGenerator.lifetime(difficulty: 1) - 0.7) < 1e-9)
-        #expect(abs(AimTrainerGenerator.interval(difficulty: DifficultyCurve.baseline) - 0.45) < 1e-9)
-        #expect(AimTrainerGenerator.interval(difficulty: 0) > AimTrainerGenerator.interval(difficulty: 1))
+    @Test func tierTableMatchesSpec() {
+        let rows = Tier.allCases.map { AimTrainerGenerator.settings(for: $0) }
+        #expect(rows.map(\.dotCount) == [10, 10, 10, 12])
+        #expect(rows.map(\.lifetime) == [1.0, 0.85, 0.75, 0.65])
+        #expect(rows.map(\.interval) == [0.45, 0.40, 0.35, 0.30])
+        #expect(rows.map(\.dotScale) == [1, 1, 1, 0.7])
+        #expect(AimTrainerGenerator.settings(difficulty: Tier.one.difficulty) == rows[0])
+        #expect(AimTrainerGenerator.settings(difficulty: Tier.four.difficulty) == rows[3])
     }
 
-    @Test(arguments: [0.0, 0.35, 0.7, 1.0])
+    @Test(arguments: [0.0, 0.35, 0.55, 0.75, 1.0])
     func generatorNeverSpawnsOnAnOccupiedCell(difficulty: Double) {
+        let settings = AimTrainerGenerator.settings(difficulty: difficulty)
         for seed in 0..<600 {
             let p = puzzle(seed: UInt64(seed), difficulty: difficulty)
-            #expect(p.spawns.count == 10)
+            #expect(p.spawns.count == settings.dotCount)
+            #expect(p.dotScale == settings.dotScale)
             #expect(p.spawns.first?.time == p.leadIn)
             for (i, spawn) in p.spawns.enumerated() {
                 #expect((0..<64).contains(spawn.cell))
@@ -59,13 +63,13 @@ struct AimTrainerTests {
         return model
     }
 
-    @Test(arguments: [0.0, 0.35, 1.0])
+    @Test(arguments: [0.0, 0.35, 0.55, 0.75, 1.0])
     func tappingEveryDotInTimeWins(difficulty: Double) {
         for seed in 0..<100 {
             let p = puzzle(seed: UInt64(seed), difficulty: difficulty)
             let model = simulate(p, reaction: p.lifetime * 0.8)
             #expect(model.outcome == .won)
-            #expect(model.hitCount == 10)
+            #expect(model.hitCount == p.dotCount)
         }
     }
 

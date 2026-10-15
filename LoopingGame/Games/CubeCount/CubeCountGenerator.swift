@@ -25,19 +25,35 @@ struct CubeCountPuzzle: Equatable {
 }
 
 enum CubeCountGenerator {
-    static let absoluteCountRange = 15...40
+    /// Smallest and largest count any tier can produce (two digits on the pad).
+    static let absoluteCountRange = 12...38
 
     struct Parameters: Equatable {
         let size: Int
         let maxHeight: Int
         let countRange: ClosedRange<Int>
+        /// Chance a puzzle is forced to the `.towers` style (otherwise every primary style is equally likely).
+        let towerBias: Double
+        /// Shortest tower the `.towers` style builds.
+        let minTowerHeight: Int
     }
 
+    // MARK: - Tier table (tune here)
+    //
+    // | Tier | Cubes | Base | Max height | Tower bias | Min tower |
+    // |------|-------|------|------------|------------|-----------|
+    // | 1    | 12–18 | 4×4  | 4          | 0          | 2         |
+    // | 2    | 16–24 | 5×5  | 5          | 0          | 2         |
+    // | 3    | 22–32 | 6×6  | 5          | 0          | 2         |
+    // | 4    | 28–38 | 6×6  | 6          | 0.4        | 3         |
     static func parameters(difficulty: Double) -> Parameters {
-        Parameters(
-            size: Int.lerp(4, 6, difficulty),
-            maxHeight: Int.lerp(4, 6, difficulty),
-            countRange: Int.lerp(15, 26, difficulty)...Int.lerp(22, 40, difficulty)
+        let tier = Tier(difficulty: difficulty)
+        return Parameters(
+            size: tier.pick(4, 5, 6, 6),
+            maxHeight: tier.pick(4, 5, 5, 6),
+            countRange: tier.pick(12...18, 16...24, 22...32, 28...38),
+            towerBias: tier.pick(0, 0, 0, 0.4),
+            minTowerHeight: tier.pick(2, 2, 2, 3)
         )
     }
 
@@ -46,10 +62,10 @@ enum CubeCountGenerator {
     static func generate(difficulty: Double, rng: inout SeededRNG) -> CubeCountPuzzle {
         let params = parameters(difficulty: difficulty)
         for _ in 0..<maxAttempts {
-            let style = CubeCountStyle.primary.randomElement(using: &rng)!
+            let style: CubeCountStyle = rng.chance(params.towerBias) ? .towers : CubeCountStyle.primary.randomElement(using: &rng)!
             let target = Int.random(in: params.countRange, using: &rng)
             var grid = CubeCountHeightGrid(size: params.size, maxHeight: params.maxHeight)
-            build(style, into: &grid, target: target, rng: &rng)
+            build(style, into: &grid, target: target, params: params, rng: &rng)
             grid.adjust(toCount: target, rng: &rng)
             guard grid.count == target, grid.nonEmptyColumns >= 3 else { continue }
             // Fairness depends on which way the pile faces, so try its four mirror images.
@@ -67,11 +83,13 @@ enum CubeCountGenerator {
 
     // MARK: - Styles
 
-    private static func build(_ style: CubeCountStyle, into grid: inout CubeCountHeightGrid, target: Int, rng: inout SeededRNG) {
+    private static func build(
+        _ style: CubeCountStyle, into grid: inout CubeCountHeightGrid, target: Int, params: Parameters, rng: inout SeededRNG
+    ) {
         switch style {
         case .terraces: buildTerraces(into: &grid, target: target, rng: &rng)
         case .pyramid: buildPyramid(into: &grid, rng: &rng)
-        case .towers: buildTowers(into: &grid, rng: &rng)
+        case .towers: buildTowers(into: &grid, minHeight: params.minTowerHeight, rng: &rng)
         case .lShape: buildLShape(into: &grid, rng: &rng)
         case .steps: buildSteps(into: &grid, rng: &rng)
         case .blocks: buildBlocks(into: &grid, target: target, rng: &rng)
@@ -110,13 +128,13 @@ enum CubeCountGenerator {
         }
     }
 
-    /// A handful of separate towers.
-    private static func buildTowers(into grid: inout CubeCountHeightGrid, rng: inout SeededRNG) {
+    /// A handful of separate towers, each at least `minHeight` tall.
+    private static func buildTowers(into grid: inout CubeCountHeightGrid, minHeight: Int, rng: inout SeededRNG) {
         let n = grid.size
         let towerCount = Int.random(in: 3...min(7, n + 1), using: &rng)
         let cells = Array(0..<(n * n)).shuffled(using: &rng).prefix(towerCount)
         for cell in cells {
-            grid.heights[cell] = Int.random(in: 2...grid.maxHeight, using: &rng)
+            grid.heights[cell] = Int.random(in: min(minHeight, grid.maxHeight)...grid.maxHeight, using: &rng)
         }
     }
 

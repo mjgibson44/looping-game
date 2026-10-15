@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct CubeCountTests {
-    static let difficulties: [Double] = [0, 0.35, 0.7, 1]
+    static let difficulties: [Double] = Tier.allCases.map(\.difficulty)
 
     @Test func generatorInvariantsHoldOverManySeeds() {
         var styleCounts: [CubeCountStyle: Int] = [:]
@@ -45,12 +45,26 @@ struct CubeCountTests {
         #expect(layouts.count > 190)
     }
 
-    @Test func difficultyGrowsFootprintAndCount() {
-        let easy = CubeCountGenerator.parameters(difficulty: 0)
-        let hard = CubeCountGenerator.parameters(difficulty: 1)
-        #expect(easy.size == 4 && hard.size == 6)
-        #expect(easy.countRange.lowerBound == 15 && hard.countRange.upperBound == 40)
-        #expect(easy.countRange.upperBound < hard.countRange.upperBound)
+    @Test func tierTableMatchesSpec() {
+        let tiers = Tier.allCases.map { CubeCountGenerator.parameters(difficulty: $0.difficulty) }
+        #expect(tiers.map(\.size) == [4, 5, 6, 6])
+        #expect(tiers.map(\.maxHeight) == [4, 5, 5, 6])
+        #expect(tiers.map(\.countRange) == [12...18, 16...24, 22...32, 28...38])
+        for params in tiers {
+            #expect(params.countRange.lowerBound >= CubeCountGenerator.absoluteCountRange.lowerBound)
+            #expect(params.countRange.upperBound <= CubeCountGenerator.absoluteCountRange.upperBound)
+        }
+        // Only the top tier leans on the tall-tower style.
+        #expect(tiers.map(\.towerBias) == [0, 0, 0, 0.4])
+    }
+
+    @Test func topTierFavoursTowers() {
+        var towers = 0
+        for seed in 0..<300 as Range<UInt64> {
+            var rng = SeededRNG(seed: seed)
+            if CubeCountGenerator.generate(difficulty: 1, rng: &rng).style == .towers { towers += 1 }
+        }
+        #expect(towers > 300 / 4)
     }
 
     @Test func staircaseFallbackIsAlwaysFair() {

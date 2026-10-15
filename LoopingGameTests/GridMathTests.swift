@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct GridMathTests {
-    static let difficulties: [Double] = [0, 0.35, 0.7, 1]
+    static let difficulties: [Double] = Tier.allCases.map(\.difficulty)
 
     private func subsetSums(_ values: [Int]) -> [(mask: Int, sum: Int)] {
         (1..<(1 << values.count)).map { mask in
@@ -16,15 +16,19 @@ struct GridMathTests {
             for seed in 0..<600 as Range<UInt64> {
                 var rng = SeededRNG(seed: seed)
                 let puzzle = GridMathGenerator.generate(difficulty: difficulty, rng: &rng)
-                #expect(puzzle.values.count == 9)
-                #expect(puzzle.target != 0)
-                #expect(puzzle.values.allSatisfy { $0 != 0 && abs($0) <= params.maxMagnitude })
-                #expect((2...params.maxSolutionSize).contains(puzzle.solution.count))
+                #expect(puzzle.size == params.gridSize)
+                #expect(puzzle.values.count == params.gridSize * params.gridSize)
+                #expect(puzzle.target > 0)
+                #expect(params.targetRange.contains(puzzle.target))
+                #expect(puzzle.values.allSatisfy { params.magnitudes.contains(abs($0)) })
+                #expect(params.solutionSizes.contains(puzzle.solution.count))
                 #expect(puzzle.solution.reduce(0) { $0 + puzzle.values[$1] } == puzzle.target)
                 // No single tap wins.
                 #expect(!puzzle.values.contains(puzzle.target))
-                // At least one subset (the built one) works.
-                #expect(subsetSums(puzzle.values).contains { $0.sum == puzzle.target })
+                // At least one subset (the built one) works. (Exhaustive check only on 3×3; 4×4 has 65k subsets.)
+                if puzzle.size == 3 {
+                    #expect(subsetSums(puzzle.values).contains { $0.sum == puzzle.target })
+                }
             }
         }
     }
@@ -34,11 +38,28 @@ struct GridMathTests {
         #expect(GridMathGenerator.generate(difficulty: 0.35, rng: &a) == GridMathGenerator.generate(difficulty: 0.35, rng: &b))
     }
 
-    @Test func difficultyWidensValues() {
-        let easy = GridMathGenerator.parameters(difficulty: 0)
-        let hard = GridMathGenerator.parameters(difficulty: 1)
-        #expect(easy.maxMagnitude < hard.maxMagnitude)
-        #expect(easy.maxSolutionSize < hard.maxSolutionSize)
+    @Test func tierTableMatchesSpec() {
+        let tiers = Tier.allCases.map { GridMathGenerator.parameters(difficulty: $0.difficulty) }
+        #expect(tiers.map(\.gridSize) == [3, 3, 3, 4])
+        #expect(tiers.map(\.magnitudes) == [2...9, 3...12, 5...15, 6...18])
+        #expect(tiers.map(\.solutionSizes) == [3...3, 3...4, 3...4, 3...5])
+        #expect(tiers.map(\.targetRange) == [12...22, 18...30, 25...40, 32...50])
+        #expect(tiers.map(\.negativeChance) == [0.3, 0.35, 0.4, 0.4])
+    }
+
+    @Test func negativeShareMatchesTheTable() {
+        for difficulty in Self.difficulties {
+            let params = GridMathGenerator.parameters(difficulty: difficulty)
+            var negatives = 0, cells = 0
+            for seed in 0..<300 as Range<UInt64> {
+                var rng = SeededRNG(seed: seed)
+                let puzzle = GridMathGenerator.generate(difficulty: difficulty, rng: &rng)
+                negatives += puzzle.values.filter { $0 < 0 }.count
+                cells += puzzle.values.count
+            }
+            let share = Double(negatives) / Double(cells)
+            #expect(abs(share - params.negativeChance) < 0.05, "difficulty \(difficulty): \(share)")
+        }
     }
 
     @Test func selectingTheSolutionWins() {
