@@ -44,6 +44,8 @@ final class RunSession {
     /// Most recent mid-game penalty, for the HUD to flash.
     private(set) var flash: TimeFlash?
     private(set) var isNewBest = false
+    /// Every game played and the time bank over time, for the game over summary.
+    private(set) var history: RunHistory
 
     private var selector: GameSelector
     private var rng: SeededRNG
@@ -54,6 +56,8 @@ final class RunSession {
     private var pendingTierUp: Tier?
     /// Seconds the current game has been playable (excludes the Ready beat).
     private(set) var currentGameElapsed: TimeInterval = 0
+    /// `history.playTime` when the current game became playable.
+    private var currentGameStartedAt: TimeInterval = 0
     private var flashCounter = 0
     private var tickTask: Task<Void, Never>?
 
@@ -66,6 +70,7 @@ final class RunSession {
         self.selector = selector
         self.rng = rng
         timeRemaining = config.startingTime
+        history = RunHistory(startingBank: config.startingTime)
         readyRemaining = config.readyDuration
     }
 
@@ -114,8 +119,11 @@ final class RunSession {
             readyRemaining -= dt
             if readyRemaining <= 0 { phase = .playing }
         case .playing:
-            timeRemaining -= dt
-            currentGameElapsed += dt
+            // Don't count time past zero, so the history ends exactly when the bank ran out.
+            let used = min(dt, timeRemaining)
+            timeRemaining -= used
+            currentGameElapsed += used
+            history.advance(by: used)
             if timeRemaining <= 0 { endRun() }
         case .result:
             interstitialRemaining -= dt
@@ -140,7 +148,9 @@ final class RunSession {
 
     func finish(round: Int, result: MiniGameResult) {
         guard round == self.round, phase == .playing else { return }
-        recordStats(result == .success ? .win : .loss)
+        let outcome: GameStats.Outcome = result == .success ? .win : .loss
+        recordStats(outcome)
+        let tierPlayed = tier
         let delta: TimeInterval
         switch result {
         case .success:
@@ -151,7 +161,10 @@ final class RunSession {
         case .failure:
             delta = -config.failurePenalty
         }
+        let bankBefore = timeRemaining
         timeRemaining += delta
+        history.recordJump(from: bankBefore, to: max(0, timeRemaining))
+        recordRound(outcome, tier: tierPlayed)
         if timeRemaining <= 0 {
             endRun(gameOnScreen: false)  // already recorded above
             return
@@ -162,7 +175,9 @@ final class RunSession {
 
     func penalize(round: Int, seconds: TimeInterval) {
         guard round == self.round, phase == .playing else { return }
+        let bankBefore = timeRemaining
         timeRemaining -= seconds
+        history.recordJump(from: bankBefore, to: max(0, timeRemaining))
         flashCounter += 1
         flash = TimeFlash(id: flashCounter, delta: -seconds)
         if timeRemaining <= 0 { endRun() }
@@ -173,19 +188,31 @@ final class RunSession {
         GameStatsStore.record(current.id, outcome: outcome, seconds: currentGameElapsed)
     }
 
+    private func recordRound(_ outcome: GameStats.Outcome, tier: Tier) {
+        history.recordRound(
+            round: round, game: current, tier: tier, outcome: outcome,
+            startedAt: currentGameStartedAt, bankAfter: max(0, timeRemaining)
+        )
+    }
+
     private func startNextGame() {
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
         roundSeed = rng.next()
         round += 1
         readyRemaining = config.readyDuration
         currentGameElapsed = 0
+        currentGameStartedAt = history.playTime
         phase = .ready
     }
 
     /// `gameOnScreen` is true when the clock ran out mid-game, which counts as a timeout for that game.
     private func endRun(gameOnScreen: Bool = true) {
-        if gameOnScreen, phase == .playing { recordStats(.timeout) }
+        if gameOnScreen, phase == .playing {
+            recordStats(.timeout)
+            recordRound(.timeout, tier: tier)
+        }
         timeRemaining = 0
+        history.end()
         phase = .over
         stopClock()
         isNewBest = HighScoreStore.record(score)
