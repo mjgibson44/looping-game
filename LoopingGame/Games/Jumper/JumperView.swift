@@ -27,8 +27,7 @@ struct JumperView: View {
                         systemImage: "arrow.down",
                         tint: Theme.warning,
                         isEnabled: model.outcome == .playing,
-                        onPress: { model.setDuck(true) },
-                        onRelease: { model.setDuck(false) }
+                        onPress: { model.duck() }
                     )
                     PressButton(
                         title: "Jump",

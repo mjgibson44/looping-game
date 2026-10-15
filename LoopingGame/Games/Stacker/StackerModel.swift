@@ -42,7 +42,7 @@ struct StackerModel {
 
     init(puzzle: StackerPuzzle) {
         self.puzzle = puzzle
-        let spawn = Self.spawn(row: 0, width: StackerPuzzle.scheduledWidth(row: 0), puzzle: puzzle)
+        let spawn = Self.spawn(row: 0, width: puzzle.scheduledWidth(row: 0), puzzle: puzzle)
         position = Double(spawn.segment.left)
         width = spawn.segment.width
         direction = spawn.direction
@@ -114,7 +114,7 @@ struct StackerModel {
             return result
         }
 
-        let nextWidth = min(StackerPuzzle.scheduledWidth(row: placed.count), kept.width)
+        let nextWidth = min(puzzle.scheduledWidth(row: placed.count), kept.width)
         let spawn = Self.spawn(row: placed.count, width: nextWidth, puzzle: puzzle)
         position = Double(spawn.segment.left)
         width = spawn.segment.width

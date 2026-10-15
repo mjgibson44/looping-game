@@ -12,6 +12,13 @@ struct MemorySequenceView: View {
 
     private var isShowing: Bool { model.phase == .showing }
 
+    /// Glyph sizes shrink for longer sequences so 12 tokens fit one line on an iPhone SE
+    /// (343pt of content width).
+    private var length: Int { model.puzzle.length }
+    private var sequenceTokenSize: CGFloat { length <= 8 ? 34 : length <= 10 ? 30 : 25 }
+    private var slotTokenSize: CGFloat { length <= 10 ? 20 : 17 }
+    private var slotSpacing: CGFloat { length <= 10 ? 6 : 4 }
+
     var body: some View {
         MiniGameScaffold(headline: isShowing ? "Memorize this" : "Enter it") {
             VStack(spacing: 16) {
@@ -52,7 +59,7 @@ struct MemorySequenceView: View {
                 if isShowing {
                     HStack(spacing: 0) {
                         ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
-                            PadTokenView(token: token, size: 30)
+                            PadTokenView(token: token, size: sequenceTokenSize)
                                 .frame(maxWidth: .infinity)
                         }
                     }
@@ -76,18 +83,30 @@ struct MemorySequenceView: View {
             }
             .frame(height: 4)
             .opacity(isShowing ? 1 : 0)
+
+            Button {
+                Haptics.tap()
+                model.startEarly()
+            } label: {
+                Label("Start typing", systemImage: "keyboard")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+            }
+            .buttonStyle(.bordered)
+            .opacity(isShowing ? 1 : 0)
+            .disabled(!isShowing)
         }
     }
 
     /// The player's entry, one slot per token.
     private var entrySlots: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<MemorySequencePuzzle.length, id: \.self) { index in
+        HStack(spacing: slotSpacing) {
+            ForEach(0..<length, id: \.self) { index in
                 ZStack {
                     RoundedRectangle(cornerRadius: 6)
                         .fill(index == model.entry.count && !isShowing ? Theme.accent.opacity(0.15) : Theme.surface)
                     if index < model.entry.count {
-                        PadTokenView(token: model.entry[index], size: 20)
+                        PadTokenView(token: model.entry[index], size: slotTokenSize)
                             .foregroundStyle(Theme.ink)
                     }
                 }

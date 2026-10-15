@@ -26,8 +26,9 @@ struct TetrisPlacementTests {
         for seed in 0..<1000 {
             let difficulty = Double(seed % 11) / 10
             let p = puzzle(difficulty: difficulty, seed: UInt64(seed))
+            let tuning = TetrisPlacementGenerator.tuning(for: Tier(difficulty: difficulty))
             #expect(p.isCarved, "seed \(seed) fell back")
-            #expect(p.pieces.count == Int.lerp(4, 7, difficulty))
+            #expect(p.pieces.count == tuning.carvedPieces)
             #expect(p.solution.count == p.pieces.count)
             #expect(p.startsFromLeft.count == p.pieces.count)
             #expect(p.board.width == TetrisPuzzle.width && p.board.height == TetrisPuzzle.height)
@@ -39,7 +40,23 @@ struct TetrisPlacementTests {
             }
             let lines = TetrisRules.linesCleared(board: p.board, pieces: p.pieces, columns: p.solution, dangerRow: TetrisPuzzle.dangerRow)
             #expect((lines ?? -1) >= p.requiredLines)
-            #expect(p.requiredLines == (difficulty < 0.5 ? 2 : 3))
+            #expect(p.requiredLines == tuning.requiredLines)
+            #expect(p.previewCount == tuning.previewCount)
+            #expect(p.stepInterval == tuning.stepInterval)
+        }
+    }
+
+    @Test func tierTable() {
+        let expected: [(Tier, carved: Int, sweep: Double, lines: Int, preview: Int)] = [
+            (.one, 5, 0.20, 2, 4), (.two, 6, 0.18, 2, 4), (.three, 6, 0.16, 3, 4), (.four, 7, 0.13, 3, 2),
+        ]
+        for row in expected {
+            let p = puzzle(difficulty: row.0.difficulty, seed: 5)
+            #expect(p.pieces.count == row.carved)
+            #expect(p.stepInterval == row.sweep)
+            #expect(p.requiredLines == row.lines)
+            #expect(p.previewCount == row.preview)
+            #expect(TetrisPlacementModel(puzzle: p).upcoming.count == row.preview)
         }
     }
 
@@ -82,16 +99,46 @@ struct TetrisPlacementTests {
         #expect(model.x == seen)
     }
 
-    @Test func placingEveryPieceWithoutEnoughLinesLoses() {
-        var model = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: 5))
-        // Drop everything at the far left: no lines get cleared.
+    @Test func piecesKeepComingUntilLinesAreClearedOrTheStackOverflows() {
+        // One carved piece on an empty board; dropping everything at the spawn edge never clears a line.
+        let board = TetrisBoard(width: TetrisPuzzle.width, height: TetrisPuzzle.height)
+        let p = TetrisPuzzle(
+            board: board, pieces: [TetrisShape.all[0]], solution: [0], startsFromLeft: [true],
+            stepInterval: 0.2, isCarved: true, requiredLines: 2, extraPieceSeed: 7
+        )
+        var model = TetrisPlacementModel(puzzle: p)
         while model.outcome == .playing {
             if model.phase == .aiming { _ = model.drop() }
             model.step(dt: 1.0 / 120.0)
+            if model.outcome == .playing {
+                #expect(model.upcoming.count == model.puzzle.previewCount)
+            }
         }
-        if model.linesCleared < model.puzzle.requiredLines {
-            #expect(model.outcome == .lost)
+        #expect(model.pieceIndex > 1)  // kept dealing past the single carved piece
+        #expect(model.outcome == .lost)
+        #expect(model.linesCleared < 2)
+    }
+
+    @Test func clearingTheRequiredLinesWinsImmediately() {
+        for seed in 0..<UInt64(100) {
+            var model = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: seed))
+            for column in model.puzzle.solution where model.outcome == .playing {
+                play(&model, column: column)
+            }
+            #expect(model.outcome == .won)
+            #expect(model.linesCleared >= 2)
         }
+    }
+
+    @Test func extraPiecesAreDeterministic() {
+        var a = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: 3))
+        var b = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: 3))
+        for _ in 0..<3000 where a.outcome == .playing {
+            if a.phase == .aiming { _ = a.drop(); _ = b.drop() }
+            a.step(dt: 1.0 / 120.0)
+            b.step(dt: 1.0 / 120.0)
+        }
+        #expect(a.pieces == b.pieces)
     }
 
     @Test func pieceSweepsAndBounces() {
@@ -122,7 +169,7 @@ struct TetrisPlacementTests {
         let vertical = TetrisShape.all[1]
         let p = TetrisPuzzle(
             board: board, pieces: [vertical, vertical], solution: [4, 4], startsFromLeft: [true, true],
-            stepInterval: 0.2, isCarved: true
+            stepInterval: 0.2, isCarved: true, requiredLines: 6
         )
         var losing = TetrisPlacementModel(puzzle: p)
         play(&losing, column: 0)  // lands on rows 10...13

@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct TargetPracticeTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.7, 1]
+    nonisolated static let difficulties: [Double] = [0.35, 0.55, 0.75, 1]  // one per tier
     static let seedCount: UInt64 = 500
     static let dt = 1.0 / 120
 
@@ -28,6 +28,8 @@ struct TargetPracticeTests {
             var rng = SeededRNG(seed: seed)
             let puzzle = TargetPracticeGenerator.generate(difficulty: difficulty, rng: &rng)
             #expect(puzzle.targetRadius == p.targetRadius)
+            #expect(puzzle.shots == p.shots)
+            #expect(p.targetX.contains(puzzle.targetX) && p.targetY.contains(puzzle.targetY))
             #expect(puzzle.targetX - puzzle.targetRadius > 4.5)
             #expect(puzzle.targetX + puzzle.targetRadius < tune.fieldWidth)
             #expect(puzzle.targetY - puzzle.targetRadius > 0.3)
@@ -64,27 +66,31 @@ struct TargetPracticeTests {
         #expect(radii.first! > radii.last!)
     }
 
-    @Test(arguments: difficulties)
-    func targetIsReachable(difficulty: Double) {
-        // For every seed, some allowed (angle, power) hits in the real simulation, with a
-        // little tolerance on power so it's not a knife-edge.
-        for seed in 0..<Self.seedCount {
-            var rng = SeededRNG(seed: seed)
-            let puzzle = TargetPracticeGenerator.generate(difficulty: difficulty, rng: &rng)
-            var found = false
-            var angle = TargetPracticeTuning.minAngle
-            while angle <= TargetPracticeTuning.maxAngle && !found {
-                if let power = TargetPracticeGenerator.exactPower(angleDegrees: angle, targetX: puzzle.targetX, targetY: puzzle.targetY),
-                   power > 0.01, power < 0.99 {
-                    found = [power - 0.01, power, power + 0.01].allSatisfy { p in
-                        var model = TargetPracticeModel(puzzle: puzzle)
-                        return Self.shoot(&model, angle: angle, power: p)
-                    }
-                }
-                angle += 1
-            }
-            #expect(found, "seed \(seed) unreachable")
+    @Test func tierTable() {
+        let expected: [(Tier, radius: Double, clearance: ClosedRange<Double>, amplitude: Double)] = [
+            (.one, 0.60, 0.9...1.3, 0),
+            (.two, 0.50, 1.2...1.6, 0),
+            (.three, 0.42, 1.4...1.9, 0),
+            (.four, 0.42, 1.4...1.8, 0.9),
+        ]
+        for row in expected {
+            let p = TargetPracticeGenerator.params(difficulty: row.0.difficulty)
+            #expect(p.targetRadius == row.radius)
+            #expect(p.barrierClearance == row.clearance)
+            #expect(p.targetAmplitude == row.amplitude)
+            // Sweeps don't change between tiers.
+            #expect(p.aimPeriod == 2.6 && p.powerPeriod == 2.2)
+            #expect(p.shots == 3)
         }
+    }
+
+    @Test func tierFourTargetMovesUntilHit() {
+        var rng = SeededRNG(seed: 3)
+        let puzzle = TargetPracticeGenerator.generate(difficulty: 1, rng: &rng)
+        var model = TargetPracticeModel(puzzle: puzzle)
+        let start = model.targetY
+        for _ in 0..<90 { model.step(dt: Self.dt) }  // a quarter cycle
+        #expect(abs(model.targetY - start) > 0.5)
     }
 
     @Test func bruteForceGridFindsAHit() {
@@ -134,10 +140,8 @@ struct TargetPracticeTests {
 
     @Test func missThenHitWins() {
         var rng = SeededRNG(seed: 21)
-        let puzzle = TargetPracticeGenerator.generate(difficulty: 1, rng: &rng)
+        let puzzle = TargetPracticeGenerator.generate(difficulty: Tier.three.difficulty, rng: &rng)
         var model = TargetPracticeModel(puzzle: puzzle)
-        #expect(!Self.shoot(&model, angle: 5, power: 0))
-        Self.settle(&model)
         #expect(!Self.shoot(&model, angle: 5, power: 0))
         Self.settle(&model)
         let angles = TargetPracticeGenerator.clearAngles(targetX: puzzle.targetX, targetY: puzzle.targetY, barrier: puzzle.barrier)

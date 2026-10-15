@@ -72,22 +72,45 @@ struct SpaceshipDefensePuzzle: Equatable {
 
 enum SpaceshipDefenseGenerator {
     /// Delay before the first asteroid appears.
-    static let leadIn = 0.6
-    static let fireInterval = 0.35
+    static let leadIn = 0.2
+    static let fireInterval = 0.28
     static let bulletSpeed = 2.2
     static let bulletRange = 0.95
 
-    static func count(for difficulty: Double) -> Int { Int.lerp(6, 12, difficulty) }
-    static func speed(for difficulty: Double) -> Double { Double.lerp(0.13, 0.21, difficulty) }
-    static func radius(for difficulty: Double) -> Double { Double.lerp(0.095, 0.075, difficulty) }
-    /// Typical spacing between spawns before the survivability constraint is applied.
-    static func baseGap(for difficulty: Double) -> Double { Double.lerp(1.4, 0.7, difficulty) }
+    struct Settings: Equatable {
+        /// Asteroids in the round.
+        let count: Int
+        /// Inward drift speed (units per second).
+        let speed: Double
+        /// Typical spacing between spawns before the survivability constraint (`requiredGap`) is applied.
+        let baseGap: Double
+        /// Asteroid collision radius.
+        let radius: Double
+    }
+
+    // MARK: - Tuning table (one row per difficulty tier)
+
+    /// Per-tier settings. Edit here to tune.
+    static func settings(for tier: Tier) -> Settings {
+        //               asteroids  speed  base gap  radius
+        tier.pick(
+            /* tier 1 */ Settings(count: 8, speed: 0.33, baseGap: 0.75, radius: 0.088),
+            /* tier 2 */ Settings(count: 9, speed: 0.36, baseGap: 0.65, radius: 0.085),
+            /* tier 3 */ Settings(count: 10, speed: 0.39, baseGap: 0.55, radius: 0.080),
+            /* tier 4 */ Settings(count: 12, speed: 0.42, baseGap: 0.45, radius: 0.072)
+        )
+    }
+
+    static func settings(difficulty: Double) -> Settings {
+        settings(for: Tier(difficulty: difficulty))
+    }
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> SpaceshipDefensePuzzle {
-        let n = count(for: difficulty)
-        let speed = speed(for: difficulty)
-        let radius = radius(for: difficulty)
-        let baseGap = baseGap(for: difficulty)
+        let settings = settings(difficulty: difficulty)
+        let n = settings.count
+        let speed = settings.speed
+        let radius = settings.radius
+        let baseGap = settings.baseGap
 
         // Build with an empty spawn list first so `requiredGap` can use the gun tuning.
         let tuning = SpaceshipDefensePuzzle(

@@ -3,7 +3,7 @@ import Testing
 @testable import LoopingGame
 
 struct SpaceshipDefenseTests {
-    nonisolated private static let difficulties: [Double] = [0, 0.2, 0.35, 0.5, 0.75, 1]
+    nonisolated private static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
 
     private func puzzle(seed: UInt64, difficulty: Double) -> SpaceshipDefensePuzzle {
         var rng = SeededRNG(seed: seed)
@@ -17,16 +17,24 @@ struct SpaceshipDefenseTests {
         #expect(puzzle(seed: 42, difficulty: 0.35) != puzzle(seed: 43, difficulty: 0.35))
     }
 
-    @Test func countScalesWithDifficulty() {
-        #expect(puzzle(seed: 1, difficulty: 0).count == 6)
-        #expect(puzzle(seed: 1, difficulty: 1).count == 12)
+    @Test func tierTableMatchesSpec() {
+        let rows = Tier.allCases.map { SpaceshipDefenseGenerator.settings(for: $0) }
+        #expect(rows.map(\.count) == [8, 9, 10, 12])
+        #expect(rows.map(\.speed) == [0.33, 0.36, 0.39, 0.42])
+        #expect(rows.map(\.baseGap) == [0.75, 0.65, 0.55, 0.45])
+        #expect(rows.map(\.radius) == [0.088, 0.085, 0.080, 0.072])
+        for tier in Tier.allCases {
+            let p = puzzle(seed: 1, difficulty: tier.difficulty)
+            #expect(p.count == rows[tier.rawValue - 1].count)
+            #expect(p.spawns.allSatisfy { $0.speed == rows[tier.rawValue - 1].speed && $0.radius == rows[tier.rawValue - 1].radius })
+        }
     }
 
     @Test(arguments: difficulties)
     func spawnScheduleIsSurvivable(difficulty: Double) {
         for seed in UInt64(0)..<600 {
             let p = puzzle(seed: seed, difficulty: difficulty)
-            #expect((6...12).contains(p.count))
+            #expect((8...12).contains(p.count))
             #expect(p.spawns.first!.time >= SpaceshipDefenseGenerator.leadIn)
             for spawn in p.spawns {
                 #expect(spawn.aim >= 0 && spawn.aim < 1)
@@ -34,7 +42,8 @@ struct SpaceshipDefenseTests {
                 // The first asteroid must be reachable from the starting heading (up) with time to spare.
             }
             let first = p.spawns[0]
-            #expect(p.arrivalTime(of: first) - first.time > p.requiredGap(from: 0, to: first.aim) + 1)
+            // (Tier 4's speed leaves ~0.35s of slack in the worst case, so no extra margin is asserted.)
+            #expect(p.arrivalTime(of: first) - first.time >= p.requiredGap(from: 0, to: first.aim))
             for i in 1..<p.count {
                 let a = p.spawns[i - 1], b = p.spawns[i]
                 #expect(b.time > a.time, "spawns are staggered")

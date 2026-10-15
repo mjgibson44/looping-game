@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct PictureSelectTests {
-    nonisolated private static let difficulties = [0.0, 0.35, 0.6, 1.0]
+    nonisolated private static let difficulties = [0.35, 0.55, 0.75, 1.0]
 
     private func rng(_ seed: Int) -> SeededRNG {
         SeededRNG(seed: UInt64(seed) &* 0x9E37 &+ 101)
@@ -60,6 +60,9 @@ struct PictureSelectTests {
         #expect(Set(rules.map(\.id)).count == rules.count)
         #expect(rules.filter(\.isOrder).count >= 4)
         #expect(rules.filter { !$0.isOrder }.count >= 15)
+        let combined = rules.filter(\.isCombined)
+        #expect(combined.count >= 6)
+        #expect(combined.allSatisfy { !$0.isOrder })
     }
 
     @Test func everyRuleCanGenerateAtEveryDifficulty() {
@@ -81,7 +84,7 @@ struct PictureSelectTests {
         }
     }
 
-    @Test(arguments: [0.0, 0.35, 0.6, 1.0])
+    @Test(arguments: [0.35, 0.55, 0.75, 1.0])
     func randomPuzzlesSatisfyInvariants(difficulty: Double) {
         var ruleIDs = Set<String>()
         for seed in 0..<1000 {
@@ -90,7 +93,46 @@ struct PictureSelectTests {
             ruleIDs.insert(puzzle.rule.id)
             validate(puzzle, difficulty: difficulty)
         }
-        #expect(ruleIDs.count == PictureSelectRules.all.count, "not every rule was picked")
+        // Combined rules only appear at the top tier.
+        let expected = PictureSelectRules.all.filter { Tier(difficulty: difficulty) == .four || !$0.isCombined }
+        #expect(ruleIDs == Set(expected.map(\.id)), "not every eligible rule was picked")
+    }
+
+    @Test func combinedRulesAreAboutFortyPercentOfTopTierFilterRounds() {
+        var filters = 0, combined = 0
+        for seed in 0..<2000 {
+            var generator = rng(seed)
+            let puzzle = PictureSelectGenerator.make(difficulty: 1, rng: &generator)
+            guard !puzzle.rule.isOrder else { continue }
+            filters += 1
+            if puzzle.rule.isCombined { combined += 1 }
+        }
+        let share = Double(combined) / Double(filters)
+        #expect(share > 0.32 && share < 0.48, "combined share \(share)")
+    }
+
+    @Test func combinedRuleDecoysSatisfyOneHalf() {
+        let rule = PictureSelectRules.all.first { $0.id == "animals-fly" }!
+        // A plane flies but isn't an animal; a dog is an animal that can't fly: both are clear non-matches.
+        let plane = PictureSelectCatalog.all.first { $0.name == "plane" }!
+        let dog = PictureSelectCatalog.all.first { $0.name == "dog" }!
+        let chicken = PictureSelectCatalog.all.first { $0.name == "chicken" }!
+        let eagle = PictureSelectCatalog.all.first { $0.name == "eagle" }!
+        #expect(rule.matches(plane) == false)
+        #expect(rule.matches(dog) == false)
+        #expect(rule.matches(chicken) == nil)  // debatable: never a match or decoy
+        #expect(rule.matches(eagle) == true)
+
+        // At the top tier, decoys are drawn from both halves: flying non-animals and non-flying animals.
+        var bothHalvesShown = 0
+        for seed in 0..<200 {
+            var generator = rng(seed)
+            let puzzle = PictureSelectGenerator.make(rule: rule, difficulty: 1, rng: &generator)
+            let flyingNonAnimal = puzzle.tiles.contains { !$0.is(.animal) && $0.is(.canFly) }
+            let groundedAnimal = puzzle.tiles.contains { $0.is(.animal) && $0.has(.canFly) == false }
+            if flyingNonAnimal && groundedAnimal { bothHalvesShown += 1 }
+        }
+        #expect(bothHalvesShown > 180)
     }
 
     @Test func generationIsDeterministic() {
@@ -113,11 +155,13 @@ struct PictureSelectTests {
         #expect(eightLegged > 150)
     }
 
-    @Test func gridGrowsAtHighDifficulty() {
-        #expect(PictureSelectGenerator.Parameters(difficulty: 0.35).filterRows == 3)
-        #expect(PictureSelectGenerator.Parameters(difficulty: 1).filterRows == 4)
-        #expect(PictureSelectGenerator.Parameters(difficulty: 0).orderCount == 4)
-        #expect(PictureSelectGenerator.Parameters(difficulty: 1).orderCount == 5)
+    @Test func tierTableMatchesSpec() {
+        let tiers = Tier.allCases.map { PictureSelectGenerator.Parameters(difficulty: $0.difficulty) }
+        #expect(tiers.map(\.filterRows) == [3, 3, 4, 4])
+        #expect(tiers.map(\.temptingShare) == [0.33, 0.5, 0.6, 0.75])
+        #expect(tiers.map(\.orderCount) == [4, 4, 5, 5])
+        #expect(tiers.map(\.orderRatio) == [4, 4, 3.5, 3])
+        #expect(tiers.map(\.combinedShare) == [0, 0, 0, 0.4])
     }
 
     // MARK: Model

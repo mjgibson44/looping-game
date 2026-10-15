@@ -4,9 +4,10 @@ import Foundation
 struct StackerPuzzle: Equatable {
     static let columns = 10
     static let rows = 10
-    /// Scheduled block width per row. The actual width is also capped by the previous overlap.
-    static let widthSchedule = [3, 3, 3, 2, 2, 2, 1, 1, 1, 1]
 
+    /// Scheduled block width per row (`rows` entries). The actual width is also capped by the
+    /// previous overlap.
+    let widthSchedule: [Int]
     /// Seconds per one-cell step on row 0.
     let baseStepInterval: Double
     /// Multiplier applied to the step interval for each row climbed (< 1, so it speeds up).
@@ -20,22 +21,50 @@ struct StackerPuzzle: Equatable {
         max(minStepInterval, baseStepInterval * pow(rowSpeedup, Double(row)))
     }
 
-    static func scheduledWidth(row: Int) -> Int {
+    func scheduledWidth(row: Int) -> Int {
         widthSchedule[min(max(row, 0), widthSchedule.count - 1)]
     }
 }
 
 enum StackerGenerator {
-    /// Difficulty mapping:
-    /// - base step interval: 0.18s (d=0) → 0.11s (d=1)
-    /// - per-row speedup: ×0.97 (d=0) → ×0.95 (d=1)
-    /// - floor: 0.065s
+    /// Per-tier tuning. Edit these to tune the game.
+    struct Tuning: Equatable {
+        /// Scheduled width for each of the 10 rows.
+        let widthSchedule: [Int]
+        /// Seconds per one-cell step on row 0.
+        let baseStepInterval: Double
+        /// Step interval multiplier per row climbed.
+        let rowSpeedup: Double
+    }
+
+    /// ┌──────┬──────────────────────────────┬────────┬────────────┐
+    /// │ Tier │ Width schedule (rows 0→9)    │ s/step │ per-row    │
+    /// ├──────┼──────────────────────────────┼────────┼────────────┤
+    /// │  1   │ 3,3,3,2,2,2,1,1,1,1          │ 0.155  │ ×0.963     │
+    /// │  2   │ 2,2,2,1,1,1,1,1,1,1          │ 0.145  │ ×0.963     │
+    /// │  3   │ all 1                        │ 0.145  │ ×0.963     │
+    /// │  4   │ all 1                        │ 0.12   │ ×0.955     │
+    /// └──────┴──────────────────────────────┴────────┴────────────┘
+    static func tuning(for tier: Tier) -> Tuning {
+        tier.pick(
+            Tuning(widthSchedule: [3, 3, 3, 2, 2, 2, 1, 1, 1, 1], baseStepInterval: 0.155, rowSpeedup: 0.963),
+            Tuning(widthSchedule: [2, 2, 2, 1, 1, 1, 1, 1, 1, 1], baseStepInterval: 0.145, rowSpeedup: 0.963),
+            Tuning(widthSchedule: Array(repeating: 1, count: StackerPuzzle.rows), baseStepInterval: 0.145, rowSpeedup: 0.963),
+            Tuning(widthSchedule: Array(repeating: 1, count: StackerPuzzle.rows), baseStepInterval: 0.12, rowSpeedup: 0.955)
+        )
+    }
+
+    /// The step interval never drops below this (tier 4's top row is ~0.079s, so it rarely bites).
+    static let minStepInterval = 0.065
+
     static func make(difficulty: Double, rng: inout SeededRNG) -> StackerPuzzle {
+        let tuning = tuning(for: Tier(difficulty: difficulty))
         let starts = (0..<StackerPuzzle.rows).map { _ in rng.chance(0.5) }
         return StackerPuzzle(
-            baseStepInterval: Double.lerp(0.18, 0.11, difficulty),
-            rowSpeedup: Double.lerp(0.97, 0.95, difficulty),
-            minStepInterval: 0.065,
+            widthSchedule: tuning.widthSchedule,
+            baseStepInterval: tuning.baseStepInterval,
+            rowSpeedup: tuning.rowSpeedup,
+            minStepInterval: minStepInterval,
             startsFromLeft: starts
         )
     }

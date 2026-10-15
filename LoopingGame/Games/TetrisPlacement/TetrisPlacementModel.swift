@@ -28,6 +28,9 @@ struct TetrisPlacementModel {
     private(set) var outcome: Outcome = .playing
     private(set) var linesCleared = 0
     private var stepTimer: Double = 0
+    /// Every piece dealt so far: the carved puzzle pieces, then random ones.
+    private(set) var pieces: [TetrisShape]
+    private var extraRNG: SeededRNG
     /// Column before the most recent sweep step, and how long ago that step happened.
     private var previousX: Int?
     private var timeSinceAdvance: Double = .infinity
@@ -35,13 +38,16 @@ struct TetrisPlacementModel {
     init(puzzle: TetrisPuzzle) {
         self.puzzle = puzzle
         board = puzzle.board
+        pieces = puzzle.pieces
+        extraRNG = SeededRNG(seed: puzzle.extraPieceSeed)
+        dealAhead()
         spawn()
     }
 
-    var current: TetrisShape? { pieceIndex < puzzle.pieces.count ? puzzle.pieces[pieceIndex] : nil }
+    var current: TetrisShape? { pieceIndex < pieces.count ? pieces[pieceIndex] : nil }
 
-    /// Pieces after the current one.
-    var upcoming: ArraySlice<TetrisShape> { puzzle.pieces.dropFirst(pieceIndex + 1) }
+    /// The next few pieces after the current one.
+    var upcoming: ArraySlice<TetrisShape> { pieces.dropFirst(pieceIndex + 1).prefix(puzzle.previewCount) }
 
     var spawnY: Int { TetrisPuzzle.height - (current?.height ?? 0) }
 
@@ -116,13 +122,26 @@ struct TetrisPlacementModel {
             outcome = .lost
             return
         }
-        pieceIndex += 1
-        if pieceIndex >= puzzle.pieces.count {
+        if linesCleared >= puzzle.requiredLines {
             phase = .done
-            outcome = linesCleared >= puzzle.requiredLines ? .won : .lost
+            outcome = .won
             return
         }
+        pieceIndex += 1
+        dealAhead()
         spawn()
+    }
+
+    /// Keeps the queue stocked: once the carved pieces run out, random ones follow.
+    private mutating func dealAhead() {
+        while pieces.count < pieceIndex + 1 + puzzle.previewCount {
+            var next = TetrisShape.all.randomElement(using: &extraRNG)!
+            // Avoid dealing the same kind twice in a row.
+            if let last = pieces.last, next.tile == last.tile {
+                next = TetrisShape.all.randomElement(using: &extraRNG)!
+            }
+            pieces.append(next)
+        }
     }
 
     private mutating func spawn() {

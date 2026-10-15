@@ -14,7 +14,6 @@ enum TargetPracticeTuning {
     static let minSpeed = 2.0
     static let maxSpeed = 11.5
 
-    static let shots = 3
     /// Extra hit radius beyond the drawn target (arrow tip thickness).
     static let hitForgiveness = 0.06
     /// Pause after a miss before aiming again, and after the last shot before the outcome.
@@ -55,6 +54,18 @@ struct TargetPracticePuzzle: Equatable {
     /// Seconds for the power meter to go 0 → 1 → 0.
     let powerPeriod: Double
     var barrier: TargetPracticeBarrier? = nil
+    /// Arrows the player gets.
+    var shots = 3
+    /// The target slides up and down its post by this much either side of `targetY` (0 = still).
+    var targetAmplitude: Double = 0
+    /// Seconds for one full up-and-down cycle of a moving target.
+    var targetPeriod: Double = 3
+
+    /// Target centre height at `time` seconds into the round.
+    func targetY(at time: Double) -> Double {
+        guard targetAmplitude > 0 else { return targetY }
+        return targetY + targetAmplitude * sin(2 * .pi * time / targetPeriod)
+    }
 }
 
 enum TargetPracticeGenerator {
@@ -70,19 +81,53 @@ enum TargetPracticeGenerator {
         var barrierClearance: ClosedRange<Double>
         /// Minimum span of launch angles (degrees) that clear the barrier and still hit the centre.
         var minClearSpan: Double
+        /// Arrows the player gets.
+        var shots: Int
+        /// Where the barrier sits, as a fraction of the way from the bow to the target.
+        var barrierAlong: ClosedRange<Double>
+        /// Moving target: up/down travel either side of centre (0 = still), and cycle time.
+        var targetAmplitude: Double
+        var targetPeriod: Double
     }
 
-    static func params(difficulty d: Double) -> Params {
-        Params(
-            targetRadius: .lerp(0.6, 0.32, d),
-            targetX: Double.lerp(5.5, 6.5, d)...Double.lerp(8.0, 9.2, d),
-            targetY: 1.0...Double.lerp(3.8, 5.6, d),
-            aimPeriod: .lerp(2.6, 1.7, d),
-            powerPeriod: .lerp(2.2, 1.4, d),
-            minAngleSpan: 12,
-            barrierClearance: Double.lerp(0.9, 1.6, d)...Double.lerp(1.3, 2.1, d),
-            minClearSpan: 6
+    /// Per-tier tuning. Edit these to tune the game.
+    /// The aim and power sweeps stay the same on every tier; harder tiers make the target
+    /// placement harder instead (smaller, further, higher, taller barrier nearer the target),
+    /// and tier 4 moves the target up and down its post.
+    ///
+    /// | Tier | Radius | Target x | Target y   | Barrier top above line | Barrier along | Moves     | Shots |
+    /// |------|--------|----------|------------|------------------------|---------------|-----------|-------|
+    /// |  1   |  0.60  | 5.5–8.0  | 1.0–3.8    | 0.9–1.3                | 0.40–0.60     | no        |   3   |
+    /// |  2   |  0.50  | 6.2–8.6  | 1.8–4.6    | 1.2–1.6                | 0.50–0.65     | no        |   3   |
+    /// |  3   |  0.42  | 6.8–9.0  | 2.5–5.2    | 1.4–1.9                | 0.55–0.70     | no        |   3   |
+    /// |  4   |  0.42  | 6.5–9.0  | 2.2–4.4 ±0.9 | 1.4–1.8              | 0.50–0.65     | ±0.9, 3s  |   3   |
+    ///
+    /// Aim sweep 2.6s and power sweep 2.2s on every tier. Every tier keeps `minAngleSpan` 12° and
+    /// `minClearSpan` 6° (reachable over the barrier); a moving target must be reachable at its
+    /// centre and both ends of its travel.
+    static func params(for tier: Tier) -> Params {
+        tier.pick(
+            Params(targetRadius: 0.60, targetX: 5.5...8.0, targetY: 1.0...3.8,
+                   aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
+                   barrierClearance: 0.9...1.3, minClearSpan: 6, shots: 3,
+                   barrierAlong: 0.40...0.60, targetAmplitude: 0, targetPeriod: 3),
+            Params(targetRadius: 0.50, targetX: 6.2...8.6, targetY: 1.8...4.6,
+                   aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
+                   barrierClearance: 1.2...1.6, minClearSpan: 6, shots: 3,
+                   barrierAlong: 0.50...0.65, targetAmplitude: 0, targetPeriod: 3),
+            Params(targetRadius: 0.42, targetX: 6.8...9.0, targetY: 2.5...5.2,
+                   aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
+                   barrierClearance: 1.4...1.9, minClearSpan: 6, shots: 3,
+                   barrierAlong: 0.55...0.70, targetAmplitude: 0, targetPeriod: 3),
+            Params(targetRadius: 0.42, targetX: 6.5...9.0, targetY: 2.2...4.4,
+                   aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
+                   barrierClearance: 1.4...1.8, minClearSpan: 6, shots: 3,
+                   barrierAlong: 0.50...0.65, targetAmplitude: 0.9, targetPeriod: 3)
         )
+    }
+
+    static func params(difficulty: Double) -> Params {
+        params(for: Tier(difficulty: difficulty))
     }
 
     static let barrierWidth = 0.3
@@ -95,13 +140,18 @@ enum TargetPracticeGenerator {
         for _ in 0..<200 {
             let x = Double.lerp(p.targetX.lowerBound, p.targetX.upperBound, rng.unit())
             let y = Double.lerp(p.targetY.lowerBound, p.targetY.upperBound, rng.unit())
-            guard feasibleAngleSpan(targetX: x, targetY: y) >= p.minAngleSpan else { continue }
+            // A moving target must be fair at the centre and both ends of its travel.
+            let heights = p.targetAmplitude > 0 ? [y - p.targetAmplitude, y, y + p.targetAmplitude] : [y]
+            guard heights.allSatisfy({ $0 - p.targetRadius > 0.3 && $0 + p.targetRadius < TargetPracticeTuning.fieldHeight }),
+                  heights.allSatisfy({ feasibleAngleSpan(targetX: x, targetY: $0) >= p.minAngleSpan }) else { continue }
             let barrier = makeBarrier(
                 targetX: x, targetY: y,
-                along: .lerp(0.4, 0.6, rng.unit()),
+                along: .lerp(p.barrierAlong.lowerBound, p.barrierAlong.upperBound, rng.unit()),
                 clearance: .lerp(p.barrierClearance.lowerBound, p.barrierClearance.upperBound, rng.unit())
             )
-            guard let barrier, clearAngleSpan(targetX: x, targetY: y, barrier: barrier) >= p.minClearSpan else { continue }
+            guard let barrier,
+                  heights.allSatisfy({ clearAngleSpan(targetX: x, targetY: $0, barrier: barrier) >= p.minClearSpan })
+            else { continue }
             return puzzle(x: x, y: y, barrier: barrier, params: p)
         }
         // Practically never needed: a known-comfortable layout.
@@ -116,7 +166,10 @@ enum TargetPracticeGenerator {
             targetRadius: p.targetRadius,
             aimPeriod: p.aimPeriod,
             powerPeriod: p.powerPeriod,
-            barrier: barrier
+            barrier: barrier,
+            shots: p.shots,
+            targetAmplitude: p.targetAmplitude,
+            targetPeriod: p.targetPeriod
         )
     }
 

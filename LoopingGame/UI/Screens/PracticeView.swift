@@ -3,17 +3,19 @@ import SwiftUI
 /// Play any single mini game with no time bank. Used for testing and tuning.
 struct PracticeView: View {
     let onExit: () -> Void
-    @State private var difficulty = DifficultyCurve.baseline
+    @State private var tier = Tier.one
     @State private var selected: MiniGameID?
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    VStack(alignment: .leading) {
-                        Text("Difficulty \(difficulty, format: .number.precision(.fractionLength(2)))")
-                        Slider(value: $difficulty, in: 0...1)
+                Section("Tier") {
+                    Picker("Tier", selection: $tier) {
+                        ForEach(Tier.allCases) { tier in
+                            Text("\(tier.rawValue)").tag(tier)
+                        }
                     }
+                    .pickerStyle(.segmented)
                 }
                 Section {
                     ForEach(MiniGameRegistry.all) { game in
@@ -32,7 +34,7 @@ struct PracticeView: View {
         // Full-screen cover rather than a push, so in-game drags can't trigger swipe-back.
         .fullScreenCover(item: $selected) { id in
             NavigationStack {
-                PracticeGameView(descriptor: MiniGameRegistry.descriptor(for: id), difficulty: difficulty)
+                PracticeGameView(descriptor: MiniGameRegistry.descriptor(for: id), difficulty: tier.difficulty)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Close") { selected = nil }

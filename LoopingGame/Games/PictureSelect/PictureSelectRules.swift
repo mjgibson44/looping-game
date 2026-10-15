@@ -12,6 +12,11 @@ struct PictureSelectRule: Identifiable {
     let id: String
     let phrase: String
     let kind: Kind
+    /// Combines two attributes ("animals that can fly"). Only used at the top tier.
+    var isCombined = false
+    /// For combined rules: one predicate per half. Tempting decoys are drawn alternately from each half,
+    /// so a rare half (flying non-animals) still shows up next to a common one (non-flying animals).
+    var decoyHalves: [(PictureSelectItem) -> Bool] = []
 
     var isOrder: Bool {
         if case .order = kind { true } else { false }
@@ -67,7 +72,47 @@ enum PictureSelectRules {
         }
     }
 
-    static let all: [PictureSelectRule] = [
+    /// "Select the animals that can fly". Three-valued AND: an item is a clear non-match if either half
+    /// is clearly false (the sun is not an animal, so whether it "flies" doesn't matter), a match only if
+    /// both halves are clearly true, and otherwise debatable and skipped (a chicken). Tempting decoys
+    /// satisfy one half but not the other (a plane, a dog).
+    private static func combined(
+        _ id: String, _ phrase: String,
+        _ first: @escaping (Item) -> Bool?, _ second: @escaping (Item) -> Bool?
+    ) -> PictureSelectRule {
+        PictureSelectRule(
+            id: id, phrase: phrase,
+            kind: .filter(
+                matches: { item in
+                    let a = first(item), b = second(item)
+                    if a == false || b == false { return false }
+                    if a == true && b == true { return true }
+                    return nil
+                },
+                tempting: { first($0) == true || second($0) == true }
+            ),
+            isCombined: true,
+            decoyHalves: [{ first($0) == true }, { second($0) == true }]
+        )
+    }
+
+    private static func tag(_ tag: PictureSelectTag) -> (Item) -> Bool? { { $0.has(tag) } }
+    private static func color(_ color: PictureSelectColor) -> (Item) -> Bool? { { $0.color.map { $0 == color } } }
+
+    /// Two-attribute rules, used only at tier 4. Matches must be clear-cut on both attributes.
+    static let combinedRules: [PictureSelectRule] = [
+        combined("animals-fly", "Select the animals that can fly", tag(.animal), tag(.canFly)),
+        combined("vehicles-fly", "Select the vehicles that can fly", tag(.vehicle), tag(.canFly)),
+        combined("vehicles-wheels", "Select the vehicles with wheels", tag(.vehicle), tag(.hasWheels)),
+        combined("mammals-water", "Select the mammals that live in water", tag(.mammal), tag(.livesInWater)),
+        combined("fruits-red", "Select the red fruits", tag(.fruit), color(.red)),
+        combined("fruits-yellow", "Select the yellow fruits", tag(.fruit), color(.yellow)),
+        combined("vegetables-green", "Select the green vegetables", tag(.vegetable), color(.green)),
+    ]
+
+    static let all: [PictureSelectRule] = singleRules + combinedRules
+
+    private static let singleRules: [PictureSelectRule] = [
         legsRule(6, "Select the animals with 6 legs") { item in
             item.legs == 8 || (item.is(.animal) && (item.size ?? 1) <= 0.15)
         },

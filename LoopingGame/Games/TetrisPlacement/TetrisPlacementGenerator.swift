@@ -19,42 +19,77 @@ struct TetrisPuzzle: Equatable {
     /// Draw a landing shadow under the sweeping piece.
     /// False only if every carving attempt failed and the trivial fallback was used.
     let isCarved: Bool
-    /// Lines the player must clear (on top of placing every piece) to win.
+    /// Clearing this many lines wins. Pieces keep coming until then (or until the stack overflows).
     var requiredLines = 0
+    /// Seeds the random pieces dealt after the carved ones run out.
+    var extraPieceSeed: UInt64 = 0
+    /// How many upcoming pieces the queue shows.
+    var previewCount = 4
 }
 
 /// Builds a half-finished stack by starting from a full, ragged stack and carving the pieces
 /// out of its top surface in reverse order. Each carved slot is exactly where a straight hard drop
 /// of that piece lands, so dropping the queue in order at the carved columns refills the stack.
 enum TetrisPlacementGenerator {
-    /// Difficulty mapping:
-    /// - piece count: 4 (d=0) → 7 (d=1)
-    /// - surface top of the finished stack: row 10 (2 rows of slack under the danger line) → row 12 (no slack)
-    /// - sweep step: 0.24s → 0.13s per column
-    /// - lines to clear: 2 (d<0.5) → 3
-    static func make(difficulty: Double, rng: inout SeededRNG) -> TetrisPuzzle {
-        let count = Int.lerp(4, 7, difficulty)
-        let top = Int.lerp(10, TetrisPuzzle.dangerRow, difficulty)
-        let starts = (0..<count).map { _ in rng.chance(0.5) }
-        let stepInterval = Double.lerp(0.24, 0.13, difficulty)
-        let requiredLines = difficulty < 0.5 ? 2 : 3
+    /// Per-tier tuning. Edit these to tune the game.
+    struct Tuning: Equatable {
+        /// Pieces carved out of the stack (the guaranteed-solvable part of the queue).
+        let carvedPieces: Int
+        /// Surface top row of the finished stack (danger row is 12; 11 leaves one spare row).
+        let stackTop: Int
+        /// Seconds per one-column sweep step.
+        let stepInterval: Double
+        /// Lines to clear to win. The canonical solution always clears at least this many.
+        let requiredLines: Int
+        /// Upcoming pieces shown in the queue.
+        let previewCount: Int
+    }
 
-        for _ in 0..<300 {
+    /// ┌──────┬────────┬───────────┬───────┬───────┬─────────┐
+    /// │ Tier │ Carved │ Stack top │ Sweep │ Lines │ Preview │
+    /// ├──────┼────────┼───────────┼───────┼───────┼─────────┤
+    /// │  1   │   5    │ 11        │ 0.20s │   2   │    4    │
+    /// │  2   │   6    │ 11        │ 0.18s │   2   │    4    │
+    /// │  3   │   6    │ 12        │ 0.16s │   3   │    4    │
+    /// │  4   │   7    │ 12        │ 0.13s │   3   │    2    │
+    /// └──────┴────────┴───────────┴───────┴───────┴─────────┘
+    static func tuning(for tier: Tier) -> Tuning {
+        tier.pick(
+            Tuning(carvedPieces: 5, stackTop: 11, stepInterval: 0.20, requiredLines: 2, previewCount: 4),
+            Tuning(carvedPieces: 6, stackTop: 11, stepInterval: 0.18, requiredLines: 2, previewCount: 4),
+            Tuning(carvedPieces: 6, stackTop: 12, stepInterval: 0.16, requiredLines: 3, previewCount: 4),
+            Tuning(carvedPieces: 7, stackTop: 12, stepInterval: 0.13, requiredLines: 3, previewCount: 2)
+        )
+    }
+
+    static func make(difficulty: Double, rng: inout SeededRNG) -> TetrisPuzzle {
+        let tuning = tuning(for: Tier(difficulty: difficulty))
+        let count = tuning.carvedPieces
+        let top = tuning.stackTop
+        let starts = (0..<count).map { _ in rng.chance(0.5) }
+        let stepInterval = tuning.stepInterval
+        let requiredLines = tuning.requiredLines
+        let extraPieceSeed = rng.next()
+
+        for _ in 0..<maxAttempts {
             if let (board, pieces, solution) = attempt(count: count, top: top, rng: &rng),
                let lines = TetrisRules.linesCleared(board: board, pieces: pieces, columns: solution, dangerRow: TetrisPuzzle.dangerRow),
                lines >= requiredLines {
                 return TetrisPuzzle(
                     board: board, pieces: pieces, solution: solution, startsFromLeft: starts,
-                    stepInterval: stepInterval, isCarved: true, requiredLines: requiredLines
+                    stepInterval: stepInterval, isCarved: true, requiredLines: requiredLines,
+                    extraPieceSeed: extraPieceSeed, previewCount: tuning.previewCount
                 )
             }
         }
         let fallback = fallbackPuzzle(count: count)
         return TetrisPuzzle(
             board: fallback.board, pieces: fallback.pieces, solution: fallback.solution, startsFromLeft: starts,
-            stepInterval: stepInterval, isCarved: false
+            stepInterval: stepInterval, isCarved: false, previewCount: tuning.previewCount
         )
     }
+
+    static let maxAttempts = 300
 
     // MARK: - Carving
 

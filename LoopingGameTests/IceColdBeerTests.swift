@@ -3,7 +3,7 @@ import Testing
 @testable import LoopingGame
 
 struct IceColdBeerTests {
-    nonisolated private static let difficulties: [Double] = [0, 0.35, 0.5, 0.75, 1]
+    nonisolated private static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
     private let dt = 1.0 / 120
 
     private func puzzle(seed: UInt64, difficulty: Double) -> IceColdBeerPuzzle {
@@ -24,10 +24,21 @@ struct IceColdBeerTests {
         #expect(puzzle(seed: 7, difficulty: 0.35) != puzzle(seed: 8, difficulty: 0.35))
     }
 
+    @Test func tierTableMatchesSpec() {
+        let rows = Tier.allCases.map { IceColdBeerGenerator.settings(for: $0) }
+        #expect(rows.map(\.holeCount) == [15, 17, 19, 22])
+        #expect(rows.map(\.gravity) == [3.8, 4.1, 4.3, 4.6])
+        #expect(rows.map(\.blockers) == [2, 2, 3, 3])
+        #expect(rows.map(\.clearance) == [0.040, 0.037, 0.034, 0.030])
+        #expect(rows.map(\.minSpacing) == [0.17, 0.16, 0.15, 0.14])
+        #expect(IceColdBeerPuzzle.friction == 0.4)
+    }
+
     @Test(arguments: difficulties)
     func boardsAreValidAndSolvable(difficulty: Double) {
-        let expectedCount = IceColdBeerGenerator.holeCount(for: difficulty)
-        let spacing = IceColdBeerGenerator.minSpacing(for: difficulty)
+        let settings = IceColdBeerGenerator.settings(difficulty: difficulty)
+        let expectedCount = settings.holeCount
+        let spacing = settings.minSpacing
         for seed in UInt64(0)..<600 {
             let p = puzzle(seed: seed, difficulty: difficulty)
             #expect(p.holes.count == expectedCount, "seed \(seed)")

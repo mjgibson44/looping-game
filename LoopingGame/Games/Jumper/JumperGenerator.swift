@@ -16,8 +16,10 @@ enum JumperTuning {
     static let standHitHeight = 0.9
     static let duckHeight = 0.55
     static let duckHitHeight = 0.45
-    /// A tap on Duck keeps the player down at least this long.
-    static let minDuckDuration = 0.6
+    /// Each tap on Duck keeps the player down exactly this long (holding doesn't extend it).
+    static let duckDuration = 0.55
+    /// How early before a hanging obstacle's contact a player is assumed to tap Duck.
+    static let duckLeadPad = 0.04
 
     /// Fixed parabolic jump: quick and snappy.
     static let jumpDuration = 0.5
@@ -86,15 +88,28 @@ enum JumperGenerator {
         var extraGap: ClosedRange<Double>
     }
 
-    static func params(difficulty d: Double) -> Params {
-        Params(
-            speed: .lerp(4.5, 6.5, d),
-            obstacleCount: .lerp(8, 12, d),
-            pairChance: .lerp(0, 0.4, (d - 0.3) / 0.7),
-            slack: .lerp(0.3, 0.18, d),
-            pairSlack: .lerp(0.18, 0.12, d),
-            extraGap: Double.lerp(0.2, 0, d)...Double.lerp(0.55, 0.3, d)
+    /// Per-tier tuning. Edit these to tune the game.
+    ///
+    /// ┌──────┬───────┬───────────┬────────┬───────┬────────────┬────────────┐
+    /// │ Tier │ Speed │ Obstacles │ Pair % │ Slack │ Pair slack │ Extra gap  │
+    /// ├──────┼───────┼───────────┼────────┼───────┼────────────┼────────────┤
+    /// │  1   │  5.2  │     9     │  0     │ 0.26  │   0.16     │ 0.13–0.45  │
+    /// │  2   │  5.7  │    10     │  0.15  │ 0.23  │   0.15     │ 0.09–0.41  │
+    /// │  3   │  6.1  │    11     │  0.30  │ 0.21  │   0.135    │ 0.05–0.36  │
+    /// │  4   │  6.5  │    12     │  0.40  │ 0.18  │   0.12     │ 0.00–0.30  │
+    /// └──────┴───────┴───────────┴────────┴───────┴────────────┴────────────┘
+    /// Extra gap is the old continuous lerp (0.2...0.55 → 0...0.3) evaluated at each tier's difficulty.
+    static func params(for tier: Tier) -> Params {
+        tier.pick(
+            Params(speed: 5.2, obstacleCount: 9, pairChance: 0, slack: 0.26, pairSlack: 0.16, extraGap: 0.13...0.45),
+            Params(speed: 5.7, obstacleCount: 10, pairChance: 0.15, slack: 0.23, pairSlack: 0.15, extraGap: 0.09...0.41),
+            Params(speed: 6.1, obstacleCount: 11, pairChance: 0.30, slack: 0.21, pairSlack: 0.135, extraGap: 0.05...0.36),
+            Params(speed: 6.5, obstacleCount: 12, pairChance: 0.40, slack: 0.18, pairSlack: 0.12, extraGap: 0...0.30)
         )
+    }
+
+    static func params(difficulty: Double) -> Params {
+        params(for: Tier(difficulty: difficulty))
     }
 
     /// Half the duration of horizontal contact for an obstacle of the given width.
@@ -131,7 +146,11 @@ enum JumperGenerator {
             if let prev = previous {
                 // The previous action must be finished (landed / passed under), then slack, then
                 // the next action must have started.
-                let exitPrev = leadTime(kind: prev.kind, halfContact: prev.half)
+                var exitPrev = leadTime(kind: prev.kind, halfContact: prev.half)
+                if prev.kind == .high, kind == .high {
+                    // The previous duck has to run out before the next one can start.
+                    exitPrev = max(exitPrev, JumperTuning.duckDuration - prev.half - JumperTuning.duckLeadPad)
+                }
                 let enterNext = leadTime(kind: kind, halfContact: half)
                 let extra = isPair ? 0 : Double.lerp(p.extraGap.lowerBound, p.extraGap.upperBound, rng.unit())
                 center = prev.center + exitPrev + (isPair ? p.pairSlack : p.slack) + enterNext + extra

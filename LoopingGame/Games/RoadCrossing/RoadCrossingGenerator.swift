@@ -105,15 +105,31 @@ enum RoadCrossingGenerator {
         var extraGap: ClosedRange<Double>
     }
 
-    static func params(difficulty d: Double) -> Params {
-        Params(
-            trafficLanes: .lerp(6, 9, d),
-            hasMiddleSafeRow: d <= 0.5,
-            speed: Double.lerp(1.3, 2.0, d)...Double.lerp(2.6, 3.8, d),
-            carLength: 1.0...Double.lerp(1.8, 2.4, d),
-            gapMargin: .lerp(1.0, 0.7, d),
-            extraGap: 0...Double.lerp(2.5, 1.5, d)
+    // MARK: - Tuning table (one row per difficulty tier)
+
+    /// Per-tier settings. Edit here to tune.
+    /// - lanes: traffic lanes (the start and goal rows, and the optional middle safe row, come on top)
+    /// - middle: whether there is a safe row halfway
+    /// - speed: car speed range in units/s (each lane picks one speed)
+    /// - car: car length range in units
+    /// - margin: guaranteed clear time beyond the hop at the player's column for every gap (s)
+    /// - extra: random extra gap length on top of the minimum (units)
+    static func params(for tier: Tier) -> Params {
+        //               lanes  middle  speed       car         margin  extra
+        tier.pick(
+            /* tier 1 */ Params(trafficLanes: 7, hasMiddleSafeRow: true, speed: 1.5...3.0, carLength: 1.0...2.0,
+                                gapMargin: 0.9, extraGap: 0...2.15),
+            /* tier 2 */ Params(trafficLanes: 7, hasMiddleSafeRow: false, speed: 1.7...3.3, carLength: 1.0...2.15,
+                                gapMargin: 0.9, extraGap: 0...1.95),
+            /* tier 3 */ Params(trafficLanes: 8, hasMiddleSafeRow: false, speed: 1.8...3.5, carLength: 1.0...2.3,
+                                gapMargin: 0.8, extraGap: 0...1.75),
+            /* tier 4 */ Params(trafficLanes: 9, hasMiddleSafeRow: false, speed: 2.0...3.8, carLength: 1.0...2.4,
+                                gapMargin: 0.7, extraGap: 0...1.5)
         )
+    }
+
+    static func params(difficulty: Double) -> Params {
+        params(for: Tier(difficulty: difficulty))
     }
 
     static let maxAttempts = 200
@@ -126,7 +142,13 @@ enum RoadCrossingGenerator {
             let result = RoadCrossingBot.run(candidate, dt: 1.0 / 120)
             if result.won { return candidate }
             // Repair: re-roll the traffic lanes around where the bot got stuck or hit.
-            for row in result.row...min(result.row + 2, lanes.count - 1) where !lanes[row].isSafe {
+            var rows = Array(result.row...min(result.row + 2, lanes.count - 1)).filter { !lanes[$0].isSafe }
+            // Out of time on (or hopping into) a safe row: the slow part was behind, so re-roll the
+            // two traffic lanes below instead (otherwise nothing would change and the loop would repeat).
+            if rows.isEmpty {
+                rows = Array((0..<result.row).reversed().filter { !lanes[$0].isSafe }.prefix(2))
+            }
+            for row in rows {
                 let speed = Double.lerp(p.speed.lowerBound, p.speed.upperBound, rng.unit())
                 lanes[row] = makeLane(speed: speed * (lanes[row].speed < 0 ? -1 : 1), p, rng: &rng)
             }

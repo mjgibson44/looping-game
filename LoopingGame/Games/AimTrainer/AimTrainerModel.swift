@@ -19,35 +19,49 @@ struct AimTrainerPuzzle {
     let interval: Double
     /// Quiet time before the first dot.
     let leadIn: Double
+    /// Drawn dot size relative to the normal size (1).
+    let dotScale: Double
+
+    var dotCount: Int { spawns.count }
 }
 
 enum AimTrainerGenerator {
-    static let dotCount = 10
     static let leadIn = 0.6
 
-    /// Lifetime: 1.3s at difficulty 0, 1.0s at the run's baseline (0.35), 0.7s at 1.
-    static func lifetime(difficulty d: Double) -> Double {
-        piecewise(d, easy: 1.3, baseline: 1.0, hard: 0.7)
+    struct Settings: Equatable {
+        /// Dots to hit.
+        let dotCount: Int
+        /// Seconds each dot stays up.
+        let lifetime: Double
+        /// Seconds between consecutive spawns.
+        let interval: Double
+        /// Drawn dot size relative to normal.
+        let dotScale: Double
     }
 
-    /// Spawn interval: 0.55s at difficulty 0, 0.45s at the baseline, 0.35s at 1.
-    static func interval(difficulty d: Double) -> Double {
-        piecewise(d, easy: 0.55, baseline: 0.45, hard: 0.35)
+    // MARK: - Tuning table (one row per difficulty tier)
+
+    /// Per-tier settings. Edit here to tune.
+    static func settings(for tier: Tier) -> Settings {
+        //               dots  lifetime  interval  dot size
+        tier.pick(
+            /* tier 1 */ Settings(dotCount: 10, lifetime: 1.00, interval: 0.45, dotScale: 1.0),
+            /* tier 2 */ Settings(dotCount: 10, lifetime: 0.85, interval: 0.40, dotScale: 1.0),
+            /* tier 3 */ Settings(dotCount: 10, lifetime: 0.75, interval: 0.35, dotScale: 1.0),
+            /* tier 4 */ Settings(dotCount: 12, lifetime: 0.65, interval: 0.30, dotScale: 0.7)
+        )
     }
 
-    private static func piecewise(_ d: Double, easy: Double, baseline: Double, hard: Double) -> Double {
-        let pivot = DifficultyCurve.baseline
-        if d <= pivot {
-            return Double.lerp(easy, baseline, d / pivot)
-        }
-        return Double.lerp(baseline, hard, (d - pivot) / (1 - pivot))
+    static func settings(difficulty: Double) -> Settings {
+        settings(for: Tier(difficulty: difficulty))
     }
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> AimTrainerPuzzle {
-        let lifetime = lifetime(difficulty: difficulty)
-        let interval = interval(difficulty: difficulty)
+        let settings = settings(difficulty: difficulty)
+        let lifetime = settings.lifetime
+        let interval = settings.interval
         var spawns: [AimTrainerSpawn] = []
-        for index in 0..<dotCount {
+        for index in 0..<settings.dotCount {
             let time = leadIn + Double(index) * interval
             // A cell is blocked if an earlier dot could still be alive on it when this one appears.
             // Also keep a short buffer after expiry so a dot never reappears where the player just tapped.
@@ -60,7 +74,9 @@ enum AimTrainerGenerator {
             } while blocked.contains(cell)
             spawns.append(AimTrainerSpawn(cell: cell, time: time))
         }
-        return AimTrainerPuzzle(spawns: spawns, lifetime: lifetime, interval: interval, leadIn: leadIn)
+        return AimTrainerPuzzle(
+            spawns: spawns, lifetime: lifetime, interval: interval, leadIn: leadIn, dotScale: settings.dotScale
+        )
     }
 }
 

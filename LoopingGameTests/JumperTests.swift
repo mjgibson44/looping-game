@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct JumperTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.7, 1]
+    nonisolated static let difficulties: [Double] = [0.35, 0.55, 0.75, 1]  // one per tier
     static let seedCount: UInt64 = 500
     static let dt = 1.0 / 120
 
@@ -57,7 +57,7 @@ struct JumperTests {
                 #expect(b.x >= a.x + a.width, "obstacles overlap, seed \(seed)")
             }
             for obstacle in puzzle.obstacles {
-                if difficulty < 0.3 { #expect(!obstacle.isPairFollower) }
+                if Tier(difficulty: difficulty) == .one { #expect(!obstacle.isPairFollower) }
                 if obstacle.kind == .low {
                     // A fixed jump has a comfortable timing window for every low obstacle.
                     let contact = puzzle.contactInterval(of: obstacle)
@@ -87,6 +87,26 @@ struct JumperTests {
             var jitterRNG = SeededRNG(seed: seed &+ 99)
             let model = Self.runBot(puzzle, jitter: 0.05, rng: &jitterRNG)
             #expect(model.outcome == .won, "seed \(seed) hit obstacle \(model.hitObstacleIndex ?? -1)")
+        }
+    }
+
+    @Test func tierTable() {
+        let expected: [(Tier, speed: Double, count: Int, pair: Double, slack: Double, pairSlack: Double)] = [
+            (.one, 5.2, 9, 0, 0.26, 0.16),
+            (.two, 5.7, 10, 0.15, 0.23, 0.15),
+            (.three, 6.1, 11, 0.30, 0.21, 0.135),
+            (.four, 6.5, 12, 0.40, 0.18, 0.12),
+        ]
+        var previousGap = Double.infinity
+        for row in expected {
+            let p = JumperGenerator.params(difficulty: row.0.difficulty)
+            #expect(p.speed == row.speed)
+            #expect(p.obstacleCount == row.count)
+            #expect(p.pairChance == row.pair)
+            #expect(p.slack == row.slack)
+            #expect(p.pairSlack == row.pairSlack)
+            #expect(p.extraGap.upperBound < previousGap)  // the random gap shrinks with tier
+            previousGap = p.extraGap.upperBound
         }
     }
 
@@ -158,7 +178,7 @@ struct JumperTests {
         var standing = JumperModel(puzzle: puzzle(.low))
         standing.setDuck(true)
         standing.setDuck(false)
-        for _ in 0..<Int((JumperTuning.minDuckDuration + 0.05) / Self.dt) { standing.step(dt: Self.dt) }
+        for _ in 0..<Int((JumperTuning.duckDuration + 0.05) / Self.dt) { standing.step(dt: Self.dt) }
         #expect(!standing.isDucking)
     }
 
@@ -172,10 +192,21 @@ struct JumperTests {
         model.setDuck(true)
         #expect(!model.isDucking)
         #expect(model.playerBottom > 0)
-        for _ in 0..<70 { model.step(dt: Self.dt) }  // past landing
+        for _ in 0..<30 { model.step(dt: Self.dt) }  // fast-fall lands well within the duck
         #expect(!model.isAirborne)
         #expect(model.isDucking)
         #expect(model.playerHitHeight == JumperTuning.duckHitHeight)
+    }
+
+    @Test func duckCannotBeHeldOrRetriggeredWhileDucking() {
+        var model = JumperModel(puzzle: puzzle(.high))
+        model.duck()
+        let end = model.duckEndTime
+        model.step(dt: 0.2)
+        model.duck()  // ignored: still ducking
+        #expect(model.duckEndTime == end)
+        for _ in 0..<Int((JumperTuning.duckDuration) / Self.dt) { model.step(dt: Self.dt) }
+        #expect(!model.isDucking)  // holding the button wouldn't have kept it down
     }
 
     @Test func duckMidJumpFastFallsThenDucks() {

@@ -58,13 +58,18 @@ struct TargetPracticeModel {
     private(set) var current: TargetPracticeShot?
     private(set) var flightTime: Double = 0
     private(set) var outcome: Outcome = .playing
+    /// Clock for the moving target; it stops once an arrow hits so the arrow stays stuck in it.
+    private(set) var targetTime: Double = 0
+
+    /// Where the target centre is right now.
+    var targetY: Double { puzzle.targetY(at: targetTime) }
 
     init(puzzle: TargetPracticePuzzle) {
         self.puzzle = puzzle
     }
 
     var shotsFired: Int { shots.count + (current == nil ? 0 : 1) }
-    var shotsRemaining: Int { TargetPracticeTuning.shots - shotsFired }
+    var shotsRemaining: Int { puzzle.shots - shotsFired }
 
     /// Angle shown by the aim line (sweeping while aiming, locked afterwards).
     var displayAngle: Double {
@@ -117,6 +122,7 @@ struct TargetPracticeModel {
     mutating func step(dt: Double) {
         guard outcome == .playing else { return }
         time += dt
+        if !shots.contains(where: \.hit) { targetTime += dt }
         switch phase {
         case .aiming, .powering:
             break
@@ -145,7 +151,7 @@ struct TargetPracticeModel {
         shot.trace.append(next)
 
         let hit = Self.segment(previous, next, passesWithin: puzzle.targetRadius + tune.hitForgiveness,
-                               of: TargetPracticePoint(x: puzzle.targetX, y: puzzle.targetY))
+                               of: TargetPracticePoint(x: puzzle.targetX, y: targetY))
         let blocked = puzzle.barrier?.contains(next, pad: 0.03) ?? false
         let landed = next.y <= 0 || next.x >= tune.fieldWidth + 0.5 || flightTime >= tune.maxFlightTime
         if hit {

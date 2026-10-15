@@ -38,5 +38,5 @@ Each game lives in `LoopingGame/Games/<Name>/` and is three layers:
 - `<Name>Game.swift` holds `enum <Name>Game { static let descriptor = MiniGameDescriptor(...) }`. Keep the id, title and reward as they are. Replace the `PlaceholderGameView` with the real view.
 - Headline: short, imperative, no tutorial text ("Count the cubes", "Memorize this", "Fit the blocks"). It can change between phases (e.g. "Memorize this" → "Enter it").
 - The visual style is **minimal and flat**: `Theme` colours, SF Symbols and simple shapes. No sound and no image assets. Use `Haptics` lightly (tap, thud).
-- Map `ctx.difficulty` onto the game's parameters with `Double.lerp` / `Int.lerp`. The run currently holds difficulty at 0.35, and Practice lets you choose any value. Difficulty 0 should be easy and 1 hard, but every value must still be winnable.
+- **Difficulty tiers:** the run moves through 4 tiers by streak (tier 2 at 8 wins, tier 3 at 16, tier 4 at 32; see `Tier` in `Core/Run/DifficultyCurve.swift`). It shows a 2s "Getting harder" splash on each step. Games get `ctx.difficulty` = `tier.difficulty` (0.35/0.55/0.75/1.0). Generators convert it with `Tier(difficulty:)` and read an explicit per-tier table via `tier.pick(t1, t2, t3, t4)`. Practice has a tier picker. Every tier must be winnable.
 - Games should take roughly 5–20 seconds at default difficulty.
