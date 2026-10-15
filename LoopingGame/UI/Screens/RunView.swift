@@ -40,7 +40,13 @@ struct RunView: View {
                     TierUpCard(tier: tier)
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 case .over:
-                    GameOverView(score: session.score, isNewBest: session.isNewBest, onPlayAgain: playAgain, onExit: onExit)
+                    GameOverView(
+                        score: session.score,
+                        isNewBest: session.isNewBest,
+                        history: session.history,
+                        onPlayAgain: playAgain,
+                        onExit: onExit
+                    )
                         .transition(.opacity)
                 }
             }
@@ -119,39 +125,6 @@ struct ResultCard: View {
             Text(String(format: "%+.0fs", delta))
                 .font(.system(size: 40, weight: .heavy, design: .rounded))
                 .foregroundStyle(result == .success ? Theme.success : Theme.failure)
-        }
-    }
-}
-
-struct GameOverView: View {
-    let score: Int
-    let isNewBest: Bool
-    let onPlayAgain: () -> Void
-    let onExit: () -> Void
-
-    var body: some View {
-        VStack(spacing: 20) {
-            Text("Time's up")
-                .font(.largeTitle.weight(.heavy))
-            Text("\(score)")
-                .font(.system(size: 96, weight: .heavy, design: .rounded))
-                .monospacedDigit()
-            Text(isNewBest ? "New best!" : "Best: \(HighScoreStore.best)")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(isNewBest ? Theme.warning : Theme.mutedInk)
-            VStack(spacing: 12) {
-                Button(action: onPlayAgain) {
-                    Text("Play again").font(.title3.weight(.bold)).frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.borderedProminent)
-                Button(action: onExit) {
-                    Text("Home").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 36)
-                }
-                .buttonStyle(.bordered)
-            }
-            .controlSize(.large)
-            .padding(.horizontal, 32)
-            .padding(.top, 12)
         }
     }
 }

@@ -12,6 +12,7 @@ iOS (iPhone, portrait, iOS 18+) SwiftUI game. You get a time bank and play rando
 - `LoopingGame/Core/MiniGame/MiniGame.swift`: `MiniGameID`, `MiniGameContext` (`difficulty` 0...1, `seed`, `finish(.success/.failure)`, `penalize(seconds)`), `MiniGameDescriptor`.
 - `LoopingGame/Core/MiniGame/MiniGameRegistry.swift`: the list of all games.
 - `LoopingGame/Core/Run/RunSession.swift`: the time bank, score, game rotation and clock.
+- `LoopingGame/Core/Run/RunHistory.swift`: each game played (tier, outcome, duration) and time bank samples over play time, for the game over summary.
 - `LoopingGame/Core/Engine/`:
   - `SeededRNG` (SplitMix64, with `unit()`, `chance()`, `Double.lerp` and `Int.lerp`)
   - `.gameLoop(running:step:)`, a fixed 120 Hz step view modifier driven by CADisplayLink
@@ -24,6 +25,7 @@ iOS (iPhone, portrait, iOS 18+) SwiftUI game. You get a time bank and play rando
   - `Theme`: colours and `Haptics`
 - `LoopingGame/UI/Screens/`:
   - `RunView`: HUD, plus a result card and game over
+  - `GameOverView`: score, a Swift Charts graph of time left, and the games played grouped by tier
   - `PracticeView`: play any game alone with a difficulty slider and seed. Use it for manual testing.
 
 ## Mini game conventions

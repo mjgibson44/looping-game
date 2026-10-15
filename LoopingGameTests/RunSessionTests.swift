@@ -150,3 +150,89 @@ struct GameSelectorTests {
         }
     }
 }
+
+struct RunHistoryTests {
+    private func playingSession(seed: UInt64) -> RunSession {
+        let session = RunSession(config: RunConfig(recordsStats: false), seed: seed)
+        session.advance(by: session.config.readyDuration)
+        return session
+    }
+
+    /// Plays the current game for `seconds`, finishes it, and moves on to the next game's playing phase.
+    private func play(_ session: RunSession, seconds: TimeInterval, _ result: MiniGameResult) {
+        session.advance(by: seconds)
+        session.finish(round: session.round, result: result)
+        session.advance(by: session.config.interstitialDuration + 0.01)
+        if case .tierUp = session.phase { session.advance(by: session.config.tierUpDuration + 0.01) }
+        session.advance(by: session.config.readyDuration + 0.01)
+    }
+
+    @Test func recordsEachGameWithOutcomeTierAndDuration() {
+        let session = playingSession(seed: 21)
+        let first = session.current
+        play(session, seconds: 4, .success)
+        let second = session.current
+        play(session, seconds: 6, .failure)
+
+        let rounds = session.history.rounds
+        #expect(rounds.count == 2)
+        #expect(rounds[0].game == first.id && rounds[0].title == first.title)
+        #expect(rounds[0].outcome == .win && rounds[0].tier == .one)
+        #expect(abs(rounds[0].seconds - 4) < 1e-9)
+        #expect(rounds[1].game == second.id && rounds[1].outcome == .loss)
+        #expect(abs(rounds[1].seconds - 6) < 1e-9)
+        #expect(abs(rounds[1].startedAt - 4) < 1e-9)  // pauses between games don't count
+        #expect(rounds[1].bankAfter == session.timeRemaining)
+    }
+
+    @Test func bankSamplesTraceTheTimeBank() {
+        let session = playingSession(seed: 22)
+        let start = session.config.startingTime
+        let reward = session.current.reward
+        play(session, seconds: 5, .success)
+        session.advance(by: 2)
+        session.penalize(round: session.round, seconds: 1)
+
+        let samples = session.history.bankSamples.map { [$0.playTime, $0.bank] }
+        #expect(samples == [
+            [0, start],
+            [5, start - 5], [5, start - 5 + reward],  // win
+            [7, start - 7 + reward], [7, start - 8 + reward],  // penalty
+        ])
+    }
+
+    @Test func runningOutMidGameRecordsATimeoutAndEndsAtZero() {
+        let session = playingSession(seed: 23)
+        play(session, seconds: 3, .success)
+        session.advance(by: 1000)
+        #expect(session.phase == .over)
+        let last = session.history.rounds.last
+        #expect(session.history.rounds.count == 2)
+        #expect(last?.outcome == .timeout)
+        #expect(last?.bankAfter == 0)
+        // The history stops exactly when the bank hit zero.
+        #expect(abs(session.history.playTime - (3 + session.history.rounds[0].bankAfter)) < 1e-9)
+        #expect(session.history.bankSamples.last?.bank == 0)
+        #expect(session.history.bankSamples.last?.playTime == session.history.playTime)
+    }
+
+    @Test func aLossThatEmptiesTheBankIsRecordedOnce() {
+        let session = RunSession(config: RunConfig(startingTime: 2, recordsStats: false), seed: 24)
+        session.advance(by: session.config.readyDuration)
+        session.finish(round: session.round, result: .failure)
+        #expect(session.phase == .over)
+        #expect(session.history.rounds.map(\.outcome) == [.loss])
+        #expect(session.history.bankSamples.map(\.bank) == [2, 2, 0])
+    }
+
+    @Test func groupsGamesByTier() {
+        let session = playingSession(seed: 25)
+        for _ in 0..<9 { play(session, seconds: 1, .success) }
+        let history = session.history
+        #expect(history.tiersPlayed == [.one, .two])
+        #expect(history.rounds.filter { $0.tier == .one }.count == 8)
+        #expect(history.rounds.last?.tier == .two)
+        #expect(history.tierStarts.map(\.tier) == [.two])
+        #expect(abs(history.tierStarts[0].playTime - 8) < 1e-9)
+    }
+}
