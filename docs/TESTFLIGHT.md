@@ -29,11 +29,13 @@ There are two ways to upload. Do the one-time setup first, then use either.
 
 The `TestFlight` workflow (`.github/workflows/testflight.yml`) runs the unit tests, archives with cloud-managed signing, and uploads. Build numbers are a UTC timestamp (e.g. `20261015.1815`), so you never bump them by hand.
 
+If you already made a key for Frets 2 Keys, reuse it: it is the same team, so skip step 1 and add the same three secrets here.
+
 1. **Create an API key.** App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys → **+**. Give it the **Admin** role (cloud-managed signing needs it to create the distribution certificate). Download the `.p8` file; Apple only lets you download it once.
 2. **Add three repository secrets** in GitHub → Settings → Secrets and variables → Actions:
    - `ASC_KEY_ID`: the key's Key ID
    - `ASC_ISSUER_ID`: the Issuer ID shown above the keys list
-   - `ASC_KEY_P8`: the whole contents of the `.p8` file, including the `BEGIN`/`END` lines
+   - `ASC_KEY_P8_BASE64`: the `.p8` file base64-encoded, from `base64 -i AuthKey_XXXX.p8 | pbcopy`
 3. **Run it.** Actions → TestFlight → **Run workflow** on `main`, or push a tag such as `v0.1.0`.
 
 The build appears in App Store Connect → TestFlight after Apple finishes processing it.
