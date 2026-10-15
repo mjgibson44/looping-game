@@ -2,12 +2,14 @@ import Foundation
 import Observation
 
 struct RunConfig {
-    var startingTime: TimeInterval = 30
+    var startingTime: TimeInterval = 60
     var failurePenalty: TimeInterval = 3
     var interstitialDuration: TimeInterval = 0.6
     /// The next game is shown frozen for this long before it starts. The clock is paused.
     var readyDuration: TimeInterval = 0.8
     var pool: [MiniGameID] = MiniGameID.allCases
+    /// Save per-game results to `GameStatsStore` (off in tests).
+    var recordsStats = true
 }
 
 /// One run: the time bank, the score, and which mini game is up.
@@ -43,6 +45,8 @@ final class RunSession {
     private var rng: SeededRNG
     private var interstitialRemaining: TimeInterval = 0
     private var readyRemaining: TimeInterval
+    /// Seconds the current game has been playable (excludes the Ready beat).
+    private(set) var currentGameElapsed: TimeInterval = 0
     private var flashCounter = 0
     private var tickTask: Task<Void, Never>?
 
@@ -103,6 +107,7 @@ final class RunSession {
             if readyRemaining <= 0 { phase = .playing }
         case .playing:
             timeRemaining -= dt
+            currentGameElapsed += dt
             if timeRemaining <= 0 { endRun() }
         case .result:
             interstitialRemaining -= dt
@@ -116,6 +121,7 @@ final class RunSession {
 
     func finish(round: Int, result: MiniGameResult) {
         guard round == self.round, phase == .playing else { return }
+        recordStats(result == .success ? .win : .loss)
         let delta: TimeInterval
         switch result {
         case .success:
@@ -126,7 +132,7 @@ final class RunSession {
         }
         timeRemaining += delta
         if timeRemaining <= 0 {
-            endRun()
+            endRun(gameOnScreen: false)  // already recorded above
             return
         }
         phase = .result(result, delta: delta)
@@ -141,15 +147,23 @@ final class RunSession {
         if timeRemaining <= 0 { endRun() }
     }
 
+    private func recordStats(_ outcome: GameStats.Outcome) {
+        guard config.recordsStats else { return }
+        GameStatsStore.record(current.id, outcome: outcome, seconds: currentGameElapsed)
+    }
+
     private func startNextGame() {
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
         roundSeed = rng.next()
         round += 1
         readyRemaining = config.readyDuration
+        currentGameElapsed = 0
         phase = .ready
     }
 
-    private func endRun() {
+    /// `gameOnScreen` is true when the clock ran out mid-game, which counts as a timeout for that game.
+    private func endRun(gameOnScreen: Bool = true) {
+        if gameOnScreen, phase == .playing { recordStats(.timeout) }
         timeRemaining = 0
         phase = .over
         stopClock()

@@ -19,9 +19,11 @@ enum JumperTuning {
     /// A tap on Duck keeps the player down at least this long.
     static let minDuckDuration = 0.6
 
-    /// Fixed parabolic jump.
-    static let jumpDuration = 0.6
-    static let jumpPeak = 1.5
+    /// Fixed parabolic jump: quick and snappy.
+    static let jumpDuration = 0.5
+    static let jumpPeak = 1.4
+    /// Pressing Duck in mid-air drops the player at this speed (units/s).
+    static let fastFallSpeed = 16.0
 
     /// Low obstacles sit on the ground and must be jumped.
     static let lowHeight = 0.55
@@ -122,7 +124,7 @@ enum JumperGenerator {
             }
 
             let width = kind == .low
-                ? Double.lerp(0.5, 0.8, rng.unit())
+                ? Double.lerp(0.5, 0.7, rng.unit())
                 : Double.lerp(0.8, 1.5, rng.unit())
             let half = halfContact(width: width, speed: p.speed)
 

@@ -31,8 +31,8 @@ struct PressButton: View {
                 .onChanged { _ in
                     guard isEnabled, !isPressed else { return }
                     isPressed = true
-                    Haptics.tap()
                     onPress()
+                    Haptics.tap()
                 }
                 .onEnded { _ in
                     guard isPressed else { return }

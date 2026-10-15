@@ -230,7 +230,7 @@ Every milestone ends with a playable build on the simulator. Each game is checke
 | Topic | Decision |
 |---|---|
 | Failing a mini game | **Time penalty (−3s), no time reward, score unchanged, move to the next game.** The run only ends when the bank hits 0. |
-| Timer | Start at **30s**. Win reward of **+5s to +8s** per game (longer games give more). The clock runs the whole time. A short 0.6s interstitial between games is the only pause. |
+| Timer | Start at **60s**. Win reward of **+5s to +8s** per game (longer games give more). The clock runs the whole time. A short 0.6s interstitial between games is the only pause. |
 | Ready beat | Each game is shown frozen for 0.8s with a "Ready…" badge before it starts, with the clock paused. Added after testing showed fast games such as Aim Trainer could fail before the headline was readable. |
 | Instructions | No tutorials. Each game shows a short headline at the top ("Count the cubes", "Memorize this", "Fit the blocks", "Don't get hit"). |
 | Cube Count | Hidden cubes are inferred: every cube is supported from below. Still uses Confirm, because a count like "2" is a prefix of "23". |

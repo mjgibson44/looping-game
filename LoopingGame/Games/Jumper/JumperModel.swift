@@ -9,6 +9,8 @@ struct JumperModel {
     let puzzle: JumperPuzzle
     private(set) var time: Double = 0
     private(set) var jumpStartTime: Double?
+    /// Set when Duck is pressed mid-air: the player drops straight down from `height`.
+    private(set) var fastFall: (startTime: Double, height: Double)?
     /// Whether the Duck button is held. Ducking only takes effect on the ground.
     private(set) var duckHeld = false
     /// A tap ducks for at least `JumperTuning.minDuckDuration`; holding extends it.
@@ -22,7 +24,7 @@ struct JumperModel {
 
     var scroll: Double { puzzle.speed * time }
     var progress: Double { min(1, max(0, time / puzzle.finishTime)) }
-    var isAirborne: Bool { jumpStartTime != nil }
+    var isAirborne: Bool { jumpStartTime != nil || fastFall != nil }
     var isDucking: Bool {
         guard !isAirborne else { return false }
         return duckHeld || (duckMinEndTime.map { time < $0 } ?? false)
@@ -30,6 +32,9 @@ struct JumperModel {
 
     /// Height of the player's feet above the ground.
     var playerBottom: Double {
+        if let fall = fastFall {
+            return max(0, fall.height - JumperTuning.fastFallSpeed * (time - fall.startTime))
+        }
         guard let start = jumpStartTime else { return 0 }
         let p = min(1, max(0, (time - start) / JumperTuning.jumpDuration))
         return 4 * JumperTuning.jumpPeak * p * (1 - p)
@@ -39,12 +44,17 @@ struct JumperModel {
     var playerHitHeight: Double { isDucking ? JumperTuning.duckHitHeight : JumperTuning.standHitHeight }
 
     mutating func jump() {
-        guard outcome == .playing, jumpStartTime == nil else { return }
+        guard outcome == .playing, !isAirborne else { return }
         jumpStartTime = time
         duckMinEndTime = nil  // jumping cancels a tapped duck
     }
 
     mutating func setDuck(_ held: Bool) {
+        if held, !duckHeld, jumpStartTime != nil {
+            // Duck responds instantly even mid-jump: drop straight to the ground.
+            fastFall = (time, playerBottom)
+            jumpStartTime = nil
+        }
         duckHeld = held
         if held { duckMinEndTime = time + JumperTuning.minDuckDuration }
     }
@@ -54,6 +64,9 @@ struct JumperModel {
         time += dt
         if let start = jumpStartTime, time - start >= JumperTuning.jumpDuration {
             jumpStartTime = nil
+        }
+        if fastFall != nil, playerBottom <= 0 {
+            fastFall = nil
         }
         if let index = collidingObstacle() {
             hitObstacleIndex = index

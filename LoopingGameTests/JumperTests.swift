@@ -178,6 +178,22 @@ struct JumperTests {
         #expect(model.playerHitHeight == JumperTuning.duckHitHeight)
     }
 
+    @Test func duckMidJumpFastFallsThenDucks() {
+        var model = JumperModel(puzzle: puzzle(.low))
+        model.jump()
+        for _ in 0..<12 { model.step(dt: Self.dt) }  // 0.1 s up
+        let height = model.playerBottom
+        #expect(height > 0.5)
+        model.setDuck(true)
+        #expect(model.isAirborne)
+        model.step(dt: Self.dt)
+        #expect(model.playerBottom < height)  // dropping straight away
+        let fallSteps = Int((height / JumperTuning.fastFallSpeed) / Self.dt) + 2
+        for _ in 0..<fallSteps { model.step(dt: Self.dt) }
+        #expect(!model.isAirborne)
+        #expect(model.isDucking)
+    }
+
     @Test func jumpPeaksAtConfiguredHeight() {
         var model = JumperModel(puzzle: puzzle(.low))
         model.jump()

@@ -11,15 +11,29 @@ struct MemorySequenceTests {
 
     @Test func generatorInvariantsHoldOverManySeeds() {
         for difficulty in Self.difficulties {
-            let params = MemorySequenceGenerator.parameters(difficulty: difficulty)
             for seed in 0..<600 as Range<UInt64> {
                 var rng = SeededRNG(seed: seed)
                 let puzzle = MemorySequenceGenerator.generate(difficulty: difficulty, rng: &rng)
-                #expect(puzzle.tokens.count == 10)
-                #expect(puzzle.tokens.allSatisfy { MemorySequenceGenerator.alphabet.contains($0) })
-                #expect(params.symbolCount.contains(puzzle.tokens.filter(isSymbol).count))
-                for i in 2..<puzzle.tokens.count {
-                    #expect(!(puzzle.tokens[i] == puzzle.tokens[i - 1] && puzzle.tokens[i] == puzzle.tokens[i - 2]))
+                let tokens = puzzle.tokens
+                #expect(tokens.count == 10)
+                #expect(tokens.allSatisfy { MemorySequenceGenerator.alphabet.contains($0) })
+                // One shape kind, used only as a separator between digit groups of 1...4.
+                let symbols = tokens.filter(isSymbol)
+                #expect((2...3).contains(symbols.count))
+                #expect(Set(symbols).count == 1)
+                #expect(!isSymbol(tokens.first!) && !isSymbol(tokens.last!))
+                var run = 0
+                for token in tokens {
+                    if isSymbol(token) {
+                        #expect(run >= 1)
+                        run = 0
+                    } else {
+                        run += 1
+                        #expect(run <= MemorySequenceGenerator.maxGroup)
+                    }
+                }
+                for i in 2..<tokens.count {
+                    #expect(!(tokens[i] == tokens[i - 1] && tokens[i] == tokens[i - 2]))
                 }
                 #expect(puzzle.studyDuration > 0)
             }

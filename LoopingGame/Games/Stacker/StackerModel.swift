@@ -27,27 +27,37 @@ struct StackerModel {
     }
 
     static let trimLifetime = 0.5
-
     let puzzle: StackerPuzzle
     /// Placed segments, index = row.
     private(set) var placed: [Segment] = []
-    /// The moving block on row `placed.count`. Meaningless once the game is over.
-    private(set) var current: Segment
+    /// Continuous travel of the moving block in cells, between 0 and `columns - width`. It's only
+    /// used for timing: the block is drawn, and drops, at the nearest whole cell (`current`).
+    private(set) var position: Double
+    /// Width of the moving block.
+    private(set) var width: Int
     /// +1 moving right, −1 moving left.
     private(set) var direction: Int
     private(set) var trimmed: [TrimmedCell] = []
     private(set) var outcome: Outcome = .playing
-    private var stepTimer: Double = 0
 
     init(puzzle: StackerPuzzle) {
         self.puzzle = puzzle
         let spawn = Self.spawn(row: 0, width: StackerPuzzle.scheduledWidth(row: 0), puzzle: puzzle)
-        current = spawn.segment
+        position = Double(spawn.segment.left)
+        width = spawn.segment.width
         direction = spawn.direction
     }
 
     /// Row the moving block is on.
     var row: Int { placed.count }
+
+    private var maxLeft: Double { Double(StackerPuzzle.columns - width) }
+
+    /// The cells the block occupies on screen, which is exactly what a drop right now would lock.
+    /// It jumps one cell per step interval (spending one interval on each edge cell too).
+    var current: Segment {
+        Segment(left: Int(position.rounded()), width: width)
+    }
 
     /// True while anything still needs per-frame updates (movement or trimmed cells fading).
     var isAnimating: Bool { outcome == .playing || !trimmed.isEmpty }
@@ -58,42 +68,41 @@ struct StackerModel {
             trimmed.removeAll { $0.age >= Self.trimLifetime }
         }
         guard outcome == .playing else { return }
-        stepTimer += dt
-        let interval = puzzle.stepInterval(row: row)
-        while stepTimer >= interval {
-            stepTimer -= interval
-            advance()
-        }
+        move(by: dt / puzzle.stepInterval(row: row))
     }
 
-    /// Moves the block one cell, bouncing off the edges.
-    mutating func advance() {
-        let maxLeft = StackerPuzzle.columns - current.width
+    /// Advances the block's travel by `cells` along its direction, bouncing off the edges.
+    mutating func move(by cells: Double) {
         guard maxLeft > 0 else { return }
-        var next = current.left + direction
-        if next < 0 || next > maxLeft {
-            direction = -direction
-            next = current.left + direction
+        position += Double(direction) * cells
+        while position < 0 || position > maxLeft {
+            if position > maxLeft {
+                position = 2 * maxLeft - position
+                direction = -1
+            } else {
+                position = -position
+                direction = 1
+            }
         }
-        current.left = next
     }
 
-    /// Locks the moving block in place, trimming any overhang.
+    /// Locks the moving block where it's drawn, trimming any overhang.
     @discardableResult
     mutating func drop() -> DropResult? {
         guard outcome == .playing else { return nil }
         let row = self.row
-        var kept = current
+        let dropped = current
+        var kept = dropped
         if let below = placed.last {
-            let left = max(current.left, below.left)
-            let right = min(current.right, below.right)
+            let left = max(dropped.left, below.left)
+            let right = min(dropped.right, below.right)
             kept = Segment(left: left, width: max(0, right - left + 1))
         }
 
-        for column in current.left...current.right where kept.width == 0 || !kept.contains(column) {
+        for column in dropped.left...dropped.right where kept.width == 0 || !kept.contains(column) {
             trimmed.append(TrimmedCell(column: column, row: row, age: 0))
         }
-        let result = DropResult(kept: kept.width, trimmed: current.width - kept.width)
+        let result = DropResult(kept: kept.width, trimmed: dropped.width - kept.width)
 
         guard kept.width > 0 else {
             outcome = .lost
@@ -105,11 +114,11 @@ struct StackerModel {
             return result
         }
 
-        let width = min(StackerPuzzle.scheduledWidth(row: placed.count), kept.width)
-        let spawn = Self.spawn(row: placed.count, width: width, puzzle: puzzle)
-        current = spawn.segment
+        let nextWidth = min(StackerPuzzle.scheduledWidth(row: placed.count), kept.width)
+        let spawn = Self.spawn(row: placed.count, width: nextWidth, puzzle: puzzle)
+        position = Double(spawn.segment.left)
+        width = spawn.segment.width
         direction = spawn.direction
-        stepTimer = 0
         return result
     }
 

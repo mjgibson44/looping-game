@@ -24,6 +24,8 @@ struct SnakeView: View {
                         .frame(width: cell * CGFloat(SnakePuzzle.size), height: cell * CGFloat(SnakePuzzle.size))
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
+                .contentShape(Rectangle())
+                .snakeSwipes { model.turn($0) }
                 SnakeSwipePad { model.turn($0) }
                     .frame(height: Self.padHeight)
             }
@@ -114,13 +116,9 @@ struct SnakeView: View {
     }
 }
 
-/// Swipe area below the board. Emits a direction each time the finger travels past a small threshold,
-/// so one continuous drag can chain turns.
+/// Swipe area below the board. The board itself also accepts swipes; this pad is a roomier target.
 private struct SnakeSwipePad: View {
     let onSwipe: (SnakeDirection) -> Void
-    @State private var anchor: CGPoint?
-
-    private static let threshold: CGFloat = 18
 
     var body: some View {
         RoundedRectangle(cornerRadius: Theme.cornerRadius)
@@ -138,23 +136,42 @@ private struct SnakeSwipePad: View {
                 .padding(12)
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let start = anchor ?? value.startLocation
-                        let dx = value.location.x - start.x
-                        let dy = value.location.y - start.y
-                        if max(abs(dx), abs(dy)) >= Self.threshold {
-                            let direction: SnakeDirection = abs(dx) > abs(dy)
-                                ? (dx > 0 ? .right : .left)
-                                : (dy > 0 ? .down : .up)
-                            onSwipe(direction)
-                            anchor = value.location
-                        } else if anchor == nil {
-                            anchor = start
-                        }
+            .snakeSwipes(onSwipe)
+    }
+}
+
+/// Emits a direction each time the finger travels past a small threshold,
+/// so one continuous drag can chain turns.
+private struct SnakeSwipeGesture: ViewModifier {
+    let onSwipe: (SnakeDirection) -> Void
+    @State private var anchor: CGPoint?
+
+    private static let threshold: CGFloat = 18
+
+    func body(content: Content) -> some View {
+        content.gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let start = anchor ?? value.startLocation
+                    let dx = value.location.x - start.x
+                    let dy = value.location.y - start.y
+                    if max(abs(dx), abs(dy)) >= Self.threshold {
+                        let direction: SnakeDirection = abs(dx) > abs(dy)
+                            ? (dx > 0 ? .right : .left)
+                            : (dy > 0 ? .down : .up)
+                        onSwipe(direction)
+                        anchor = value.location
+                    } else if anchor == nil {
+                        anchor = start
                     }
-                    .onEnded { _ in anchor = nil }
-            )
+                }
+                .onEnded { _ in anchor = nil }
+        )
+    }
+}
+
+private extension View {
+    func snakeSwipes(_ onSwipe: @escaping (SnakeDirection) -> Void) -> some View {
+        modifier(SnakeSwipeGesture(onSwipe: onSwipe))
     }
 }

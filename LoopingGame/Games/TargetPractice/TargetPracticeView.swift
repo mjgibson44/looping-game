@@ -117,20 +117,18 @@ struct TargetPracticeView: View {
                          with: .color(color))
         }
 
-        // Earlier shots: faded traces with a landing marker or the stuck arrow.
-        for shot in model.shots {
-            drawTrace(shot.trace, in: &context, screen: screen, opacity: shot.hit ? 0.5 : 0.25)
-            if shot.hit {
-                drawArrow(along: shot.trace, in: &context, screen: screen, color: Theme.ink)
-            } else if let last = shot.trace.last {
-                let p = screen(last.x, max(0, last.y))
-                var cross = Path()
-                cross.move(to: CGPoint(x: p.x - 5, y: p.y - 5))
-                cross.addLine(to: CGPoint(x: p.x + 5, y: p.y + 5))
-                cross.move(to: CGPoint(x: p.x - 5, y: p.y + 5))
-                cross.addLine(to: CGPoint(x: p.x + 5, y: p.y - 5))
-                context.stroke(cross, with: .color(Theme.mutedInk.opacity(0.6)), lineWidth: 2)
-            }
+        // Floating barrier.
+        if let barrier = puzzle.barrier {
+            let topLeft = screen(barrier.x, barrier.top)
+            let rect = CGRect(x: topLeft.x, y: topLeft.y,
+                              width: barrier.width * s, height: (barrier.top - barrier.bottom) * s)
+            context.fill(Path(roundedRect: rect, cornerRadius: min(6, rect.width / 2)),
+                         with: .color(Theme.ink.opacity(0.7)))
+        }
+
+        // The shot that just landed: only its arrow, and only until the next aim starts.
+        if model.phase == .settling, let shot = model.shots.last {
+            drawArrow(along: shot.trace, in: &context, screen: screen, color: Theme.ink)
         }
 
         // Arrow in flight.

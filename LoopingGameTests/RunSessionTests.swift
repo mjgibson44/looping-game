@@ -4,13 +4,13 @@ import Testing
 struct RunSessionTests {
     /// Fresh session that has finished its "Ready" beat.
     private func playingSession(seed: UInt64) -> RunSession {
-        let session = RunSession(seed: seed)
+        let session = RunSession(config: RunConfig(recordsStats: false), seed: seed)
         session.advance(by: session.config.readyDuration)
         return session
     }
 
     @Test func startsWithFrozenReadyBeat() {
-        let session = RunSession(seed: 7)
+        let session = RunSession(config: RunConfig(recordsStats: false), seed: 7)
         #expect(session.phase == .ready)
         session.finish(round: session.round, result: .success)
         #expect(session.score == 0)  // input ignored while frozen
@@ -77,6 +77,30 @@ struct RunSessionTests {
         let session = playingSession(seed: 6)
         session.penalize(round: session.round, seconds: 100)
         #expect(session.phase == .over)
+    }
+}
+
+struct GameStatsTests {
+    @Test func recordsWinsLossesAndAverages() {
+        var stats = GameStats()
+        #expect(stats.winRate == nil && stats.averageSeconds == nil)
+        stats.record(.win, seconds: 6)
+        stats.record(.loss, seconds: 10)
+        stats.record(.timeout, seconds: 30)
+        #expect(stats.plays == 3)
+        #expect(stats.winRate == 1.0 / 3.0)
+        #expect(stats.averageSeconds == 8)  // timeouts don't count toward time
+    }
+
+    @Test func sessionTracksTimeInTheCurrentGame() {
+        let session = RunSession(config: RunConfig(recordsStats: false), seed: 9)
+        session.advance(by: session.config.readyDuration)  // Ready beat doesn't count
+        #expect(session.currentGameElapsed == 0)
+        session.advance(by: 2.5)
+        #expect(abs(session.currentGameElapsed - 2.5) < 1e-9)
+        session.finish(round: session.round, result: .success)
+        session.advance(by: session.config.interstitialDuration + 0.01)
+        #expect(session.currentGameElapsed == 0)
     }
 }
 

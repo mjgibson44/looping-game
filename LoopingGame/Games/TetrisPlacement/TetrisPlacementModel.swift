@@ -14,6 +14,9 @@ struct TetrisPlacementModel {
 
     /// Rows per second during the hard-drop animation.
     static let fallSpeed = 80.0
+    /// A drop this soon after a sweep step uses the column before the step, which is where the
+    /// player saw the piece when they decided to tap (touch-to-screen latency).
+    static let dropGraceWindow = 0.07
 
     let puzzle: TetrisPuzzle
     private(set) var board: TetrisBoard
@@ -25,6 +28,9 @@ struct TetrisPlacementModel {
     private(set) var outcome: Outcome = .playing
     private(set) var linesCleared = 0
     private var stepTimer: Double = 0
+    /// Column before the most recent sweep step, and how long ago that step happened.
+    private var previousX: Int?
+    private var timeSinceAdvance: Double = .infinity
 
     init(puzzle: TetrisPuzzle) {
         self.puzzle = puzzle
@@ -57,6 +63,7 @@ struct TetrisPlacementModel {
         guard outcome == .playing, let current else { return }
         switch phase {
         case .aiming:
+            timeSinceAdvance += dt
             stepTimer += dt
             while stepTimer >= puzzle.stepInterval {
                 stepTimer -= puzzle.stepInterval
@@ -83,13 +90,19 @@ struct TetrisPlacementModel {
             direction = -direction
             next = x + direction
         }
+        previousX = x
+        timeSinceAdvance = 0
         x = next
     }
 
     /// Starts the hard drop. Returns false if ignored (already falling or game over).
     @discardableResult
     mutating func drop() -> Bool {
-        guard outcome == .playing, phase == .aiming, let ghostY else { return false }
+        guard outcome == .playing, phase == .aiming else { return false }
+        if let previousX, timeSinceAdvance < Self.dropGraceWindow {
+            x = previousX
+        }
+        guard let ghostY else { return false }
         phase = .falling(y: Double(spawnY), targetY: ghostY)
         return true
     }
@@ -106,7 +119,7 @@ struct TetrisPlacementModel {
         pieceIndex += 1
         if pieceIndex >= puzzle.pieces.count {
             phase = .done
-            outcome = .won
+            outcome = linesCleared >= puzzle.requiredLines ? .won : .lost
             return
         }
         spawn()
@@ -118,6 +131,8 @@ struct TetrisPlacementModel {
         x = fromLeft ? 0 : TetrisPuzzle.width - current.width
         direction = fromLeft ? 1 : -1
         stepTimer = 0
+        previousX = nil
+        timeSinceAdvance = .infinity
         phase = .aiming
         if !board.fits(current, x: x, y: spawnY) {
             phase = .done

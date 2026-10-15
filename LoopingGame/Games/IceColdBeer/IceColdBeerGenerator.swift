@@ -39,24 +39,24 @@ struct IceColdBeerPuzzle: Equatable {
     /// Solid-sphere rolling factor: a = 5/7 · g · sinθ.
     static let rollingFactor = 5.0 / 7.0
     /// Linear rolling resistance (1/s).
-    static let friction = 0.6
+    static let friction = 0.2
 
     /// The band the target is placed in.
     static let targetBand = (height - 0.2)...(height - 0.1)
     /// Ordinary holes stay above this so the start area is clear.
-    static let holeFloor = 0.28
+    static let holeFloor = 0.22
 
     var start: Point { Point(x: startX, y: Self.barMin) }
 }
 
 enum IceColdBeerGenerator {
-    static func holeCount(for difficulty: Double) -> Int { Int.lerp(8, 20, difficulty) }
+    static func holeCount(for difficulty: Double) -> Int { Int.lerp(14, 26, difficulty) }
     /// Poisson-disc minimum distance between hole centres.
-    static func minSpacing(for difficulty: Double) -> Double { Double.lerp(0.22, 0.155, difficulty) }
-    static func clearance(for difficulty: Double) -> Double { Double.lerp(0.04, 0.025, difficulty) }
+    static func minSpacing(for difficulty: Double) -> Double { Double.lerp(0.17, 0.13, difficulty) }
+    static func clearance(for difficulty: Double) -> Double { Double.lerp(0.035, 0.022, difficulty) }
     /// Holes deliberately dropped near the straight line from start to target.
-    static func blockers(for difficulty: Double) -> Int { Int.lerp(0, 3, difficulty) }
-    static func gravity(for difficulty: Double) -> Double { Double.lerp(2.6, 3.4, difficulty) }
+    static func blockers(for difficulty: Double) -> Int { Int.lerp(2, 4, difficulty) }
+    static func gravity(for difficulty: Double) -> Double { Double.lerp(4.5, 6.0, difficulty) }
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> IceColdBeerPuzzle {
         let count = holeCount(for: difficulty)
@@ -72,6 +72,8 @@ enum IceColdBeerGenerator {
                 y: Double.lerp(IceColdBeerPuzzle.targetBand.lowerBound, IceColdBeerPuzzle.targetBand.upperBound, rng.unit())
             )
             let startX = Double.lerp(0.25, 0.75, rng.unit())
+            // The lit hole is never straight above the start.
+            guard abs(target.x - startX) >= 0.3 else { continue }
             let holes = placeHoles(
                 count: count, spacing: spacing, target: target, startX: startX, blockers: blockerCount, rng: &rng
             )
@@ -102,6 +104,14 @@ enum IceColdBeerGenerator {
             placed.append(p)
             holes.append(p)
             return true
+        }
+
+        // Holes directly above the start, so raising the bar level never works on its own.
+        for y in [0.4, 0.75] {
+            for _ in 0..<20 {
+                let p = IceColdBeerPuzzle.Point(x: startX + (rng.unit() - 0.5) * 0.06, y: y + (rng.unit() - 0.5) * 0.08)
+                if accept(p) { break }
+            }
         }
 
         if blockers > 0 {

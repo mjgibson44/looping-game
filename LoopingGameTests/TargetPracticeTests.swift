@@ -33,6 +33,28 @@ struct TargetPracticeTests {
             #expect(puzzle.targetY - puzzle.targetRadius > 0.3)
             #expect(puzzle.targetY + puzzle.targetRadius < tune.fieldHeight)
             #expect(TargetPracticeGenerator.feasibleAngleSpan(targetX: puzzle.targetX, targetY: puzzle.targetY) >= p.minAngleSpan)
+            let barrier = try! #require(puzzle.barrier)
+            #expect(barrier.x > tune.bowX + 1 && barrier.x + barrier.width < puzzle.targetX - puzzle.targetRadius - 0.5)
+            #expect(barrier.top < tune.fieldHeight - 1)
+            #expect(TargetPracticeGenerator.clearAngleSpan(targetX: puzzle.targetX, targetY: puzzle.targetY, barrier: barrier) >= p.minClearSpan)
+        }
+    }
+
+    @Test(arguments: difficulties)
+    func barrierBlocksTheDirectShot(difficulty: Double) {
+        // The flattest shot that would reach the target centre hits the barrier instead.
+        for seed in 0..<UInt64(100) {
+            var rng = SeededRNG(seed: seed)
+            let puzzle = TargetPracticeGenerator.generate(difficulty: difficulty, rng: &rng)
+            var angle = TargetPracticeTuning.minAngle
+            var power: Double?
+            while power == nil && angle < TargetPracticeTuning.maxAngle {
+                power = TargetPracticeGenerator.exactPower(angleDegrees: angle, targetX: puzzle.targetX, targetY: puzzle.targetY)
+                if power == nil { angle += 1 }
+            }
+            var model = TargetPracticeModel(puzzle: puzzle)
+            #expect(!Self.shoot(&model, angle: angle, power: power!), "seed \(seed)")
+            #expect(model.shots.last?.blocked == true, "seed \(seed)")
         }
     }
 
@@ -85,7 +107,8 @@ struct TargetPracticeTests {
         var rng = SeededRNG(seed: 7)
         let puzzle = TargetPracticeGenerator.generate(difficulty: 0.35, rng: &rng)
         var model = TargetPracticeModel(puzzle: puzzle)
-        let angle = 45.0
+        let angles = TargetPracticeGenerator.clearAngles(targetX: puzzle.targetX, targetY: puzzle.targetY, barrier: puzzle.barrier)
+        let angle = angles[angles.count / 2]
         let power = TargetPracticeGenerator.exactPower(angleDegrees: angle, targetX: puzzle.targetX, targetY: puzzle.targetY)!
         #expect(Self.shoot(&model, angle: angle, power: power))
         #expect(model.phase == .settling)
@@ -117,12 +140,9 @@ struct TargetPracticeTests {
         Self.settle(&model)
         #expect(!Self.shoot(&model, angle: 5, power: 0))
         Self.settle(&model)
-        var angle = 5.0
-        var power: Double?
-        while power == nil {
-            angle += 1
-            power = TargetPracticeGenerator.exactPower(angleDegrees: angle, targetX: puzzle.targetX, targetY: puzzle.targetY)
-        }
+        let angles = TargetPracticeGenerator.clearAngles(targetX: puzzle.targetX, targetY: puzzle.targetY, barrier: puzzle.barrier)
+        let angle = angles[angles.count / 2]
+        let power = TargetPracticeGenerator.exactPower(angleDegrees: angle, targetX: puzzle.targetX, targetY: puzzle.targetY)
         #expect(Self.shoot(&model, angle: angle, power: power!))
         Self.settle(&model)
         #expect(model.outcome == .won)

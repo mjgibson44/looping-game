@@ -7,12 +7,37 @@ struct StackerTests {
         return StackerGenerator.make(difficulty: difficulty, rng: &rng)
     }
 
-    /// Steps the simulation one cell at a time until the moving block's left edge is at `left`.
+    /// Glides the block in small steps until it sits squarely on `left`, so a drop locks exactly there.
     private func move(_ model: inout StackerModel, toLeft left: Int) {
-        for _ in 0..<200 where model.current.left != left {
-            model.step(dt: model.puzzle.stepInterval(row: model.row))
+        for _ in 0..<5000 where !(abs(model.position - Double(left)) < 0.06) {
+            model.step(dt: 1.0 / 240)
         }
         #expect(model.current.left == left)
+    }
+
+    @Test func blockJumpsOneCellPerStepInterval() {
+        var model = StackerModel(puzzle: puzzle())
+        let interval = model.puzzle.stepInterval(row: 0)
+        let start = model.current.left
+        model.step(dt: interval * 0.45)
+        #expect(model.current.left == start)  // no partial movement
+        model.step(dt: interval * 0.1)
+        #expect(abs(model.current.left - start) == 1)
+        model.step(dt: interval * 0.9)
+        #expect(abs(model.current.left - start) == 1)
+    }
+
+    @Test func dropLocksExactlyTheDrawnCell() {
+        var model = StackerModel(puzzle: puzzle())
+        let interval = model.puzzle.stepInterval(row: 0)
+        for fraction in stride(from: 0.0, to: 6.0, by: 0.07) {
+            var copy = model
+            copy.step(dt: interval * fraction)
+            let drawn = copy.current.left
+            copy.drop()
+            #expect(copy.placed[0].left == drawn)
+        }
+        model.drop()
     }
 
     @Test func generatorInvariantsAcrossSeeds() {
@@ -48,11 +73,11 @@ struct StackerTests {
     @Test func blockBouncesBetweenEdges() {
         var model = StackerModel(puzzle: puzzle())
         var seen = Set<Int>()
-        for _ in 0..<40 {
-            model.advance()
-            seen.insert(model.current.left)
-            #expect(model.current.left >= 0)
-            #expect(model.current.right < StackerPuzzle.columns)
+        for _ in 0..<4000 {
+            model.step(dt: 1.0 / 120)
+            #expect(model.position >= 0)
+            #expect(model.position <= Double(StackerPuzzle.columns - model.width))
+            seen.insert(Int(model.position.rounded()))
         }
         #expect(seen == Set(0...(StackerPuzzle.columns - 3)))
     }

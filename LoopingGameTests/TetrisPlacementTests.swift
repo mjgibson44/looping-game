@@ -13,6 +13,7 @@ struct TetrisPlacementTests {
         for _ in 0..<100 where model.x != column {
             model.step(dt: model.puzzle.stepInterval)
         }
+        model.step(dt: TetrisPlacementModel.dropGraceWindow)  // past the touch-latency grace window
         #expect(model.x == column)
         let dropped = model.drop()
         #expect(dropped)
@@ -26,7 +27,7 @@ struct TetrisPlacementTests {
             let difficulty = Double(seed % 11) / 10
             let p = puzzle(difficulty: difficulty, seed: UInt64(seed))
             #expect(p.isCarved, "seed \(seed) fell back")
-            #expect(p.pieces.count == Int.lerp(3, 6, difficulty))
+            #expect(p.pieces.count == Int.lerp(4, 7, difficulty))
             #expect(p.solution.count == p.pieces.count)
             #expect(p.startsFromLeft.count == p.pieces.count)
             #expect(p.board.width == TetrisPuzzle.width && p.board.height == TetrisPuzzle.height)
@@ -36,7 +37,9 @@ struct TetrisPlacementTests {
             for (shape, x) in zip(p.pieces, p.solution) {
                 #expect(x >= 0 && x + shape.width <= TetrisPuzzle.width)
             }
-            #expect(TetrisRules.replay(board: p.board, pieces: p.pieces, columns: p.solution, dangerRow: TetrisPuzzle.dangerRow))
+            let lines = TetrisRules.linesCleared(board: p.board, pieces: p.pieces, columns: p.solution, dangerRow: TetrisPuzzle.dangerRow)
+            #expect((lines ?? -1) >= p.requiredLines)
+            #expect(p.requiredLines == (difficulty < 0.5 ? 2 : 3))
         }
     }
 
@@ -65,6 +68,30 @@ struct TetrisPlacementTests {
             }
         }
         #expect(clearing > 50)
+    }
+
+    @Test func dropRightAfterAStepUsesThePreviousColumn() {
+        var model = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: 3))
+        let interval = model.puzzle.stepInterval
+        model.step(dt: interval * 2.5)
+        let seen = model.x
+        model.step(dt: interval * 0.5 + 0.01)
+        #expect(model.x != seen)
+        let dropped = model.drop()
+        #expect(dropped)
+        #expect(model.x == seen)
+    }
+
+    @Test func placingEveryPieceWithoutEnoughLinesLoses() {
+        var model = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: 5))
+        // Drop everything at the far left: no lines get cleared.
+        while model.outcome == .playing {
+            if model.phase == .aiming { _ = model.drop() }
+            model.step(dt: 1.0 / 120.0)
+        }
+        if model.linesCleared < model.puzzle.requiredLines {
+            #expect(model.outcome == .lost)
+        }
     }
 
     @Test func pieceSweepsAndBounces() {

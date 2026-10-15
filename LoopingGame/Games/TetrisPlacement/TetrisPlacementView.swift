@@ -17,8 +17,9 @@ struct TetrisPlacementView: View {
     }
 
     var body: some View {
-        MiniGameScaffold(headline: "Fit the blocks") {
+        MiniGameScaffold(headline: "Clear \(model.puzzle.requiredLines) lines") {
             VStack(spacing: 12) {
+                linesProgress
                 GeometryReader { proxy in
                     let cell = floor(min(
                         (proxy.size.width - Self.queueSpacing) / (CGFloat(TetrisPuzzle.width) + Self.queueColumns),
@@ -43,6 +44,18 @@ struct TetrisPlacementView: View {
             if model.pieceIndex != before || model.outcome != .playing { Haptics.thud() }
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
+    }
+
+    /// One pip per required line, filled as lines are cleared.
+    private var linesProgress: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<model.puzzle.requiredLines, id: \.self) { index in
+                Capsule()
+                    .fill(index < model.linesCleared ? Theme.success : Theme.surfaceStrong)
+                    .frame(width: 28, height: 8)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.linesCleared)
     }
 
     // MARK: - Drawing

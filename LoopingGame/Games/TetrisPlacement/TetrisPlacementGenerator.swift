@@ -19,6 +19,8 @@ struct TetrisPuzzle: Equatable {
     /// Draw a landing shadow under the sweeping piece.
     /// False only if every carving attempt failed and the trivial fallback was used.
     let isCarved: Bool
+    /// Lines the player must clear (on top of placing every piece) to win.
+    var requiredLines = 0
 }
 
 /// Builds a half-finished stack by starting from a full, ragged stack and carving the pieces
@@ -26,20 +28,24 @@ struct TetrisPuzzle: Equatable {
 /// of that piece lands, so dropping the queue in order at the carved columns refills the stack.
 enum TetrisPlacementGenerator {
     /// Difficulty mapping:
-    /// - piece count: 3 (d=0) → 6 (d=1)
-    /// - surface top of the finished stack: row 9 (3 rows of slack under the danger line) → row 12 (no slack)
-    /// - sweep step: 0.30s → 0.16s per column
+    /// - piece count: 4 (d=0) → 7 (d=1)
+    /// - surface top of the finished stack: row 10 (2 rows of slack under the danger line) → row 12 (no slack)
+    /// - sweep step: 0.24s → 0.13s per column
+    /// - lines to clear: 2 (d<0.5) → 3
     static func make(difficulty: Double, rng: inout SeededRNG) -> TetrisPuzzle {
-        let count = Int.lerp(3, 6, difficulty)
-        let top = Int.lerp(9, TetrisPuzzle.dangerRow, difficulty)
+        let count = Int.lerp(4, 7, difficulty)
+        let top = Int.lerp(10, TetrisPuzzle.dangerRow, difficulty)
         let starts = (0..<count).map { _ in rng.chance(0.5) }
-        let stepInterval = Double.lerp(0.30, 0.16, difficulty)
+        let stepInterval = Double.lerp(0.24, 0.13, difficulty)
+        let requiredLines = difficulty < 0.5 ? 2 : 3
 
         for _ in 0..<300 {
-            if let (board, pieces, solution) = attempt(count: count, top: top, rng: &rng) {
+            if let (board, pieces, solution) = attempt(count: count, top: top, rng: &rng),
+               let lines = TetrisRules.linesCleared(board: board, pieces: pieces, columns: solution, dangerRow: TetrisPuzzle.dangerRow),
+               lines >= requiredLines {
                 return TetrisPuzzle(
                     board: board, pieces: pieces, solution: solution, startsFromLeft: starts,
-                    stepInterval: stepInterval, isCarved: true
+                    stepInterval: stepInterval, isCarved: true, requiredLines: requiredLines
                 )
             }
         }

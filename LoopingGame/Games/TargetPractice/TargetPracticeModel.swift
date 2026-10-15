@@ -30,6 +30,8 @@ struct TargetPracticeShot: Equatable {
     let arc: TargetPracticeArc
     var trace: [TargetPracticePoint]
     var hit: Bool
+    /// The arrow stuck in the barrier.
+    var blocked = false
 }
 
 struct TargetPracticeModel {
@@ -144,11 +146,14 @@ struct TargetPracticeModel {
 
         let hit = Self.segment(previous, next, passesWithin: puzzle.targetRadius + tune.hitForgiveness,
                                of: TargetPracticePoint(x: puzzle.targetX, y: puzzle.targetY))
+        let blocked = puzzle.barrier?.contains(next, pad: 0.03) ?? false
         let landed = next.y <= 0 || next.x >= tune.fieldWidth + 0.5 || flightTime >= tune.maxFlightTime
         if hit {
             shot.hit = true
+        } else if blocked {
+            shot.blocked = true
         }
-        if hit || landed {
+        if hit || blocked || landed {
             shots.append(shot)
             current = nil
             phase = .settling

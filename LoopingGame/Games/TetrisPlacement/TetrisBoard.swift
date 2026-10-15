@@ -149,11 +149,19 @@ enum TetrisRules {
 
     /// Plays a full placement sequence. True if every piece is placed without overflowing.
     static func replay(board: TetrisBoard, pieces: [TetrisShape], columns: [Int], dangerRow: Int) -> Bool {
+        linesCleared(board: board, pieces: pieces, columns: columns, dangerRow: dangerRow) != nil
+    }
+
+    /// Plays a full placement sequence and returns how many lines it cleared,
+    /// or nil if a piece couldn't spawn or the stack overflowed.
+    static func linesCleared(board: TetrisBoard, pieces: [TetrisShape], columns: [Int], dangerRow: Int) -> Int? {
         var board = board
+        var lines = 0
         for (shape, x) in zip(pieces, columns) {
-            guard drop(shape, x: x, on: &board) != nil else { return false }
-            if overflows(board, dangerRow: dangerRow) { return false }
+            guard let result = drop(shape, x: x, on: &board) else { return nil }
+            if overflows(board, dangerRow: dangerRow) { return nil }
+            lines += result.cleared.count
         }
-        return true
+        return lines
     }
 }
