@@ -53,8 +53,8 @@ jobs:
 
       - name: Archive
         run: |
-          # Build numbers must be unique and increasing per version; a UTC timestamp always is.
-          BUILD_NUMBER=$(date -u +%Y%m%d.%H%M)
+          # Same scheme as Frets 2 Keys; the offset leaves room for builds uploaded by hand from Xcode.
+          BUILD_NUMBER=$(( GITHUB_RUN_NUMBER + 100 ))
           echo "Build number: $BUILD_NUMBER"
           xcodebuild archive \
             -project LoopingGame.xcodeproj -scheme LoopingGame -configuration Release \

@@ -27,7 +27,7 @@ There are two ways to upload. Do the one-time setup first, then use either.
 
 ## Option B: upload from GitHub Actions
 
-The `TestFlight` workflow (`.github/workflows/testflight.yml`) runs the unit tests, archives with cloud-managed signing, and uploads. Build numbers are a UTC timestamp (e.g. `20261015.1815`), so you never bump them by hand.
+The `TestFlight` workflow (`.github/workflows/testflight.yml`) runs the unit tests, archives with cloud-managed signing, and uploads. Build numbers are the run number plus 100, so you never bump them by hand.
 
 If you already made a key for Frets 2 Keys, reuse it: it is the same team, so skip step 1 and add the same three secrets here.
 
