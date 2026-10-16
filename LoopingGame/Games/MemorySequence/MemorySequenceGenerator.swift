@@ -10,7 +10,9 @@ struct MemorySequencePuzzle: Equatable {
 }
 
 enum MemorySequenceGenerator {
-    static let alphabet: [PadToken] = (0...9).map { PadToken.digit($0) } + PadSymbol.allCases.map { PadToken.symbol($0) }
+    /// The one shape used as a separator. The pad shows a single key for it.
+    static let separator = PadSymbol.triangle
+    static let alphabet: [PadToken] = (0...9).map { PadToken.digit($0) } + [.symbol(separator)]
 
     /// Digits come in groups of at most this many, separated by a single shape.
     static let maxGroup = 4
@@ -20,44 +22,41 @@ enum MemorySequenceGenerator {
     struct Parameters: Equatable {
         /// Total tokens, digits and shapes.
         let length: Int
-        /// Distinct shapes used as separators. With 2, both appear at least once.
-        let shapeKinds: Int
         let studyDuration: Double
     }
 
     // MARK: - Tier table (tune here)
     //
-    // | Tier | Tokens | Shape kinds | Study time |
-    // |------|--------|-------------|------------|
-    // | 1    | 8      | 1           | 5.5s       |
-    // | 2    | 10     | 1           | 5.0s       |
-    // | 3    | 10     | 2           | 4.5s       |
-    // | 4    | 12     | 2           | 4.0s       |
+    // | Tier | Tokens | Study time |
+    // |------|--------|------------|
+    // | 1    | 8      | 5.5s       |
+    // | 2    | 10     | 5.0s       |
+    // | 3    | 11     | 4.5s       |
+    // | 4    | 12     | 4.0s       |
     static func parameters(difficulty: Double) -> Parameters {
         let tier = Tier(difficulty: difficulty)
         return Parameters(
-            length: tier.pick(8, 10, 10, 12),
-            shapeKinds: tier.pick(1, 1, 2, 2),
+            length: tier.pick(8, 10, 11, 12),
             studyDuration: tier.pick(5.5, 5.0, 4.5, 4.0)
         )
     }
 
-    /// Group counts that fit `length` tokens: each group has 1...maxGroup digits, and there must be at
-    /// least one separator per shape kind. Picks the smallest two valid counts (e.g. 3–4 groups for 10
-    /// tokens), so groups stay around 2–3 digits long.
-    static func groupCounts(length: Int, shapeKinds: Int) -> ClosedRange<Int> {
+    /// Group counts that fit `length` tokens: each group has 1...maxGroup digits, and there is at
+    /// least one separator. Picks the smallest two valid counts (e.g. 3–4 groups for 10 tokens), so
+    /// groups stay around 2–3 digits long.
+    static func groupCounts(length: Int) -> ClosedRange<Int> {
         // g groups use g - 1 separators, leaving length - g + 1 digits, which must be in g...maxGroup * g.
-        let fewest = max(shapeKinds + 1, Int((Double(length + 1) / Double(maxGroup + 1)).rounded(.up)))
+        let fewest = max(2, Int((Double(length + 1) / Double(maxGroup + 1)).rounded(.up)))
         let most = (length + 1) / 2
         return fewest...min(most, fewest + 1)
     }
 
-    /// Sequences shaped like `4821▲539●17`: groups of 1–4 digits separated by single shapes.
+    /// Sequences shaped like `4821▲539▲17`: groups of 1–4 digits separated by single shapes.
     /// Shapes never start or end the sequence and never sit next to each other.
     static func generate(difficulty: Double, rng: inout SeededRNG) -> MemorySequencePuzzle {
         let params = parameters(difficulty: difficulty)
         let length = params.length
-        let counts = groupCounts(length: length, shapeKinds: params.shapeKinds)
+        let counts = groupCounts(length: length)
         let groupCount = Int.random(in: counts, using: &rng)
         let digitCount = length - (groupCount - 1)
 
@@ -72,17 +71,9 @@ enum MemorySequenceGenerator {
             }
         }
 
-        // Separators: `shapeKinds` distinct shapes, each used at least once, in random order.
-        let kinds = Array(PadSymbol.allCases.shuffled(using: &rng).prefix(params.shapeKinds))
-        var separators = kinds
-        while separators.count < groupCount - 1 {
-            separators.append(kinds.randomElement(using: &rng)!)
-        }
-        separators.shuffle(using: &rng)
-
         var tokens: [PadToken] = []
         for (groupIndex, size) in sizes.enumerated() {
-            if groupIndex > 0 { tokens.append(.symbol(separators[groupIndex - 1])) }
+            if groupIndex > 0 { tokens.append(.symbol(separator)) }
             for _ in 0..<size {
                 var digit: PadToken
                 repeat {

@@ -31,6 +31,7 @@ targets:
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_UIStatusBarHidden: NO
         CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: LoopingGame.entitlements
         DEVELOPMENT_TEAM: YP8F3MJ2Y3
   LoopingGameTests:
     type: bundle.unit-test

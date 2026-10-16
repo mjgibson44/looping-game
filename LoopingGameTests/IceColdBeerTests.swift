@@ -26,12 +26,15 @@ struct IceColdBeerTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { IceColdBeerGenerator.settings(for: $0) }
-        #expect(rows.map(\.holeCount) == [15, 17, 19, 22])
-        #expect(rows.map(\.gravity) == [3.8, 4.1, 4.3, 4.6])
-        #expect(rows.map(\.blockers) == [2, 2, 3, 3])
-        #expect(rows.map(\.clearance) == [0.040, 0.037, 0.034, 0.030])
+        #expect(rows.map(\.holeCount) == [15, 18, 21, 23])
+        #expect(rows.map(\.blockers) == [2, 3, 4, 4])
+        #expect(rows.map(\.clearance) == [0.040, 0.036, 0.032, 0.029])
         #expect(rows.map(\.minSpacing) == [0.17, 0.16, 0.15, 0.14])
         #expect(IceColdBeerPuzzle.friction == 0.4)
+        // The ball handles the same at every tier; only the board changes.
+        for tier in Tier.allCases {
+            #expect(puzzle(seed: 3, difficulty: tier.difficulty).gravity == IceColdBeerGenerator.gravity)
+        }
     }
 
     @Test(arguments: difficulties)

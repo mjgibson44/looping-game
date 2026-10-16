@@ -99,6 +99,18 @@ struct TetrisPlacementTests {
         #expect(model.x == seen)
     }
 
+    /// A piece that has been visibly in its new column for a few frames drops there, not back a column.
+    @Test func dropAFewFramesAfterAStepUsesTheNewColumn() {
+        var model = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: 3))
+        let interval = model.puzzle.stepInterval
+        model.step(dt: interval * 2.5)
+        model.step(dt: interval * 0.5 + 0.05)
+        let shown = model.x
+        let dropped = model.drop()
+        #expect(dropped)
+        #expect(model.x == shown)
+    }
+
     @Test func piecesKeepComingUntilLinesAreClearedOrTheStackOverflows() {
         // One carved piece on an empty board; dropping everything at the spawn edge never clears a line.
         let board = TetrisBoard(width: TetrisPuzzle.width, height: TetrisPuzzle.height)

@@ -61,80 +61,82 @@ struct TetrisPlacementView: View {
     // MARK: - Drawing
 
     private func board(cell: CGFloat) -> some View {
-        Canvas { context, size in
-            let height = TetrisPuzzle.height
-            let inset = max(1, cell * 0.06)
-            func rect(_ x: Int, _ y: Double) -> CGRect {
-                CGRect(
-                    x: CGFloat(x) * cell,
-                    y: (CGFloat(height) - 1 - CGFloat(y)) * cell,
-                    width: cell, height: cell
-                ).insetBy(dx: inset, dy: inset)
-            }
-            func fill(_ x: Int, _ y: Double, _ color: Color) {
-                context.fill(Path(roundedRect: rect(x, y), cornerRadius: cell * 0.15), with: .color(color))
-            }
+        Canvas { context, size in drawBoard(in: &context, size: size, cell: cell) }
+    }
 
-            // Well background (playable rows only); the spawn zone stays open.
-            let wellTop = CGFloat(height - TetrisPuzzle.dangerRow) * cell
-            context.fill(
-                Path(roundedRect: CGRect(x: 0, y: wellTop, width: size.width, height: size.height - wellTop), cornerRadius: 6),
-                with: .color(Theme.surface)
-            )
+    private func drawBoard(in context: inout GraphicsContext, size: CGSize, cell: CGFloat) {
+        let height = TetrisPuzzle.height
+        let inset = max(1, cell * 0.06)
+        func rect(_ x: Int, _ y: Double) -> CGRect {
+            CGRect(
+                x: CGFloat(x) * cell,
+                y: (CGFloat(height) - 1 - CGFloat(y)) * cell,
+                width: cell, height: cell
+            ).insetBy(dx: inset, dy: inset)
+        }
+        func block(_ r: CGRect) -> Path { Path(roundedRect: r, cornerRadius: r.width * 0.18) }
 
-            for y in 0..<height {
-                for x in 0..<TetrisPuzzle.width {
-                    if let tile = model.board[x, y] { fill(x, Double(y), Self.color(tile)) }
-                }
-            }
+        // Well (playable rows only); the spawn zone stays open.
+        let wellTop = CGFloat(height - TetrisPuzzle.dangerRow) * cell
+        let wellRect = CGRect(x: 0, y: wellTop, width: size.width, height: size.height - wellTop)
+        context.fill(Path(roundedRect: wellRect, cornerRadius: 6), with: .color(Theme.surface))
 
-            // Danger line.
-            var line = Path()
-            line.move(to: CGPoint(x: 0, y: wellTop))
-            line.addLine(to: CGPoint(x: size.width, y: wellTop))
-            context.stroke(line, with: .color(Theme.failure), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-
-            guard let piece = model.current, model.outcome == .playing else { return }
-            let color = Self.color(piece.tile)
-
-            for cellOffset in piece.cells {
-                fill(model.x + cellOffset.x, model.pieceY + Double(cellOffset.y), color)
+        // Locked blocks.
+        var locked = Path()
+        for y in 0..<height {
+            for x in 0..<TetrisPuzzle.width where model.board[x, y] != nil {
+                locked.addPath(block(rect(x, Double(y))))
             }
         }
+        context.fill(locked, with: .color(Theme.mutedInk.opacity(0.5)))
+
+        // Danger line.
+        var line = Path()
+        line.move(to: CGPoint(x: 0, y: wellTop))
+        line.addLine(to: CGPoint(x: size.width, y: wellTop))
+        context.stroke(line, with: .color(Theme.failure), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+
+        guard let piece = model.current, model.outcome == .playing else { return }
+        var active = Path()
+        for cellOffset in piece.cells {
+            active.addPath(block(rect(model.x + cellOffset.x, model.pieceY + Double(cellOffset.y))))
+        }
+        context.fill(active, with: .color(Theme.accent))
     }
 
     private func queue(cell: CGFloat) -> some View {
-        Canvas { context, size in
-            let mini = cell * 0.55
-            var top: CGFloat = 0
-            for piece in model.upcoming {
-                let pieceWidth = CGFloat(piece.width) * mini
-                let left = (size.width - pieceWidth) / 2
-                for offset in piece.cells {
-                    let r = CGRect(
-                        x: left + CGFloat(offset.x) * mini,
-                        y: top + CGFloat(piece.height - 1 - offset.y) * mini,
-                        width: mini, height: mini
-                    ).insetBy(dx: 1, dy: 1)
-                    context.fill(Path(roundedRect: r, cornerRadius: mini * 0.15), with: .color(Self.color(piece.tile)))
+        let mini = cell * 0.55
+        let contentHeight = model.upcoming.reduce(CGFloat(0)) { total, piece in
+            total + CGFloat(piece.height) * mini + mini
+        }
+        return VStack(spacing: cell * 0.25) {
+            Text("NEXT")
+                .font(.system(size: max(9, cell * 0.36), weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.mutedInk)
+            Canvas { context, size in
+                var blocks = Path()
+                var top: CGFloat = 0
+                for piece in model.upcoming {
+                    let pieceWidth = CGFloat(piece.width) * mini
+                    let left = (size.width - pieceWidth) / 2
+                    for offset in piece.cells {
+                        let r = CGRect(
+                            x: left + CGFloat(offset.x) * mini,
+                            y: top + CGFloat(piece.height - 1 - offset.y) * mini,
+                            width: mini, height: mini
+                        ).insetBy(dx: 1, dy: 1)
+                        blocks.addPath(Path(roundedRect: r, cornerRadius: r.width * 0.18))
+                    }
+                    top += CGFloat(piece.height) * mini + mini
                 }
-                top += CGFloat(piece.height) * mini + mini
+                context.fill(blocks, with: .color(Theme.ink.opacity(0.75)))
             }
+            .frame(height: contentHeight)
         }
-        .padding(.top, cell * 0.5)
-    }
-
-    static func color(_ tile: TetrisTile) -> Color {
-        switch tile {
-        case .garbage: Color.gray.opacity(0.5)
-        case .i: .cyan
-        case .o: .yellow
-        case .t: .purple
-        case .s: .green
-        case .z: .red
-        case .l: .orange
-        case .j: .blue
-        }
+        .padding(.top, cell * 0.3)
+        .frame(maxWidth: .infinity)
+        .card(cornerRadius: 10)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private func report(_ outcome: TetrisPlacementModel.Outcome) {

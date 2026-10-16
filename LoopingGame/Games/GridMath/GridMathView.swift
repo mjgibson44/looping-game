@@ -17,10 +17,7 @@ struct GridMathView: View {
                 let side = max(0, min(proxy.size.width, proxy.size.height - targetHeight - 16))
                 VStack(spacing: 16) {
                     Spacer(minLength: 0)
-                    Text(Self.format(model.puzzle.target, signed: false))
-                        .font(.system(size: 76, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .minimumScaleFactor(0.5)
+                    targetBadge
                         .frame(height: targetHeight)
                     grid(side: side)
                     Spacer(minLength: 0)
@@ -31,6 +28,27 @@ struct GridMathView: View {
         .onChange(of: model.outcome) { _, outcome in
             if outcome == .won { ctx.finish(.success) }
         }
+    }
+
+    /// The target number on a flat panel.
+    private var targetBadge: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "equal")
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(Theme.mutedInk)
+            Text(Self.format(model.puzzle.target, signed: false))
+                .font(.system(size: 64, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .foregroundStyle(Theme.ink)
+        }
+        .padding(.horizontal, 28)
+        .frame(minWidth: 170)
+        .frame(height: 84)
+        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Target \(model.puzzle.target)")
     }
 
     private func grid(side: CGFloat) -> some View {
@@ -52,31 +70,17 @@ struct GridMathView: View {
     private func cellView(index: Int, size: CGFloat) -> some View {
         let value = model.puzzle.values[index]
         let isSelected = model.selected.contains(index)
-        let tint = value >= 0 ? Theme.accent : Theme.warning
         return Button {
             Haptics.tap()
             model.toggle(index)
         } label: {
-            Text(Self.format(value, signed: true))
-                // Sized so three characters ("−18") fit comfortably, even in a 4×4 grid on an SE.
-                .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .foregroundStyle(isSelected ? Color.white : tint)
-                .frame(width: size, height: size)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.cornerRadius)
-                        .fill(isSelected ? tint : tint.opacity(0.12))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.cornerRadius)
-                        .stroke(tint.opacity(isSelected ? 0 : 0.35), lineWidth: 2)
-                )
-                .scaleEffect(isSelected ? 0.94 : 1)
-                .animation(.easeOut(duration: 0.1), value: isSelected)
+            GridMathTile(
+                text: Self.format(value, signed: true),
+                isSelected: isSelected,
+                size: size
+            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GridMathPressStyle())
         .disabled(model.outcome != .playing)
     }
 
@@ -84,5 +88,39 @@ struct GridMathView: View {
     static func format(_ value: Int, signed: Bool) -> String {
         if value < 0 { return "\u{2212}\(-value)" }
         return signed ? "+\(value)" : "\(value)"
+    }
+}
+
+// MARK: - Tile
+
+/// A flat tile: empty until selected, then filled with the accent.
+private struct GridMathTile: View {
+    let text: String
+    let isSelected: Bool
+    let size: CGFloat
+
+    var body: some View {
+        Text(text)
+            // Sized so three characters ("−18") fit comfortably, even in a 4×4 grid on an SE.
+            .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .foregroundStyle(isSelected ? Color.white : Theme.ink)
+            .frame(width: size, height: size)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                    .fill(isSelected ? Theme.accent : Theme.surfaceStrong)
+            )
+            .animation(.easeOut(duration: 0.12), value: isSelected)
+    }
+}
+
+/// A quick squeeze while a finger is down.
+private struct GridMathPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.18, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }

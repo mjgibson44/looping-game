@@ -150,44 +150,44 @@ struct CubeCountTests {
         return CubeCountModel(puzzle: CubeCountPuzzle(size: 4, heights: heights, style: .blocks))
     }
 
-    @Test func correctCountWins() {
+    @Test func typingTheRightDigitsWins() {
         var m = model(count: 23)
         m.press(.digit(2))
-        m.confirm()
-        #expect(m.outcome == .lost)  // "2" is a prefix of 23, so confirm matters
-
-        var n = model(count: 23)
-        n.press(.digit(2))
-        n.press(.digit(3))
-        #expect(n.outcome == .playing)
-        n.confirm()
-        #expect(n.outcome == .won)
+        #expect(m.outcome == .playing)  // a right first digit waits for the next
+        m.press(.digit(3))
+        #expect(m.outcome == .won)
     }
 
-    @Test func wrongCountLoses() {
+    @Test func aWrongFirstDigitLosesStraightAway() {
         var m = model(count: 23)
         m.press(.digit(3))
+        #expect(m.outcome == .lost)
         m.press(.digit(2))
-        m.confirm()
+        #expect(m.entry == [.digit(3)])  // locked after the result
+    }
+
+    @Test func aWrongSecondDigitLoses() {
+        var m = model(count: 23)
+        m.press(.digit(2))
+        m.press(.digit(4))
         #expect(m.outcome == .lost)
     }
 
-    @Test func entryRulesAndDelete() {
-        var m = model(count: 17)
-        m.confirm()
-        #expect(m.outcome == .playing)  // nothing entered
-        m.press(.digit(0))
-        #expect(m.entry.isEmpty)  // no leading zero
+    @Test func singleDigitCountsWinOnOneKey() {
+        var m = model(count: 9)
         m.press(.symbol(.circle))
         #expect(m.entry.isEmpty)
-        m.press(.digit(1)); m.press(.digit(8)); m.press(.digit(9))
-        #expect(m.enteredValue == 18)  // capped at two digits
-        m.delete()
-        m.press(.digit(7))
-        #expect(m.enteredValue == 17)
-        m.confirm()
+        m.press(.digit(9))
         #expect(m.outcome == .won)
-        m.delete()
-        #expect(m.enteredValue == 17)  // locked after the result
+    }
+
+    @Test func digitAnswerVerdicts() {
+        #expect(DigitAnswer.check([.digit(1)], against: 12) == .partial)
+        #expect(DigitAnswer.check([.digit(1), .digit(2)], against: 12) == .correct)
+        #expect(DigitAnswer.check([.digit(2)], against: 12) == .wrong)
+        #expect(DigitAnswer.check([.digit(0)], against: 12) == .wrong)
+        #expect(DigitAnswer.check([.digit(1)], against: 1) == .correct)
+        #expect(DigitAnswer.check([.digit(1), .digit(0)], against: 1) == .wrong)
+        #expect(DigitAnswer.check([], against: 7) == .partial)
     }
 }

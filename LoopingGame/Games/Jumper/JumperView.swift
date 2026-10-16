@@ -18,8 +18,8 @@ struct JumperView: View {
                 progressBar
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(JumperTuning.viewWidth / JumperTuning.viewHeight, contentMode: .fit)
-                    .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
+                    .background(Theme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                 Spacer(minLength: 0)
                 HStack(spacing: 12) {
                     PressButton(
@@ -45,7 +45,7 @@ struct JumperView: View {
     private var progressBar: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.surface)
+                Capsule().fill(Theme.surfaceStrong)
                 Capsule()
                     .fill(Theme.success)
                     .frame(width: proxy.size.width * model.progress)
@@ -67,71 +67,115 @@ struct JumperView: View {
     // MARK: Drawing
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
         let t = JumperTuning.self
-        let s = size.width / t.viewWidth
-        let groundY = size.height - t.groundDepth * s
+        let s = size.width / CGFloat(t.viewWidth)
+        let line = max(1.5, s * 0.04)
+        let groundY = size.height - CGFloat(t.groundDepth) * s
         func screen(_ x: Double, _ y: Double) -> CGPoint {
-            CGPoint(x: x * s, y: groundY - y * s)
+            CGPoint(x: CGFloat(x) * s, y: groundY - CGFloat(y) * s)
         }
         let scroll = model.scroll
 
-        // Ground and moving ticks for a sense of speed.
-        context.fill(
-            Path(CGRect(x: 0, y: groundY, width: size.width, height: size.height - groundY)),
-            with: .color(Theme.surfaceStrong)
-        )
+        // Ground, with a dashed guide that scrolls to show the speed.
+        context.fill(Path(CGRect(x: 0, y: groundY, width: size.width, height: size.height - groundY)),
+                     with: .color(Theme.surfaceStrong))
         var ticks = Path()
-        let phase = scroll.truncatingRemainder(dividingBy: 1)
-        var x = -phase
+        var x = -scroll.truncatingRemainder(dividingBy: 1)
         while x < t.viewWidth + 1 {
-            ticks.move(to: screen(x, -0.2))
-            ticks.addLine(to: screen(x + 0.3, -0.2))
+            ticks.move(to: screen(x, -t.groundDepth / 2))
+            ticks.addLine(to: screen(x + 0.4, -t.groundDepth / 2))
             x += 1
         }
-        context.stroke(ticks, with: .color(Theme.mutedInk.opacity(0.4)), lineWidth: 2)
+        context.stroke(ticks, with: .color(Theme.mutedInk.opacity(0.4)),
+                       style: StrokeStyle(lineWidth: line, lineCap: .round))
 
-        // Finish line.
+        // Finish line and flag.
         let finishX = model.puzzle.finishX - scroll
         if finishX < t.viewWidth + 0.5 {
-            var line = Path()
-            line.move(to: screen(finishX, 0))
-            line.addLine(to: screen(finishX, t.viewHeight))
-            context.stroke(line, with: .color(Theme.success), style: StrokeStyle(lineWidth: 3, dash: [6, 5]))
-            let flag = context.resolve(Image(systemName: "flag.checkered"))
+            var finish = Path()
+            finish.move(to: screen(finishX, 0))
+            finish.addLine(to: screen(finishX, t.viewHeight))
+            context.stroke(finish, with: .color(Theme.success), style: StrokeStyle(lineWidth: line * 1.5, dash: [s * 0.2, s * 0.15]))
+            var flag = context.resolve(Image(systemName: "flag.fill"))
+            flag.shading = .color(Theme.success)
             context.draw(flag, at: screen(finishX + 0.35, 1.3))
         }
 
-        // Obstacles.
+        // Obstacles: blocks on the ground to jump, blocks from the top to duck under.
         let top = t.viewHeight - t.groundDepth
+        var blocks = Path()
+        var hit = Path()
         for (index, obstacle) in model.puzzle.obstacles.enumerated() {
             let left = obstacle.x - scroll
             if left > t.viewWidth { break }
             if left + obstacle.width < 0 { continue }
-            let isHit = model.hitObstacleIndex == index
             let rect: CGRect
             switch obstacle.kind {
             case .low:
                 let a = screen(left, t.lowHeight)
-                rect = CGRect(x: a.x, y: a.y, width: obstacle.width * s, height: t.lowHeight * s)
+                rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s, height: CGFloat(t.lowHeight) * s)
             case .high:
                 let a = screen(left, top)
-                rect = CGRect(x: a.x, y: a.y, width: obstacle.width * s, height: (top - t.highBottom) * s)
+                rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s,
+                              height: CGFloat(top - t.highBottom) * s)
             }
-            context.fill(
-                Path(roundedRect: rect, cornerRadius: 4),
-                with: .color(isHit ? Theme.failure : Theme.ink.opacity(0.75))
-            )
+            let shape = Path(roundedRect: rect, cornerRadius: s * 0.08)
+            if model.hitObstacleIndex == index { hit.addPath(shape) } else { blocks.addPath(shape) }
         }
+        context.fill(blocks, with: .color(Theme.ink))
+        context.fill(hit, with: .color(Theme.failure))
 
-        // Player.
+        // Player: a stick figure filling its hitbox. It runs, tucks its legs in the air and crouches to duck.
         let height = model.playerVisualHeight
-        let bottom = model.playerBottom
-        let origin = screen(t.playerX - t.playerWidth / 2, bottom + height)
-        let playerRect = CGRect(x: origin.x, y: origin.y, width: t.playerWidth * s, height: height * s)
+        let origin = screen(t.playerX - t.playerWidth / 2, model.playerBottom + height)
+        let box = CGRect(x: origin.x, y: origin.y, width: CGFloat(t.playerWidth) * s, height: CGFloat(height) * s)
         let color: Color = model.outcome == .lost ? Theme.failure : Theme.accent
-        context.fill(Path(roundedRect: playerRect, cornerRadius: 6), with: .color(color))
-        // Eye, so the player reads as facing right.
-        let eye = CGRect(x: playerRect.maxX - 0.22 * s, y: playerRect.minY + 0.12 * s, width: 0.1 * s, height: 0.1 * s)
-        context.fill(Path(ellipseIn: eye), with: .color(.white))
+        drawStickFigure(in: &context, box: box, color: color, s: s)
+    }
+
+    private func drawStickFigure(in context: inout GraphicsContext, box: CGRect, color: Color, s: CGFloat) {
+        let w = box.width, h = box.height
+        func p(_ fx: CGFloat, _ fy: CGFloat) -> CGPoint { CGPoint(x: box.minX + fx * w, y: box.minY + fy * h) }
+        var limbs = Path()
+        func line(_ points: CGPoint...) {
+            limbs.move(to: points[0])
+            for point in points.dropFirst() { limbs.addLine(to: point) }
+        }
+        let head: CGPoint
+        let r: CGFloat
+        if model.isDucking {
+            // Crouched low, leaning forward.
+            r = h * 0.2
+            head = p(0.74, 0.22)
+            let hip = p(0.3, 0.55)
+            line(p(0.6, 0.38), hip)
+            line(hip, p(0.5, 0.75), p(0.38, 1))
+            line(hip, p(0.2, 0.8), p(0.1, 1))
+            line(p(0.55, 0.42), p(0.9, 0.6))
+        } else {
+            r = min(w * 0.24, h * 0.13)
+            head = p(0.55, 0.13)
+            let neck = p(0.5, 0.26)
+            let hip = p(0.46, 0.6)
+            line(neck, hip)
+            if model.playerBottom > 0.01 {
+                // In the air: knees up, arms raised.
+                line(hip, p(0.85, 0.7), p(0.5, 0.92))
+                line(hip, p(0.7, 0.8), p(0.3, 0.95))
+                line(p(0.5, 0.32), p(0.95, 0.12))
+                line(p(0.5, 0.32), p(0.1, 0.18))
+            } else {
+                // Running: legs and arms swing in opposite phase.
+                let swing = CGFloat(sin(model.time * 2 * .pi * 3))
+                line(hip, p(0.5 + 0.3 * swing, 0.8), p(0.46 + 0.42 * swing, 1))
+                line(hip, p(0.5 - 0.3 * swing, 0.8), p(0.46 - 0.42 * swing, 1))
+                line(p(0.5, 0.33), p(0.5 - 0.35 * swing, 0.5))
+                line(p(0.5, 0.33), p(0.5 + 0.35 * swing, 0.5))
+            }
+        }
+        context.stroke(limbs, with: .color(color),
+                       style: StrokeStyle(lineWidth: max(2, 0.08 * s), lineCap: .round, lineJoin: .round))
+        context.fill(Path(ellipseIn: CGRect(x: head.x - r, y: head.y - r, width: r * 2, height: r * 2)), with: .color(color))
     }
 }

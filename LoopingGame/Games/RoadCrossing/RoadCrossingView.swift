@@ -5,8 +5,6 @@ struct RoadCrossingView: View {
     @State private var model: RoadCrossingModel
     @State private var reported = false
 
-    private static let carColors: [Color] = [Theme.warning, .purple, .teal, .pink, .indigo, .brown]
-
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         var rng = ctx.makeRNG()
@@ -19,7 +17,8 @@ struct RoadCrossingView: View {
             VStack(spacing: 14) {
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(RoadCrossingTuning.width / Double(model.puzzle.rowCount), contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
+                    .background(Theme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 PressButton(
                     title: "Hop",
@@ -48,57 +47,64 @@ struct RoadCrossingView: View {
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let tune = RoadCrossingTuning.self
         let puzzle = model.puzzle
-        let s = size.width / tune.width
+        let s = size.width / CGFloat(tune.width)
         let rows = puzzle.rowCount
-        func rowTop(_ row: Double) -> Double { (Double(rows) - 1 - row) * s }
+        let line = max(1.5, s * 0.04)
+        func rowTop(_ row: Double) -> CGFloat { CGFloat(Double(rows) - 1 - row) * s }
 
+        // Ground: the play area shows through on safe rows, road lanes are a stronger fill.
         for (index, lane) in puzzle.lanes.enumerated() {
+            let band = CGRect(x: 0, y: rowTop(Double(index)), width: size.width, height: s)
+            if index == puzzle.goalRow {
+                context.fill(Path(band), with: .color(Theme.success.opacity(0.18)))
+            } else if !lane.isSafe {
+                context.fill(Path(band), with: .color(Theme.surfaceStrong))
+            }
+        }
+
+        // Dashed line between neighbouring traffic lanes.
+        var dashes = Path()
+        for index in 0..<(rows - 1) where !puzzle.lanes[index].isSafe && !puzzle.lanes[index + 1].isSafe {
             let y = rowTop(Double(index))
-            let band = CGRect(x: 0, y: y, width: size.width, height: s)
-            if lane.isSafe {
-                let tint = index == puzzle.goalRow ? Theme.success.opacity(0.25) : Theme.success.opacity(0.12)
-                context.fill(Path(band), with: .color(Theme.surface))
-                context.fill(Path(band), with: .color(tint))
-                continue
-            }
-            context.fill(Path(band), with: .color(Theme.surfaceStrong))
-            // Lane divider.
-            if index + 1 < rows, !puzzle.lanes[index + 1].isSafe {
-                var divider = Path()
-                divider.move(to: CGPoint(x: 0, y: y))
-                divider.addLine(to: CGPoint(x: size.width, y: y))
-                context.stroke(divider, with: .color(Theme.mutedInk.opacity(0.35)),
-                               style: StrokeStyle(lineWidth: 1.5, dash: [8, 8]))
-            }
-            let color = Self.carColors[index % Self.carColors.count]
+            dashes.move(to: CGPoint(x: 0, y: y))
+            dashes.addLine(to: CGPoint(x: size.width, y: y))
+        }
+        context.stroke(dashes, with: .color(Theme.mutedInk.opacity(0.4)),
+                       style: StrokeStyle(lineWidth: line, dash: [s * 0.3, s * 0.25]))
+
+        // Traffic: one rounded rect per car, with a small marker on its front. Same rect as the hitbox basis.
+        var cars = Path()
+        var fronts = Path()
+        for (index, lane) in puzzle.lanes.enumerated() where !lane.isSafe {
+            let y = rowTop(Double(index))
             for car in lane.cars {
                 let x = lane.carX(car, at: model.time)
                 for k in -1...0 {
                     let left = x + Double(k) * lane.period
                     guard left < tune.width, left + car.length > 0 else { continue }
-                    let rect = CGRect(x: left * s + 1, y: y + s * 0.15, width: car.length * s - 2, height: s * 0.7)
-                    context.fill(Path(roundedRect: rect, cornerRadius: s * 0.18), with: .color(color))
-                    // Headlights on the leading edge.
-                    let lightX = lane.speed > 0 ? rect.maxX - s * 0.12 : rect.minX + s * 0.04
-                    for ly in [rect.minY + s * 0.1, rect.maxY - s * 0.18] {
-                        context.fill(Path(ellipseIn: CGRect(x: lightX, y: ly, width: s * 0.08, height: s * 0.08)),
-                                     with: .color(.white.opacity(0.85)))
-                    }
+                    let rect = CGRect(x: CGFloat(left) * s + 1, y: y + s * 0.15,
+                                      width: CGFloat(car.length) * s - 2, height: s * 0.7)
+                    cars.addPath(Path(roundedRect: rect, cornerRadius: s * 0.18))
+                    let markerX = lane.speed > 0 ? rect.maxX - s * 0.22 : rect.minX + s * 0.12
+                    fronts.addPath(Path(roundedRect: CGRect(x: markerX, y: rect.minY + s * 0.16,
+                                                            width: s * 0.1, height: rect.height - s * 0.32),
+                                        cornerRadius: s * 0.05))
                 }
             }
         }
+        context.fill(cars, with: .color(Theme.ink))
+        context.fill(fronts, with: .color(Theme.background.opacity(0.5)))
 
         // Goal flag.
-        let flag = context.resolve(Image(systemName: "flag.checkered"))
+        var flag = context.resolve(Image(systemName: "flag.fill"))
+        flag.shading = .color(Theme.success)
         context.draw(flag, at: CGPoint(x: size.width - s * 0.5, y: rowTop(Double(puzzle.goalRow)) + s / 2))
 
-        // Player.
-        let lift = sin(model.hopProgress * .pi) * (model.isHopping ? 0.18 : 0)
-        let diameter = tune.playerWidth * s * (1 + lift)
-        let centerY = rowTop(model.visualRow) + s / 2
-        let rect = CGRect(x: tune.playerX * s - diameter / 2, y: centerY - diameter / 2, width: diameter, height: diameter)
-        let color: Color = model.outcome == .lost ? Theme.failure : Theme.accent
-        context.fill(Path(ellipseIn: rect), with: .color(color))
-        context.stroke(Path(ellipseIn: rect), with: .color(.white), lineWidth: 2)
+        // Player: a circle that swells slightly mid-hop.
+        let lift = model.isHopping ? CGFloat(sin(model.hopProgress * .pi)) : 0
+        let diameter = CGFloat(tune.playerWidth) * s * (1 + lift * 0.18)
+        let center = CGPoint(x: CGFloat(tune.playerX) * s, y: rowTop(model.visualRow) + s / 2)
+        let player = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
+        context.fill(Path(ellipseIn: player), with: .color(model.outcome == .lost ? Theme.failure : Theme.accent))
     }
 }

@@ -18,10 +18,10 @@ struct IceColdBeerView: View {
         MiniGameScaffold(headline: "Sink the lit hole") {
             VStack(spacing: 12) {
                 GeometryReader { proxy in
-                    let aspect = IceColdBeerPuzzle.width / IceColdBeerPuzzle.height
+                    let aspect = CGFloat(IceColdBeerPuzzle.width / IceColdBeerPuzzle.height)
                     let width = min(proxy.size.width, proxy.size.height * aspect)
-                    board
-                        .frame(width: width, height: width / aspect)
+                    Canvas { context, size in draw(in: &context, size: size) }
+                        .frame(width: max(width, 1), height: max(width, 1) / aspect)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
                 HStack(alignment: .center) {
@@ -38,70 +38,6 @@ struct IceColdBeerView: View {
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    private var board: some View {
-        Canvas { context, size in
-            let sx = size.width / IceColdBeerPuzzle.width
-            let sy = size.height / IceColdBeerPuzzle.height
-            func point(_ x: Double, _ y: Double) -> CGPoint {
-                CGPoint(x: x * sx, y: size.height - y * sy)
-            }
-            func circle(_ x: Double, _ y: Double, _ r: Double) -> Path {
-                let c = point(x, y)
-                let rr = r * sx
-                return Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2))
-            }
-
-            let frame = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.cornerRadius)
-            context.fill(frame, with: .color(Theme.surface))
-            context.stroke(frame, with: .color(Theme.surfaceStrong), lineWidth: 2)
-            context.clip(to: frame)
-
-            // Holes.
-            let holeR = IceColdBeerPuzzle.holeRadius
-            for hole in model.puzzle.holes {
-                context.fill(circle(hole.x, hole.y, holeR), with: .color(.black.opacity(0.78)))
-            }
-
-            // The lit target with a gentle pulse.
-            let target = model.puzzle.target
-            let pulse = 0.5 + 0.5 * sin(model.time * 5)
-            context.fill(circle(target.x, target.y, holeR * (1.5 + 0.15 * pulse)), with: .color(Theme.warning.opacity(0.18 + 0.12 * pulse)))
-            context.fill(circle(target.x, target.y, holeR), with: .color(Theme.warning))
-
-            // The bar, with a block on each rail.
-            var bar = Path()
-            bar.move(to: point(0, model.leftY))
-            bar.addLine(to: point(IceColdBeerPuzzle.width, model.rightY))
-            context.stroke(bar, with: .color(Theme.mutedInk), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-            for (x, y) in [(0.0, model.leftY), (IceColdBeerPuzzle.width, model.rightY)] {
-                let c = point(x, y)
-                context.fill(
-                    Path(roundedRect: CGRect(x: c.x - 6, y: c.y - 9, width: 12, height: 18), cornerRadius: 3),
-                    with: .color(Theme.ink.opacity(0.7))
-                )
-            }
-
-            // Ball (sinks into the hole it fell into).
-            var ballPoint = model.ball
-            var ballScale = 1.0
-            var ballOpacity = 1.0
-            if model.outcome == .won {
-                ballPoint = target
-                ballScale = 0.7
-            } else if case .hole(let index) = model.loss {
-                ballPoint = model.puzzle.holes[index]
-                ballScale = 0.7
-                ballOpacity = 0.5
-            }
-            let r = IceColdBeerPuzzle.ballRadius * ballScale
-            context.fill(circle(ballPoint.x, ballPoint.y, r), with: .color(Color(.systemGray).opacity(ballOpacity)))
-            context.fill(
-                circle(ballPoint.x - r * 0.3, ballPoint.y + r * 0.3, r * 0.35),
-                with: .color(.white.opacity(0.7 * ballOpacity))
-            )
-        }
-    }
-
     private func report(_ outcome: IceColdBeerModel.Outcome) {
         guard !reported else { return }
         switch outcome {
@@ -109,5 +45,57 @@ struct IceColdBeerView: View {
         case .won: reported = true; ctx.finish(.success)
         case .lost: reported = true; ctx.finish(.failure)
         }
+    }
+
+    // MARK: - Drawing
+
+    private func draw(in context: inout GraphicsContext, size: CGSize) {
+        let sx = size.width / CGFloat(IceColdBeerPuzzle.width)
+        func point(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: CGFloat(x) * sx, y: size.height - CGFloat(y) * sx)
+        }
+        func disc(_ x: Double, _ y: Double, _ r: Double) -> Path {
+            let c = point(x, y)
+            let rr = CGFloat(r) * sx
+            return Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2))
+        }
+        let line = max(1.5, sx * 0.006)
+
+        let field = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.cornerRadius)
+        context.fill(field, with: .color(Theme.surface))
+        context.clip(to: field)
+
+        // Holes to avoid.
+        let holeR = IceColdBeerPuzzle.holeRadius
+        for hole in model.puzzle.holes {
+            context.fill(disc(hole.x, hole.y, holeR), with: .color(Theme.ink))
+        }
+
+        // The lit hole: a filled target with one concentric ring.
+        let target = model.puzzle.target
+        context.stroke(disc(target.x, target.y, holeR * 1.45), with: .color(Theme.success.opacity(0.6)), lineWidth: line)
+        context.fill(disc(target.x, target.y, holeR), with: .color(Theme.success))
+
+        // The bar, end to end.
+        var bar = Path()
+        bar.move(to: point(0, model.leftY))
+        bar.addLine(to: point(IceColdBeerPuzzle.width, model.rightY))
+        context.stroke(bar, with: .color(Theme.mutedInk), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+
+        // Ball (sinks into the hole it fell into).
+        var ballPoint = model.ball
+        var ballScale = 1.0
+        var ballColor = Theme.accent
+        if model.outcome == .won {
+            ballPoint = target
+            ballScale = 0.7
+        } else if model.outcome == .lost {
+            ballColor = Theme.failure
+            if case .hole(let index) = model.loss {
+                ballPoint = model.puzzle.holes[index]
+                ballScale = 0.7
+            }
+        }
+        context.fill(disc(ballPoint.x, ballPoint.y, IceColdBeerPuzzle.ballRadius * ballScale), with: .color(ballColor))
     }
 }

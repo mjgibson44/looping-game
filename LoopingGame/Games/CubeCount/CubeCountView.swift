@@ -15,12 +15,20 @@ struct CubeCountView: View {
             VStack(spacing: 16) {
                 CubeCountCanvas(puzzle: model.puzzle)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(spacing: 2) {
+                    ForEach(Array(model.entry.enumerated()), id: \.offset) { _, token in
+                        PadTokenView(token: token, size: 34)
+                    }
+                }
+                .foregroundStyle(model.outcome == .lost ? Theme.failure : Theme.ink)
+                .frame(height: 40)
                 NumberPad(
                     entry: model.entry,
-                    showsConfirm: true,
+                    showsConfirm: false,
+                    showsDelete: false,
+                    showsDisplay: false,
                     onKey: { model.press($0) },
-                    onDelete: { model.delete() },
-                    onConfirm: { model.confirm() }
+                    onDelete: {}
                 )
                 .frame(maxHeight: 250)
                 .allowsHitTesting(model.outcome == .playing)
@@ -36,63 +44,77 @@ struct CubeCountView: View {
     }
 }
 
-/// Draws the cube pile with the painter's algorithm: floor plate, then exposed faces back to front.
+/// Draws the cube pile with the painter's algorithm: a floor tile, then exposed faces back to front.
 struct CubeCountCanvas: View {
     let puzzle: CubeCountPuzzle
     private let faces: [CubeIso.FaceRef]
     private let bounds: CGRect
 
+    /// Thickness of the floor tile, in cube edges.
+    private static let slab = 0.22
+
     init(puzzle: CubeCountPuzzle) {
         self.puzzle = puzzle
-        faces = CubeIso.exposedFaces(puzzle)
-        bounds = CubeIso.bounds(puzzle, faces: faces)
+        let exposed = CubeIso.exposedFaces(puzzle)
+        faces = exposed
+        // The faces and floor, plus the tile's thickness below the front corner.
+        let base = CubeIso.bounds(puzzle, faces: exposed)
+        let n = Double(puzzle.size)
+        let lowest = CubeIso.project(n, n, -Self.slab).y
+        bounds = CGRect(x: base.minX, y: base.minY, width: base.width, height: max(base.maxY, lowest) - base.minY)
     }
 
-    private static let topColor = Color(red: 0.66, green: 0.80, blue: 1.0)
-    private static let leftColor = Color(red: 0.33, green: 0.56, blue: 0.94)
-    private static let rightColor = Color(red: 0.19, green: 0.36, blue: 0.72)
-    private static let edgeColor = Color(red: 0.06, green: 0.12, blue: 0.28)
-
     var body: some View {
-        Canvas { context, size in
-            guard bounds.width > 0, bounds.height > 0 else { return }
-            let scale = min(size.width / bounds.width, size.height / bounds.height) * 0.94
-            let offset = CGPoint(
-                x: (size.width - bounds.width * scale) / 2 - bounds.minX * scale,
-                y: (size.height - bounds.height * scale) / 2 - bounds.minY * scale
-            )
-            func path(_ points: [CGPoint]) -> Path {
-                var path = Path()
-                path.addLines(points.map { CGPoint(x: $0.x * scale + offset.x, y: $0.y * scale + offset.y) })
-                path.closeSubpath()
-                return path
-            }
+        Canvas { context, size in draw(in: &context, size: size) }
+            .accessibilityLabel("A pile of cubes")
+    }
 
-            // Floor plate with a subtle cell grid.
-            context.fill(path(CubeIso.floorPolygon(size: puzzle.size)), with: .color(Theme.surface))
-            var grid = Path()
-            let n = Double(puzzle.size)
-            for i in 0...puzzle.size {
-                let t = Double(i)
-                for (a, b) in [(CubeIso.project(t, 0, 0), CubeIso.project(t, n, 0)), (CubeIso.project(0, t, 0), CubeIso.project(n, t, 0))] {
-                    grid.move(to: CGPoint(x: a.x * scale + offset.x, y: a.y * scale + offset.y))
-                    grid.addLine(to: CGPoint(x: b.x * scale + offset.x, y: b.y * scale + offset.y))
-                }
-            }
-            context.stroke(grid, with: .color(Theme.mutedInk.opacity(0.35)), lineWidth: 0.75)
-
-            let edgeWidth = max(0.75, scale * 0.035)
-            for face in faces {
-                let facePath = path(CubeIso.polygon(face))
-                let color: Color = switch face.face {
-                case .top: Self.topColor
-                case .left: Self.leftColor
-                case .right: Self.rightColor
-                }
-                context.fill(facePath, with: .color(color))
-                context.stroke(facePath, with: .color(Self.edgeColor), style: StrokeStyle(lineWidth: edgeWidth, lineJoin: .round))
-            }
+    private func draw(in context: inout GraphicsContext, size: CGSize) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let scale = min(size.width / bounds.width, size.height / bounds.height) * 0.94
+        let offset = CGPoint(
+            x: (size.width - bounds.width * scale) / 2 - bounds.minX * scale,
+            y: (size.height - bounds.height * scale) / 2 - bounds.minY * scale
+        )
+        func screen(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: p.x * scale + offset.x, y: p.y * scale + offset.y)
         }
-        .accessibilityLabel("A pile of cubes")
+        func project(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
+            screen(CubeIso.project(x, y, z))
+        }
+        func polygon(_ points: [CGPoint]) -> Path {
+            var path = Path()
+            path.addLines(points)
+            path.closeSubpath()
+            return path
+        }
+
+        // Floor: a flat tile with a faint cell grid.
+        let n = Double(puzzle.size)
+        context.fill(polygon([project(0, 0, 0), project(n, 0, 0), project(n, n, 0), project(0, n, 0)]),
+                     with: .color(Theme.surfaceStrong))
+        var grid = Path()
+        for i in 0...puzzle.size {
+            let t = Double(i)
+            grid.move(to: project(t, 0, 0))
+            grid.addLine(to: project(t, n, 0))
+            grid.move(to: project(0, t, 0))
+            grid.addLine(to: project(n, t, 0))
+        }
+        context.stroke(grid, with: .color(Theme.mutedInk.opacity(0.25)), lineWidth: 0.75)
+
+        // Cubes: three flat tints of the accent, one per face direction, with background-coloured edges.
+        let edgeStyle = StrokeStyle(lineWidth: max(1, scale * 0.04), lineJoin: .round)
+        for face in faces {
+            let facePath = polygon(CubeIso.polygon(face).map { screen($0) })
+            let strength = switch face.face {
+            case .top: 0.35
+            case .left: 0.7
+            case .right: 1.0
+            }
+            context.fill(facePath, with: .color(Theme.background))
+            context.fill(facePath, with: .color(Theme.accent.opacity(strength)))
+            context.stroke(facePath, with: .color(Theme.background), style: edgeStyle)
+        }
     }
 }

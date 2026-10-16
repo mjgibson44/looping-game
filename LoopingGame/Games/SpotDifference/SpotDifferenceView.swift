@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// Ring colours. Chosen to spread across hue and luminance (light yellow/white, mid red/green, dark blue/purple)
-/// so neighbours stay distinguishable even for most colour-blind players.
+/// Ring colours, chosen to stay distinct with any common colour blindness: no red/green pair, and every
+/// colour sits at its own brightness (ink, yellow, sky blue, vermillion, deep blue from the Okabe–Ito set),
+/// so they can be told apart by lightness alone. Ink is black in light mode and white in dark mode.
 enum SpotDifferencePalette {
     static let colors: [Color] = [
-        Color(red: 0.90, green: 0.22, blue: 0.21),  // red (mid)
-        Color(red: 1.00, green: 0.84, blue: 0.00),  // yellow (light)
-        Color(red: 0.12, green: 0.39, blue: 0.84),  // blue (dark-mid)
-        Color(red: 0.18, green: 0.69, blue: 0.29),  // green (mid)
-        Color(red: 0.42, green: 0.17, blue: 0.62),  // purple (dark)
-        Color(red: 0.97, green: 0.97, blue: 0.97),  // white (very light)
+        Theme.ink,
+        Color(red: 0.94, green: 0.89, blue: 0.26),
+        Color(red: 0.34, green: 0.71, blue: 0.91),
+        Color(red: 0.84, green: 0.37, blue: 0.0),
+        Color(red: 0.0, green: 0.45, blue: 0.70),
     ]
 }
 
@@ -23,19 +23,17 @@ struct SpotDifferenceRings: View {
             ZStack {
                 // Outermost first; each ring is an equal step smaller (3 rings: 1, 0.67, 0.33).
                 ForEach(Array(combo.rings.enumerated()), id: \.offset) { index, color in
-                    ring(color, size: size * CGFloat(count - index) / CGFloat(count))
+                    let side = size * CGFloat(count - index) / CGFloat(count)
+                    Circle()
+                        .fill(SpotDifferencePalette.colors[color])
+                        // A thin gap between rings, so each ring's edge reads without relying on colour.
+                        .overlay(Circle().strokeBorder(Theme.background, lineWidth: 1.5))
+                        .frame(width: side, height: side)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .aspectRatio(1, contentMode: .fit)
-    }
-
-    private func ring(_ color: Int, size: CGFloat) -> some View {
-        Circle()
-            .fill(SpotDifferencePalette.colors[color])
-            .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.75))
-            .frame(width: size, height: size)
     }
 }
 
@@ -54,10 +52,7 @@ struct SpotDifferenceView: View {
     var body: some View {
         MiniGameScaffold(headline: "Find the match") {
             VStack(spacing: 14) {
-                SpotDifferenceRings(combo: model.puzzle.target)
-                    .frame(width: 64, height: 64)
-                    .padding(8)
-                    .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
+                targetCard
 
                 GeometryReader { proxy in
                     let columns = SpotDifferencePuzzle.columns
@@ -76,6 +71,12 @@ struct SpotDifferenceView: View {
                             }
                         }
                     }
+                    // The play area behind the board, spilling a few points into the margins so the cells keep their size.
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                            .fill(Theme.surface)
+                            .padding(-6)
+                    )
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
                 }
             }
@@ -83,15 +84,26 @@ struct SpotDifferenceView: View {
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
+    /// The combo to find, on its own flat card.
+    private var targetCard: some View {
+        SpotDifferenceRings(combo: model.puzzle.target)
+            .frame(width: 64, height: 64)
+            .frame(width: 80, height: 80)
+            .padding(.horizontal, 24)
+            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Target")
+    }
+
     private func cellView(_ index: Int, size: CGFloat) -> some View {
         let isTapped = model.tappedIndex == index
+        let fill: Color = isTapped
+            ? (model.outcome == .won ? Theme.success : Theme.failure).opacity(0.4)
+            : Theme.surfaceStrong
         return SpotDifferenceRings(combo: model.puzzle.cells[index])
             .padding(size * 0.08)
             .frame(width: size, height: size)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isTapped ? (model.outcome == .won ? Theme.success : Theme.failure).opacity(0.35) : Theme.surface)
-            )
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(fill))
             .contentShape(Rectangle())
             .onTapGesture {
                 Haptics.tap()

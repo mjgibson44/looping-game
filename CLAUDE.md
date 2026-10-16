@@ -20,7 +20,7 @@ iOS (iPhone, portrait, iOS 18+) SwiftUI game. You get a time bank and play rando
 - `LoopingGame/UI/Components/`:
   - `MiniGameScaffold(headline:)`: every game uses it
   - `PressButton`: fires on touch-down and supports `onRelease` for holds
-  - `NumberPad`: digits, optional shape keys, Delete/display/Confirm
+  - `NumberPad`: digits, an optional shape key left of 0, Delete/display/Confirm
   - `VerticalJoystick`: −1...1, springs back
   - `Theme`: colours and `Haptics`
 - `LoopingGame/UI/Screens/`:
@@ -39,6 +39,31 @@ Each game lives in `LoopingGame/Games/<Name>/` and is three layers:
    - Game coordinates should be in abstract units (cells, or 0...1 normalised), with the view scaling to the available size. Layouts must fit an iPhone SE-sized screen (375×667 pt, minus about 50pt HUD and a 1–2 line headline).
 - `<Name>Game.swift` holds `enum <Name>Game { static let descriptor = MiniGameDescriptor(...) }`. Keep the id, title and reward as they are. Replace the `PlaceholderGameView` with the real view.
 - Headline: short, imperative, no tutorial text ("Count the cubes", "Memorize this", "Fit the blocks"). It can change between phases (e.g. "Memorize this" → "Enter it").
-- The visual style is **minimal and flat**: `Theme` colours, SF Symbols and simple shapes. No sound and no image assets. Use `Haptics` lightly (tap, thud).
+- The visual style is **minimal and flat**. Every game should look like it belongs to the same set. See "Visual style" below.
+- Sound is synthesised in code (`Core/Audio/Sound.swift`). Every `Haptics` call also plays its matching sound, so use `Haptics` lightly (tap, thud) and `Sound.play(...)` for extras (`.tick`, `.pop`, `.whoosh`); `Sound.note(i)` plays a piano key. The player can mute it on the home screen.
+- Game Center: `GameCenter.shared` signs in at launch and submits the streak at game over (leaderboard `com.mgibson.loopinggame.streak`, set up in App Store Connect; see `docs/TESTFLIGHT.md`). Each game's home-screen symbol lives in `MiniGameID.symbol` (`UI/Components/Style.swift`): add a case for every new game.
 - **Difficulty tiers:** the run moves through 4 tiers by streak (tier 2 at 8 wins, tier 3 at 16, tier 4 at 32; see `Tier` in `Core/Run/DifficultyCurve.swift`). It shows a 2s "Getting harder" splash on each step. Games get `ctx.difficulty` = `tier.difficulty` (0.35/0.55/0.75/1.0). Generators convert it with `Tier(difficulty:)` and read an explicit per-tier table via `tier.pick(t1, t2, t3, t4)`. Practice has a tier picker. Every tier must be winnable.
 - Games should take roughly 5–20 seconds at default difficulty.
+
+## Visual style
+Minimal and flat. A game shows only what you need to play it, drawn with a few flat shapes. When in doubt, leave it out.
+- **Flat fills only.** No gradients, shadows, blur, glow, glossy highlights, bevels or textures (stripes, tufts, grit, stars, clouds, crowds, wood grain). No decoration scattered for atmosphere.
+- **Theme colours only.** No `Color(red:green:blue:)` palettes. Use the roles below so every game reads the same way. Light and dark mode come for free because the Theme colours adapt.
+  - `Theme.surface`: the play area. A rounded rect (`Theme.cornerRadius`) with no border and no shadow.
+  - `Theme.surfaceStrong`: secondary areas inside the play area (a road, a wall, a lane, empty cells, water).
+  - `Theme.accent`: the thing you control (the player, your cursor, your ball, your selection).
+  - `Theme.ink`: obstacles and hazards, and neutral objects you must read (shapes to count, numbers).
+  - `Theme.success`: goals and targets you aim for, and correct feedback.
+  - `Theme.failure`: what went wrong (a hit, a wrong answer, a lost state).
+  - `Theme.warning`: at most one extra highlight, used sparingly.
+  - `Theme.mutedInk`: guides, outlines and hints (dashed lines, aim lines, lane markings), often at reduced opacity.
+  - Opacity variants of these are fine. A game that needs several distinct colours to play (Piano keys, Picture Select, Sandwich) may use plain SwiftUI system colours (`.red`, `.blue`, …) as flat fills.
+  - When colour is the puzzle, it must work for colour-blind players: no red/green pairs, and each colour at its own brightness. Spot the Match uses ink plus four Okabe–Ito colours (yellow, sky blue, vermillion, deep blue); reuse that set.
+  - A scene may use a few flat, naturally coloured fills where they make it read instantly: water (Island Golf), snow and pine trees (Slalom). Keep it to flat shapes, with no gradients or shadows.
+- **Shapes:** circles, rounded rects, capsules, straight lines and simple polygons. An object is one shape, plus at most one small detail when you need it to read direction or state. A car is a rounded rect. A target is concentric circles.
+- **People** should read as people: a side-on stick figure (round head, line limbs, as in Jumper), or from above a head, shoulders and arms (Baseball's batter, Slalom's skier on two skis). Draw them in `Theme.accent`, inside the model's hitbox.
+- **Strokes:** one hairline weight (about 1.5pt, or `max(1.5, s * 0.04)` in a scaled canvas) for outlines and guides. Prefer fills over outlines.
+- **Motion:** keep the motion that shows gameplay (a hop, a swing, a fall). No particles, confetti, sparkles, trails or idle wobble.
+- **Controls:** `PressButton`, `NumberPad` and `VerticalJoystick` are flat. Do not restyle them per game.
+- Text uses the system rounded font, as `MiniGameScaffold` does.
+- To check a game visually, launch a Debug build with `-practice <MiniGameID rawValue>` (optionally `-tier 1...4`): the app opens straight into that game in Practice. Then take a screenshot with `xcrun simctl io <UDID> screenshot <file>.png`.

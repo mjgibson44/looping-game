@@ -18,7 +18,7 @@ struct SpaceshipDefenseView: View {
                 progress
                 GeometryReader { proxy in
                     let side = min(proxy.size.width, proxy.size.height)
-                    arena(side: side)
+                    Canvas { context, size in draw(in: &context, size: size) }
                         .frame(width: side, height: side)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
@@ -43,82 +43,6 @@ struct SpaceshipDefenseView: View {
         }
     }
 
-    private func arena(side: CGFloat) -> some View {
-        Canvas { context, size in
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let scale = size.width / 2 - 2
-            func point(_ x: Double, _ y: Double) -> CGPoint {
-                CGPoint(x: center.x + x * scale, y: center.y + y * scale)
-            }
-            let disc = Path(ellipseIn: CGRect(x: center.x - scale, y: center.y - scale, width: scale * 2, height: scale * 2))
-            context.fill(disc, with: .color(Theme.surface))
-            context.stroke(disc, with: .color(Theme.surfaceStrong), lineWidth: 2)
-            context.clip(to: disc)
-
-            // Faint aim guide out to the bullet range.
-            let heading = model.heading
-            var guide = Path()
-            guide.move(to: point(cos(heading) * SpaceshipDefensePuzzle.shipRadius, sin(heading) * SpaceshipDefensePuzzle.shipRadius))
-            guide.addLine(to: point(cos(heading) * model.puzzle.bulletRange, sin(heading) * model.puzzle.bulletRange))
-            context.stroke(guide, with: .color(Theme.accent.opacity(0.22)), style: StrokeStyle(lineWidth: 2, dash: [4, 6]))
-
-            // Asteroids.
-            for asteroid in model.asteroids {
-                let p = asteroid.position
-                var rock = Path()
-                let n = asteroid.shape.count
-                for i in 0..<n {
-                    let a = asteroid.rotation + Double(i) / Double(n) * 2 * .pi
-                    let r = asteroid.radius * asteroid.shape[i]
-                    let v = point(p.x + cos(a) * r, p.y + sin(a) * r)
-                    if i == 0 { rock.move(to: v) } else { rock.addLine(to: v) }
-                }
-                rock.closeSubpath()
-                context.fill(rock, with: .color(Theme.mutedInk.opacity(0.45)))
-                context.stroke(rock, with: .color(Theme.mutedInk), lineWidth: 1.5)
-            }
-
-            // Bullets.
-            let bulletSize = SpaceshipDefensePuzzle.bulletRadius * scale * 1.2
-            for bullet in model.bullets {
-                let c = point(bullet.x, bullet.y)
-                context.fill(
-                    Path(ellipseIn: CGRect(x: c.x - bulletSize / 2, y: c.y - bulletSize / 2, width: bulletSize, height: bulletSize)),
-                    with: .color(Theme.warning)
-                )
-            }
-
-            // Explosions: an expanding ring and a fading core.
-            for explosion in model.explosions {
-                let progress = explosion.age / SpaceshipDefenseModel.explosionDuration
-                let c = point(explosion.x, explosion.y)
-                let ring = explosion.size * (1 + 1.4 * progress) * scale
-                let core = explosion.size * (1 - progress) * scale
-                context.stroke(
-                    Path(ellipseIn: CGRect(x: c.x - ring, y: c.y - ring, width: ring * 2, height: ring * 2)),
-                    with: .color(Theme.warning.opacity(1 - progress)),
-                    lineWidth: 3
-                )
-                context.fill(
-                    Path(ellipseIn: CGRect(x: c.x - core, y: c.y - core, width: core * 2, height: core * 2)),
-                    with: .color(Theme.warning.opacity(0.6 * (1 - progress)))
-                )
-            }
-
-            // Ship: a triangle pointing along the heading.
-            let nose = SpaceshipDefensePuzzle.shipRadius * 1.25
-            let back = SpaceshipDefensePuzzle.shipRadius
-            let wing = 2.45  // radians either side of the nose
-            var ship = Path()
-            ship.move(to: point(cos(heading) * nose, sin(heading) * nose))
-            ship.addLine(to: point(cos(heading + wing) * back, sin(heading + wing) * back))
-            ship.addLine(to: point(cos(heading) * -back * 0.35, sin(heading) * -back * 0.35))
-            ship.addLine(to: point(cos(heading - wing) * back, sin(heading - wing) * back))
-            ship.closeSubpath()
-            context.fill(ship, with: .color(model.outcome == .lost ? Theme.failure : Theme.accent))
-        }
-    }
-
     private func report(_ outcome: SpaceshipDefenseModel.Outcome) {
         guard !reported else { return }
         switch outcome {
@@ -126,6 +50,75 @@ struct SpaceshipDefenseView: View {
         case .won: reported = true; ctx.finish(.success)
         case .lost: reported = true; ctx.finish(.failure)
         }
+    }
+
+    // MARK: - Drawing
+
+    private func draw(in context: inout GraphicsContext, size: CGSize) {
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let scale = size.width / 2
+        func point(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: center.x + CGFloat(x) * scale, y: center.y + CGFloat(y) * scale)
+        }
+        func disc(_ c: CGPoint, _ r: CGFloat) -> Path {
+            Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+        }
+        let line = max(1.5, scale * 0.008)
+
+        // The play area is the disc the asteroids cross; they slide in from beyond its edge.
+        let field = disc(center, scale)
+        context.fill(field, with: .color(Theme.surface))
+        context.clip(to: field)
+
+        // Aim guide out to the bullet range.
+        let heading = model.heading
+        let shipRadius = SpaceshipDefensePuzzle.shipRadius
+        let range = model.puzzle.bulletRange
+        var guide = Path()
+        guide.move(to: point(cos(heading) * shipRadius * 1.6, sin(heading) * shipRadius * 1.6))
+        guide.addLine(to: point(cos(heading) * range, sin(heading) * range))
+        context.stroke(guide, with: .color(Theme.mutedInk.opacity(0.5)), style: StrokeStyle(lineWidth: line, dash: [4, 6]))
+
+        // Asteroids: a lumpy polygon round the collision radius.
+        for asteroid in model.asteroids {
+            let p = asteroid.position
+            let n = asteroid.shape.count
+            var rock = Path()
+            for i in 0..<n {
+                let a = asteroid.rotation + Double(i) / Double(n) * 2 * .pi
+                let r = asteroid.radius * asteroid.shape[i]
+                let v = point(p.x + cos(a) * r, p.y + sin(a) * r)
+                if i == 0 { rock.move(to: v) } else { rock.addLine(to: v) }
+            }
+            rock.closeSubpath()
+            context.fill(rock, with: .color(Theme.ink))
+        }
+
+        // Bullets, at their collision radius.
+        let bulletR = CGFloat(SpaceshipDefensePuzzle.bulletRadius) * scale
+        for bullet in model.bullets {
+            context.fill(disc(point(bullet.x, bullet.y), bulletR), with: .color(Theme.accent))
+        }
+
+        // Explosions: one ring that grows and fades. The ship's own is the failure colour.
+        for explosion in model.explosions {
+            let progress = min(max(explosion.age / SpaceshipDefenseModel.explosionDuration, 0), 1)
+            let isShip = explosion.x == 0 && explosion.y == 0
+            let r = CGFloat(explosion.size * (1 + 0.8 * progress)) * scale
+            context.stroke(disc(point(explosion.x, explosion.y), r),
+                           with: .color((isShip ? Theme.failure : Theme.ink).opacity(1 - progress)),
+                           lineWidth: line)
+        }
+
+        // Ship: an arrowhead inside its collision radius, nose where the bullets leave.
+        let wing = 2.45  // radians either side of the nose
+        var ship = Path()
+        ship.move(to: point(cos(heading) * shipRadius, sin(heading) * shipRadius))
+        ship.addLine(to: point(cos(heading + wing) * shipRadius, sin(heading + wing) * shipRadius))
+        ship.addLine(to: point(cos(heading) * -shipRadius * 0.35, sin(heading) * -shipRadius * 0.35))
+        ship.addLine(to: point(cos(heading - wing) * shipRadius, sin(heading - wing) * shipRadius))
+        ship.closeSubpath()
+        context.fill(ship, with: .color(model.outcome == .lost ? Theme.failure : Theme.accent))
     }
 }
 
@@ -147,8 +140,7 @@ private struct SpaceshipTurnSlider: View {
             let centre = proxy.size.width / 2
             ZStack {
                 Capsule()
-                    .fill(Theme.surface)
-                    .overlay(Capsule().stroke(Theme.surfaceStrong, lineWidth: 2))
+                    .fill(Theme.surfaceStrong)
                     .frame(height: 14)
                     .padding(.horizontal, thumb / 2 - 7)
 

@@ -5,43 +5,92 @@ struct HomeView: View {
     let onPractice: () -> Void
 
     @State private var stats: [MiniGameID: GameStats] = GameStatsStore.all()
+    @State private var soundOn = Sound.isEnabled
 
     var body: some View {
         VStack(spacing: 16) {
             HStack(spacing: 12) {
-                Image(systemName: "timer")
-                    .font(.system(size: 40, weight: .bold))
-                    .foregroundStyle(Theme.accent)
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 34, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 58, height: 58)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.accent))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Looping")
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
-                    Text("Best: \(HighScoreStore.best)")
-                        .font(.headline)
-                        .foregroundStyle(Theme.mutedInk)
+                        .foregroundStyle(Theme.ink)
+                    Label("Best \(HighScoreStore.best)", systemImage: "flame.fill")
+                        .font(.system(.headline, design: .rounded).weight(.bold))
+                        .foregroundStyle(Theme.warning)
                 }
                 Spacer()
+                VStack(spacing: 8) {
+                    iconButton(soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill", label: soundOn ? "Sound on" : "Sound off") {
+                        soundOn.toggle()
+                        Sound.isEnabled = soundOn
+                        Haptics.tap()
+                    }
+                    iconButton("trophy.fill", label: "Leaderboard") {
+                        GameCenter.shared.showLeaderboard()
+                    }
+                }
             }
             .padding(.top, 8)
 
             statsTable
 
             Button(action: onPlay) {
-                Text("Play")
-                    .font(.title2.weight(.bold))
-                    .frame(maxWidth: .infinity, minHeight: 56)
+                Label("Play", systemImage: "play.fill")
+                    .font(.system(.title2, design: .rounded).weight(.heavy))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                            .fill(Theme.accent)
+                    )
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.plain)
 
             Button(action: onPractice) {
                 Text("Practice")
-                    .font(.title3.weight(.semibold))
+                    .font(.system(.title3, design: .rounded).weight(.bold))
+                    .foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, minHeight: 48)
+                    .card()
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
-        .onAppear { stats = GameStatsStore.all() }
+        .onAppear {
+            stats = GameStatsStore.all()
+        }
+    }
+
+    private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.headline)
+                .foregroundStyle(Theme.accent)
+                .frame(width: 40, height: 40)
+                .card(cornerRadius: 12)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// Best win rate first; games not played yet go last, in registry order.
+    private var gamesByWinRate: [MiniGameDescriptor] {
+        let order = Dictionary(uniqueKeysWithValues: MiniGameRegistry.all.enumerated().map { ($1.id, $0) })
+        return MiniGameRegistry.all.sorted { a, b in
+            let rateA = stats[a.id]?.winRate ?? -1
+            let rateB = stats[b.id]?.winRate ?? -1
+            if rateA != rateB { return rateA > rateB }
+            let playsA = stats[a.id]?.plays ?? 0
+            let playsB = stats[b.id]?.plays ?? 0
+            if playsA != playsB { return playsA > playsB }
+            return order[a.id, default: 0] < order[b.id, default: 0]
+        }
     }
 
     /// One row per game: plays, win rate and average time, from real runs.
@@ -52,9 +101,10 @@ struct HomeView: View {
             Divider()
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(MiniGameRegistry.all) { game in
+                    ForEach(gamesByWinRate) { game in
                         let entry = stats[game.id] ?? GameStats()
                         row(
+                            game: game.id,
                             name: game.title,
                             plays: entry.plays > 0 ? "\(entry.plays)" : "–",
                             wins: entry.winRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "–",
@@ -69,12 +119,21 @@ struct HomeView: View {
             .scrollIndicators(.hidden)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
+        .card()
     }
 
-    private func row(name: String, plays: String, wins: String, time: String,
+    private func row(game: MiniGameID? = nil, name: String, plays: String, wins: String, time: String,
                      winRate: Double? = nil, isHeader: Bool = false) -> some View {
         HStack(spacing: 8) {
+            if let game {
+                Image(systemName: game.symbol)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.accent))
+            } else if isHeader {
+                Color.clear.frame(width: 26, height: 1)
+            }
             Text(name)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .lineLimit(1)

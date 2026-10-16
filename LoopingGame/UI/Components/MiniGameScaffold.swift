@@ -8,7 +8,7 @@ struct MiniGameScaffold<Content: View>: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(headline)
-                .font(.title2.weight(.bold))
+                .font(.system(.title2, design: .rounded).weight(.heavy))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .contentTransition(.opacity)

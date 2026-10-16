@@ -14,9 +14,11 @@ struct TetrisPlacementModel {
 
     /// Rows per second during the hard-drop animation.
     static let fallSpeed = 80.0
-    /// A drop this soon after a sweep step uses the column before the step, which is where the
-    /// player saw the piece when they decided to tap (touch-to-screen latency).
-    static let dropGraceWindow = 0.07
+    /// A drop this soon after a sweep step uses the column before the step: one 60 Hz frame,
+    /// so a tap that arrives before the new column could have reached the screen still lands
+    /// where the player saw it. Any longer and a tap on a piece that is visibly in its new column
+    /// drops it back in the old one.
+    static let dropGraceWindow = 1.0 / 60.0
     /// Extra sweep steps the piece waits at a wall before bouncing back, so the edge
     /// columns are as easy to hit as the ones in the middle.
     static let wallPauseSteps = 1
@@ -78,7 +80,8 @@ struct TetrisPlacementModel {
             stepTimer += dt
             while stepTimer >= puzzle.stepInterval {
                 stepTimer -= puzzle.stepInterval
-                advance(width: current.width)
+                // A long frame can run past the move: count the leftover as time since it happened.
+                if advance(width: current.width) { timeSinceAdvance = stepTimer }
             }
         case .falling(let y, let targetY):
             let next = y - dt * Self.fallSpeed
@@ -92,13 +95,14 @@ struct TetrisPlacementModel {
         }
     }
 
-    /// Moves one column, pausing at the walls and then bouncing off them.
-    mutating func advance(width: Int) {
+    /// Moves one column, pausing at the walls and then bouncing off them. Returns whether it moved.
+    @discardableResult
+    mutating func advance(width: Int) -> Bool {
         let maxX = TetrisPuzzle.width - width
-        guard maxX > 0 else { return }
+        guard maxX > 0 else { return false }
         if wallPause > 0 {
             wallPause -= 1
-            return
+            return false
         }
         var next = x + direction
         if next < 0 || next > maxX {
@@ -112,6 +116,7 @@ struct TetrisPlacementModel {
         timeSinceAdvance = 0
         wallPause = reachesWall ? Self.wallPauseSteps : 0
         x = next
+        return true
     }
 
     /// Starts the hard drop. Returns false if ignored (already falling or game over).

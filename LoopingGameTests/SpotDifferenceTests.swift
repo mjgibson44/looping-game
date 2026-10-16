@@ -36,7 +36,7 @@ struct SpotDifferenceTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SpotDifferenceGenerator.Parameters(difficulty: $0.difficulty) }
-        #expect(rows.map(\.colorCount) == [5, 5, 6, 6])
+        #expect(rows.map(\.colorCount) == [4, 4, 5, 5])
         #expect(rows.map(\.ringCount) == [3, 3, 3, 4])
         #expect(rows.map(\.oneRingWeight) == [0.37, 0.45, 0.55, 0.60])
         #expect(rows.allSatisfy { $0.colorCount <= SpotDifferenceGenerator.paletteSize && $0.ringCount <= $0.colorCount })

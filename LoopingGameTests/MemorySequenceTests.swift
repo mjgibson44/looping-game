@@ -20,11 +20,10 @@ struct MemorySequenceTests {
                 #expect(puzzle.length == params.length)
                 #expect(tokens.count <= MemorySequenceGenerator.maxLength)
                 #expect(tokens.allSatisfy { MemorySequenceGenerator.alphabet.contains($0) })
-                // Shapes are used only as single separators between digit groups of 1...4,
-                // and every shape kind for the tier appears.
+                // The one shape is used only as single separators between digit groups of 1...4.
                 let symbols = tokens.filter(isSymbol)
-                #expect(symbols.count >= params.shapeKinds)
-                #expect(Set(symbols).count == params.shapeKinds)
+                #expect(symbols.count >= 1)
+                #expect(Set(symbols) == [.symbol(MemorySequenceGenerator.separator)])
                 #expect(!isSymbol(tokens.first!) && !isSymbol(tokens.last!))
                 var run = 0
                 for token in tokens {
@@ -46,19 +45,16 @@ struct MemorySequenceTests {
 
     @Test func tierTableMatchesSpec() {
         let tiers = Tier.allCases.map { MemorySequenceGenerator.parameters(difficulty: $0.difficulty) }
-        #expect(tiers.map(\.length) == [8, 10, 10, 12])
-        #expect(tiers.map(\.shapeKinds) == [1, 1, 2, 2])
+        #expect(tiers.map(\.length) == [8, 10, 11, 12])
         #expect(tiers.map(\.studyDuration) == [5.5, 5.0, 4.5, 4.0])
     }
 
     @Test func groupCountsAlwaysFitTheLength() {
         for length in 6...MemorySequenceGenerator.maxLength {
-            for kinds in 1...2 {
-                for groups in MemorySequenceGenerator.groupCounts(length: length, shapeKinds: kinds) {
-                    let digits = length - (groups - 1)
-                    #expect(groups - 1 >= kinds)
-                    #expect(digits >= groups && digits <= groups * MemorySequenceGenerator.maxGroup)
-                }
+            for groups in MemorySequenceGenerator.groupCounts(length: length) {
+                let digits = length - (groups - 1)
+                #expect(groups - 1 >= 1)
+                #expect(digits >= groups && digits <= groups * MemorySequenceGenerator.maxGroup)
             }
         }
     }
@@ -69,7 +65,7 @@ struct MemorySequenceTests {
             var rng = SeededRNG(seed: seed)
             seen.formUnion(MemorySequenceGenerator.generate(difficulty: 0.35, rng: &rng).tokens)
         }
-        #expect(seen.count == 14)
+        #expect(seen.count == 11)
     }
 
     private func makeModel(seed: UInt64 = 3) -> MemorySequenceModel {
@@ -136,7 +132,7 @@ struct MemorySequenceTests {
         runShowPhase(&model)
         let target = model.puzzle.tokens
         model.enter(target[0])
-        model.enter(target[1] == .symbol(.circle) ? .symbol(.square) : .symbol(.circle))
+        model.enter(target[1] == .digit(0) ? .digit(1) : .digit(0))
         model.delete()
         #expect(model.entry == [target[0]])
         for token in target.dropFirst() { model.enter(token) }

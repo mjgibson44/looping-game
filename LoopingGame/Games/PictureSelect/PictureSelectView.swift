@@ -50,40 +50,30 @@ struct PictureSelectView: View {
         let item = model.puzzle.tiles[tile]
         let isSelected = model.selected.contains(tile)
         let isWrong = model.wrongTile == tile
-        let fill: Color = isWrong ? Theme.failure.opacity(0.3) : isSelected ? Theme.success.opacity(0.25) : Theme.surface
-        let stroke: Color = isWrong ? Theme.failure : isSelected ? Theme.success : .clear
 
-        return Text(item.emoji)
-            .font(.system(size: side * 0.55))
-            .minimumScaleFactor(0.5)
-        .padding(4)
-        .frame(width: side, height: side)
-        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(fill))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cornerRadius).stroke(stroke, lineWidth: 3))
-        .overlay(alignment: .topTrailing) { badge(for: tile, isSelected: isSelected) }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            Haptics.tap()
-            model.tap(tile)
-        }
-        .accessibilityLabel(item.name)
-        .accessibilityAddTraits(.isButton)
+        return PictureSelectTile(emoji: item.emoji, side: side, isSelected: isSelected, isWrong: isWrong)
+            .overlay(alignment: .topTrailing) { badge(for: tile, isSelected: isSelected) }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                Haptics.tap()
+                model.tap(tile)
+            }
+            .accessibilityLabel(item.name)
+            .accessibilityAddTraits(.isButton)
     }
 
     @ViewBuilder
     private func badge(for tile: Int, isSelected: Bool) -> some View {
         if case .order = model.puzzle.goal, let number = model.orderNumber(of: tile) {
-            Text("\(number)")
-                .font(.headline.weight(.heavy))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Theme.success))
-                .padding(6)
+            PictureSelectBadge {
+                Text("\(number)")
+                    .font(.system(.headline, design: .rounded).weight(.heavy))
+            }
         } else if isSelected {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.title3)
-                .foregroundStyle(Theme.success)
-                .padding(6)
+            PictureSelectBadge {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 14, weight: .heavy))
+            }
         }
     }
 
@@ -94,5 +84,43 @@ struct PictureSelectView: View {
         case .won: reported = true; ctx.finish(.success)
         case .lost: reported = true; ctx.finish(.failure)
         }
+    }
+}
+
+// MARK: - Tile
+
+/// A flat picture tile. Tinted green once picked, red when it was the wrong one.
+private struct PictureSelectTile: View {
+    let emoji: String
+    let side: CGFloat
+    let isSelected: Bool
+    let isWrong: Bool
+
+    private var fill: Color {
+        if isWrong { return Theme.failure.opacity(0.35) }
+        if isSelected { return Theme.success.opacity(0.3) }
+        return Theme.surfaceStrong
+    }
+
+    var body: some View {
+        Text(emoji)
+            .font(.system(size: side * 0.55))
+            .minimumScaleFactor(0.5)
+            .padding(4)
+            .frame(width: side, height: side)
+            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(fill))
+    }
+}
+
+/// A small green circle in the tile's corner, holding a checkmark or an order number.
+private struct PictureSelectBadge<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .foregroundStyle(Color.white)
+            .frame(width: 28, height: 28)
+            .background(Circle().fill(Theme.success))
+            .padding(6)
     }
 }

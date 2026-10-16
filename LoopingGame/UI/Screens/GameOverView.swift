@@ -28,6 +28,15 @@ struct GameOverView: View {
                     Text("Home").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.bordered)
+                if GameCenter.shared.isAuthenticated {
+                    Button {
+                        GameCenter.shared.showLeaderboard()
+                    } label: {
+                        Image(systemName: "trophy.fill").font(.title3).frame(minHeight: 36)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Leaderboard")
+                }
                 Button(action: onPlayAgain) {
                     Text("Play again").font(.title3.weight(.bold)).frame(maxWidth: .infinity, minHeight: 36)
                 }
@@ -36,7 +45,7 @@ struct GameOverView: View {
             .controlSize(.large)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(Theme.background)
+            .background(.ultraThinMaterial)
         }
     }
 
@@ -47,6 +56,7 @@ struct GameOverView: View {
             Text("\(score)")
                 .font(.system(size: 80, weight: .heavy, design: .rounded))
                 .monospacedDigit()
+                .foregroundStyle(Theme.accent)
             Text(isNewBest ? "New best!" : "Best: \(HighScoreStore.best)")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(isNewBest ? Theme.warning : Theme.mutedInk)

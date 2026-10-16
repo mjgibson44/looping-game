@@ -19,10 +19,10 @@ struct SpaceshipDefenseTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SpaceshipDefenseGenerator.settings(for: $0) }
-        #expect(rows.map(\.count) == [6, 7, 8, 10])
-        #expect(rows.map(\.speed) == [0.33, 0.36, 0.39, 0.42])
-        #expect(rows.map(\.baseGap) == [0.6, 0.55, 0.5, 0.42])
-        #expect(rows.map(\.radius) == [0.088, 0.085, 0.080, 0.072])
+        #expect(rows.map(\.count) == [8, 10, 12, 14])
+        #expect(rows.map(\.speed) == [0.45, 0.52, 0.6, 0.68])
+        #expect(rows.map(\.baseGap) == [0.5, 0.45, 0.4, 0.35])
+        #expect(rows.map(\.radius) == [0.078, 0.072, 0.066, 0.06])
         for tier in Tier.allCases {
             let p = puzzle(seed: 1, difficulty: tier.difficulty)
             #expect(p.count == rows[tier.rawValue - 1].count)
@@ -34,7 +34,7 @@ struct SpaceshipDefenseTests {
     func spawnScheduleIsSurvivable(difficulty: Double) {
         for seed in UInt64(0)..<600 {
             let p = puzzle(seed: seed, difficulty: difficulty)
-            #expect((6...10).contains(p.count))
+            #expect((8...14).contains(p.count))
             #expect(p.spawns.first!.time >= SpaceshipDefenseGenerator.leadIn)
             for spawn in p.spawns {
                 #expect(spawn.aim >= 0 && spawn.aim < 1)
@@ -165,7 +165,7 @@ struct SpaceshipDefenseTests {
 
     // MARK: - Scripted player
 
-    /// Aims at the nearest asteroid, turning the shorter way round no faster than a human (360°/s).
+    /// Aims at the nearest asteroid, turning the shorter way round no faster than a quick swipe (540°/s).
     private func playWithBot(_ puzzle: SpaceshipDefensePuzzle, turnRate: Double = SpaceshipDefensePuzzle.assumedTurnRate) -> SpaceshipDefenseModel {
         var model = SpaceshipDefenseModel(puzzle: puzzle)
         let dt = 1.0 / 120
@@ -201,7 +201,7 @@ struct SpaceshipDefenseTests {
             }
             let average = total / 100
             print("Spaceship Defense tier \(tier.rawValue) bot average \(average)s")
-            if tier == .one { #expect(average < 6) }
+            if tier == .one { #expect(average < 8) }
         }
     }
 

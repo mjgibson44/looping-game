@@ -7,15 +7,21 @@ There are two ways to upload. Do the one-time setup first, then use either.
 ## One-time setup (needs your Apple account)
 
 1. **Apple Developer Program.** Make sure the team `YP8F3MJ2Y3` is your paid membership team ([developer.apple.com/account](https://developer.apple.com/account), Membership details). If your team ID is different, change `DEVELOPMENT_TEAM` in `project.yml` and `LoopingGame.xcodeproj`, and `teamID` in `ci/ExportOptions.plist`.
-2. **Register the bundle ID.** In Certificates, Identifiers & Profiles → Identifiers → **+** → App IDs → App, explicit bundle ID `com.mgibson.loopinggame`, description "Looping". No capabilities are needed. (Building the app once on a real device from Xcode also registers it.)
+2. **Register the bundle ID.** In Certificates, Identifiers & Profiles → Identifiers → **+** → App IDs → App, explicit bundle ID `com.mgibson.loopinggame`, description "Looping". Tick the **Game Center** capability (the app's entitlements file, `LoopingGame.entitlements`, asks for it). (Building the app once on a real device from Xcode also registers it.)
 3. **Create the app record.** In [App Store Connect](https://appstoreconnect.apple.com) → Apps → **+** → New App:
    - Platform: iOS
    - Name: must be unique across the whole App Store. "Looping" is very likely taken, so try something like "Looping: Mini Game Rush". The home-screen name stays "Looping".
    - Primary language: English (U.S.)
    - Bundle ID: `com.mgibson.loopinggame`
    - SKU: anything, e.g. `looping-game`
-4. **App Privacy.** In the app record → App Privacy, answer "No, we do not collect data from this app". The app only stores your best score and per-game stats on the device.
-5. **TestFlight testers.** In the TestFlight tab, create an Internal Testing group and add yourself. Internal testers get builds as soon as processing finishes, with no Beta App Review.
+4. **Game Center leaderboard.** In the app record → **Services** (or Features) → Game Center → Leaderboards → **+** → Classic Leaderboard:
+   - Reference name: `Best streak`
+   - Leaderboard ID: `com.mgibson.loopinggame.streak` (must match `GameCenter.leaderboardID` in `LoopingGame/Core/Persistence/GameCenter.swift`)
+   - Score format: Integer, sort: High to Low, score range 0–1000
+   - Add an English localization, e.g. name "Best streak", format "Integer".
+   Then turn Game Center on for the version under App Store → the version page → Game Center. Testers need to be signed in to Game Center (Settings → Game Center) to see it; in the sandbox the leaderboard works before review.
+5. **App Privacy.** In the app record → App Privacy, answer "No, we do not collect data from this app". The app only stores your best score and per-game stats on the device.
+6. **TestFlight testers.** In the TestFlight tab, create an Internal Testing group and add yourself. Internal testers get builds as soon as processing finishes, with no Beta App Review.
 
 ## Option A: upload from Xcode (quickest for the first build)
 

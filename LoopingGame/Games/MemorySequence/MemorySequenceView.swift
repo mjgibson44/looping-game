@@ -27,7 +27,7 @@ struct MemorySequenceView: View {
                 entrySlots
                 NumberPad(
                     entry: model.entry,
-                    showsSymbols: true,
+                    symbolKey: MemorySequenceGenerator.separator,
                     showsConfirm: false,
                     showsDisplay: false,
                     onKey: { model.enter($0) },
@@ -51,38 +51,12 @@ struct MemorySequenceView: View {
 
     /// The full sequence on one line, with a bar showing how much study time is left.
     private var sequenceCard: some View {
-        let tokens = model.puzzle.tokens
-        return VStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: Theme.cornerRadius * 1.5)
-                    .fill(Theme.surface)
-                if isShowing {
-                    HStack(spacing: 0) {
-                        ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
-                            PadTokenView(token: token, size: sequenceTokenSize)
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 8)
-                    .transition(.opacity)
-                } else {
-                    Image(systemName: "eye.slash")
-                        .font(.system(size: 40, weight: .semibold))
-                        .foregroundStyle(Theme.mutedInk)
-                        .transition(.opacity)
-                }
-            }
-            .frame(maxHeight: 110)
-            .animation(.easeOut(duration: 0.2), value: isShowing)
+        VStack(spacing: 14) {
+            sequencePanel
+                .frame(maxHeight: 110)
+                .animation(.easeOut(duration: 0.2), value: isShowing)
 
-            GeometryReader { proxy in
-                Capsule()
-                    .fill(Theme.accent)
-                    .frame(width: proxy.size.width * model.studyRemainingFraction)
-            }
-            .frame(height: 4)
-            .opacity(isShowing ? 1 : 0)
+            studyBar
 
             Button {
                 Haptics.tap()
@@ -93,18 +67,58 @@ struct MemorySequenceView: View {
                     .frame(maxWidth: .infinity, minHeight: 40)
             }
             .buttonStyle(.bordered)
+            .tint(Theme.accent)
             .opacity(isShowing ? 1 : 0)
             .disabled(!isShowing)
         }
     }
 
-    /// The player's entry, one slot per token.
+    /// The sequence while studying, then a hidden-eye symbol.
+    private var sequencePanel: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                .fill(Theme.surface)
+            if isShowing {
+                HStack(spacing: 0) {
+                    ForEach(Array(model.puzzle.tokens.enumerated()), id: \.offset) { _, token in
+                        PadTokenView(token: token, size: sequenceTokenSize)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 8)
+                .transition(.opacity)
+            } else {
+                Image(systemName: "eye.slash")
+                    .font(.system(size: 40, weight: .semibold))
+                    .foregroundStyle(Theme.mutedInk)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    /// Study time left, as a bar that drains.
+    private var studyBar: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.surfaceStrong)
+                Capsule()
+                    .fill(Theme.accent)
+                    .frame(width: proxy.size.width * CGFloat(model.studyRemainingFraction))
+            }
+        }
+        .frame(height: 6)
+        .opacity(isShowing ? 1 : 0)
+    }
+
+    /// The player's entry, one slot per token. The next slot to fill is tinted with the accent.
     private var entrySlots: some View {
         HStack(spacing: slotSpacing) {
             ForEach(0..<length, id: \.self) { index in
+                let isCursor = index == model.entry.count && !isShowing
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(index == model.entry.count && !isShowing ? Theme.accent.opacity(0.15) : Theme.surface)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(isCursor ? Theme.accent.opacity(0.25) : Theme.surfaceStrong)
                     if index < model.entry.count {
                         PadTokenView(token: model.entry[index], size: slotTokenSize)
                             .foregroundStyle(Theme.ink)

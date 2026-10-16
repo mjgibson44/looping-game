@@ -36,12 +36,15 @@ struct PadTokenView: View {
     }
 }
 
-/// Phone-style keypad: digit grid on the left (plus an optional shape column),
-/// and Delete / entry display / Confirm stacked on the right.
+/// Phone-style keypad: digit grid on the left (plus an optional shape key left of 0),
+/// and Delete / entry display / Confirm stacked on the right. With all three turned off the
+/// digits take the full width.
 struct NumberPad: View {
     let entry: [PadToken]
-    var showsSymbols = false
+    /// A shape key shown in the bottom-left slot, beside 0.
+    var symbolKey: PadSymbol?
     var showsConfirm = true
+    var showsDelete = true
     var confirmEnabled = true
     /// When false, the entry isn't shown on the pad (the game shows it elsewhere).
     var showsDisplay = true
@@ -53,6 +56,8 @@ struct NumberPad: View {
 
     private let digitRows: [[Int?]] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [nil, 0, nil]]
 
+    private var showsSideColumn: Bool { showsDelete || showsDisplay || showsConfirm }
+
     var body: some View {
         HStack(spacing: 10) {
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
@@ -61,70 +66,71 @@ struct NumberPad: View {
                         ForEach(0..<3, id: \.self) { col in
                             if let digit = digitRows[row][col] {
                                 key(.digit(digit))
+                            } else if row == 3, col == 0, let symbolKey {
+                                key(.symbol(symbolKey))
                             } else {
                                 Color.clear
                             }
-                        }
-                        if showsSymbols {
-                            key(.symbol(PadSymbol.allCases[row]))
                         }
                     }
                 }
             }
             .frame(maxWidth: .infinity)
 
-            VStack(spacing: 8) {
+            if showsSideColumn { sideColumn }
+        }
+        .frame(maxHeight: 300)
+    }
+
+    private var sideColumn: some View {
+        VStack(spacing: 8) {
+            if showsDelete {
                 Button(action: { Haptics.tap(); onDelete() }) {
                     Image(systemName: "delete.left")
                         .font(.title2.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
-                        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PadKeyStyle(role: .plain, isEnabled: !entry.isEmpty))
                 .disabled(entry.isEmpty)
-
-                if showsDisplay {
-                    display
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    Spacer(minLength: 0)
-                }
-
-                if showsConfirm {
-                    Button(action: { Haptics.tap(); onConfirm() }) {
-                        Image(systemName: "checkmark")
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                            .background(
-                                RoundedRectangle(cornerRadius: Theme.cornerRadius)
-                                    .fill(Theme.success.opacity(confirmEnabled && !entry.isEmpty ? 1 : 0.35))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!confirmEnabled || entry.isEmpty)
-                }
             }
-            .frame(width: 104)
+
+            if showsDisplay {
+                display
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Spacer(minLength: 0)
+            }
+
+            if showsConfirm {
+                let canConfirm = confirmEnabled && !entry.isEmpty
+                Button(action: { Haptics.tap(); onConfirm() }) {
+                    Image(systemName: "checkmark")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                }
+                .buttonStyle(PadKeyStyle(role: .confirm, isEnabled: canConfirm))
+                .disabled(!canConfirm)
+            }
         }
-        .frame(maxHeight: 300)
+        .frame(width: 104)
     }
 
     private func key(_ token: PadToken) -> some View {
         Button(action: { Haptics.tap(); onKey(token) }) {
             PadTokenView(token: token, size: 26)
+                .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .frame(minHeight: 52)
-                .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PadKeyStyle(role: .plain))
     }
 
     @ViewBuilder
     private var display: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius)
         if let slotCount {
             // Two columns of slots so a 10-token sequence fits the narrow column.
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
@@ -141,7 +147,7 @@ struct NumberPad: View {
             }
             .padding(8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(shape.stroke(Theme.surfaceStrong, lineWidth: 2))
+            .background(PadDisplayWell())
         } else {
             HStack(spacing: 2) {
                 ForEach(Array(entry.enumerated()), id: \.offset) { _, token in
@@ -152,8 +158,44 @@ struct NumberPad: View {
             .minimumScaleFactor(0.4)
             .padding(8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(shape.stroke(Theme.surfaceStrong, lineWidth: 2))
+            .background(PadDisplayWell())
         }
+    }
+}
+
+// MARK: - Key look
+
+private enum PadKeyRole {
+    /// Digits, the shape key and Delete.
+    case plain
+    /// The green Confirm key.
+    case confirm
+}
+
+/// A flat key that darkens while pressed. Only the fill changes, so the pad's layout never moves.
+private struct PadKeyStyle: ButtonStyle {
+    var role: PadKeyRole = .plain
+    var isEnabled = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && isEnabled
+        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+        let fill: Color = switch role {
+        case .plain: pressed ? Theme.surfaceStrong : Theme.surface
+        case .confirm: Theme.success.opacity(pressed ? 0.75 : 1)
+        }
+        return configuration.label
+            .background(shape.fill(fill))
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+/// The flat well behind the entry display.
+private struct PadDisplayWell: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+            .fill(Theme.surfaceStrong.opacity(0.6))
     }
 }
 

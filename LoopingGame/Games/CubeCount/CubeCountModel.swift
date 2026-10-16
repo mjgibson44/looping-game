@@ -1,10 +1,9 @@
 import Foundation
 
-/// Type a count on the pad and confirm. Correct wins, anything else loses.
+/// Type the count on the pad. Each digit is checked as it's typed (`DigitAnswer`): a wrong digit
+/// loses, and the last right digit wins.
 struct CubeCountModel: Equatable {
     enum Outcome: Equatable { case playing, won, lost }
-
-    static let maxDigits = 2
 
     let puzzle: CubeCountPuzzle
     private(set) var entry: [PadToken] = []
@@ -14,28 +13,13 @@ struct CubeCountModel: Equatable {
         self.puzzle = puzzle
     }
 
-    var enteredValue: Int? {
-        guard !entry.isEmpty else { return nil }
-        return entry.reduce(0) { value, token in
-            if case .digit(let d) = token { return value * 10 + d }
-            return value
-        }
-    }
-
     mutating func press(_ token: PadToken) {
-        guard outcome == .playing, case .digit = token, entry.count < Self.maxDigits else { return }
-        // A leading zero would never be part of a valid count.
-        if entry.isEmpty, token == .digit(0) { return }
+        guard outcome == .playing, case .digit = token else { return }
         entry.append(token)
-    }
-
-    mutating func delete() {
-        guard outcome == .playing, !entry.isEmpty else { return }
-        entry.removeLast()
-    }
-
-    mutating func confirm() {
-        guard outcome == .playing, let value = enteredValue else { return }
-        outcome = value == puzzle.count ? .won : .lost
+        switch DigitAnswer.check(entry, against: puzzle.count) {
+        case .partial: break
+        case .correct: outcome = .won
+        case .wrong: outcome = .lost
+        }
     }
 }
