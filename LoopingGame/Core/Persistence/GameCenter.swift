@@ -52,7 +52,7 @@ final class GameCenter {
         }
         GKAccessPoint.shared.trigger(
             leaderboardID: Self.leaderboardID, playerScope: .global, timeScope: .allTime
-        ) {}
+        ) { @Sendable in }
     }
 
     private static func topViewController() -> UIViewController? {

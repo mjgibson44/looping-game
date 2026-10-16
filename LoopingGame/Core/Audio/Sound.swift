@@ -91,7 +91,7 @@ private final class SoundEngine {
             makeBuffer(duration: 0.7) { t in
                 // A soft electric-piano tone: a few decaying harmonics with a quick attack.
                 let attack = min(1, t / 0.006)
-                let body = sin(2 * .pi * frequency * t) * exp(-t / 0.35)
+                let body: Double = sin(2 * .pi * frequency * t) * exp(-t / 0.35)
                     + 0.35 * sin(2 * .pi * frequency * 2 * t) * exp(-t / 0.18)
                     + 0.12 * sin(2 * .pi * frequency * 3 * t) * exp(-t / 0.09)
                 return attack * body * 0.32
