@@ -272,6 +272,8 @@ Every milestone ends with a playable build on the simulator. Each game is checke
 | Project | XcodeGen (`project.yml`). |
 | Style | Very minimal flat UI. No sound or custom art for now. Interactions and flow come first. |
 | Difficulty tiers | 4 tiers that every game moves through together as the streak grows: tier 2 at 8 wins, tier 3 at 16, tier 4 at 32. A 2s "Getting harder" splash shows on each step. Losing doesn't drop a tier, and the time reward stays flat. Each game has an explicit per-tier table in its generator. |
-| Later | Game Center leaderboard. |
+| Sound | Added later at the user's request: synthesised effects (no audio files), played alongside haptics, with a mute toggle on the home screen. |
+| Game Center | One classic leaderboard for the best streak, submitted at game over. Sign-in at launch; everything is a no-op when signed out. |
+| Style | Bumped from flat to livelier at the user's request: gradient backdrop, gradient buttons with shadows, a colour and symbol per game. |
 
 `MiniGameContext` gains `penalize(seconds:)` so a game can take time from the bank without ending (added for Aim Trainer misses; no current game uses it).

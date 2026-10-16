@@ -18,14 +18,26 @@ struct PressButton: View {
             if let systemImage { Image(systemName: systemImage) }
             Text(title)
         }
-        .font(.title3.weight(.bold))
+        .font(.system(.title3, design: .rounded).weight(.heavy))
         .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
         .frame(maxWidth: .infinity, minHeight: 64)
         .background(
-            RoundedRectangle(cornerRadius: Theme.cornerRadius)
-                .fill(tint.opacity(isEnabled ? (isPressed ? 0.7 : 1) : 0.35))
+            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                .fill(tint.deepGradient)
+                .overlay(
+                    // A glossy highlight along the top edge.
+                    RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(colors: [.white.opacity(0.5), .clear], startPoint: .top, endPoint: .center),
+                            lineWidth: 1.5
+                        )
+                )
+                .shadow(color: tint.opacity(isEnabled && !isPressed ? 0.35 : 0), radius: 8, y: 4)
+                .opacity(isEnabled ? (isPressed ? 0.8 : 1) : 0.35)
         )
-        .scaleEffect(isPressed ? 0.97 : 1)
+        .scaleEffect(isPressed ? 0.96 : 1)
+        .animation(.spring(response: 0.18, dampingFraction: 0.6), value: isPressed)
         // Raw UIKit touches: SwiftUI's drag gesture can hold a touch until the finger moves or lifts.
         .overlay(
             TouchDownSurface(

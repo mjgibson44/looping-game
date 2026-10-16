@@ -30,7 +30,7 @@ struct RunView: View {
                         .environment(\.gameLoopPaused, isReady)
                         .allowsHitTesting(!isReady)
                         .overlay {
-                            if isReady { ReadyBadge() }
+                            if isReady { ReadyBadge(game: session.current) }
                         }
                         .transition(.opacity)
                 case .result(let result, let delta):
@@ -53,14 +53,17 @@ struct RunView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(.easeOut(duration: 0.15), value: session.phase)
         }
-        .background(Theme.background)
+        .background(AppBackground())
         .onAppear { session.startClock() }
         .onDisappear { session.stopClock() }
         .onChange(of: session.phase) { _, phase in
             switch phase {
             case .result(.success, _): Haptics.success()
-            case .result(.failure, _), .over: Haptics.failure()
-            case .tierUp: Haptics.success()
+            case .result(.failure, _): Haptics.failure()
+            case .over:
+                Haptics.failure(.gameOver)
+                GameCenter.shared.submit(score: session.score)
+            case .tierUp: Haptics.success(.tierUp)
             case .ready, .playing: break
             }
         }
@@ -76,13 +79,29 @@ extension RunView {
 }
 
 private struct ReadyBadge: View {
+    let game: MiniGameDescriptor
+
     var body: some View {
-        Text("Ready…")
-            .font(.headline)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: Capsule())
-            .transition(.opacity)
+        HStack(spacing: 10) {
+            Image(systemName: game.id.symbol)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(game.id.tint.deepGradient))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(game.title)
+                    .font(.system(.headline, design: .rounded).weight(.heavy))
+                Text("Ready…")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.mutedInk)
+            }
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 20)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+        .transition(.scale(scale: 0.85).combined(with: .opacity))
     }
 }
 
@@ -94,7 +113,8 @@ private struct TierUpCard: View {
         VStack(spacing: 14) {
             Image(systemName: "flame.fill")
                 .font(.system(size: 64))
-                .foregroundStyle(Theme.warning)
+                .foregroundStyle(LinearGradient(colors: [.yellow, Theme.warning, Theme.failure], startPoint: .top, endPoint: .bottom))
+                .shadow(color: Theme.warning.opacity(0.6), radius: 16)
                 .symbolEffect(.bounce, value: tier)
             Text("Getting harder")
                 .font(.system(size: 34, weight: .heavy, design: .rounded))
@@ -104,7 +124,7 @@ private struct TierUpCard: View {
             HStack(spacing: 8) {
                 ForEach(Tier.allCases) { step in
                     Capsule()
-                        .fill(step <= tier ? Theme.warning : Theme.surfaceStrong)
+                        .fill(step <= tier ? AnyShapeStyle(Theme.warning.deepGradient) : AnyShapeStyle(Theme.surfaceStrong))
                         .frame(width: 36, height: 8)
                 }
             }
@@ -117,14 +137,32 @@ struct ResultCard: View {
     let result: MiniGameResult
     let delta: TimeInterval
 
+    @State private var appeared = false
+
+    private var color: Color { result == .success ? Theme.success : Theme.failure }
+
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: result == .success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .font(.system(size: 72))
-                .foregroundStyle(result == .success ? Theme.success : Theme.failure)
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(color.opacity(0.18))
+                    .frame(width: 150, height: 150)
+                    .scaleEffect(appeared ? 1 : 0.5)
+                Circle()
+                    .fill(color.deepGradient)
+                    .frame(width: 104, height: 104)
+                    .shadow(color: color.opacity(0.5), radius: 16, y: 6)
+                Image(systemName: result == .success ? "checkmark" : "xmark")
+                    .font(.system(size: 50, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .scaleEffect(appeared ? 1 : 0.3)
+            }
             Text(String(format: "%+.0fs", delta))
                 .font(.system(size: 40, weight: .heavy, design: .rounded))
-                .foregroundStyle(result == .success ? Theme.success : Theme.failure)
+                .foregroundStyle(color)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { appeared = true }
         }
     }
 }

@@ -38,7 +38,11 @@ struct RootView: View {
                 PracticeView(onExit: { screen = .home })
             }
         }
-        .background(Theme.background)
+        .background(AppBackground())
+        .onAppear {
+            Sound.prepare()
+            GameCenter.shared.authenticate()
+        }
         // Game buttons sit near the bottom edge; without this iOS delays their touches
         // while it checks for the home-indicator swipe, which breaks press-and-hold.
         .defersSystemGestures(on: .bottom)

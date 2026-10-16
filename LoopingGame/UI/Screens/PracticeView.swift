@@ -19,8 +19,18 @@ struct PracticeView: View {
                 }
                 Section {
                     ForEach(MiniGameRegistry.all) { game in
-                        Button(game.title) { selected = game.id }
-                            .foregroundStyle(Theme.ink)
+                        Button { selected = game.id } label: {
+                            Label {
+                                Text(game.title)
+                            } icon: {
+                                Image(systemName: game.id.symbol)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 28, height: 28)
+                                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(game.id.tint.deepGradient))
+                            }
+                        }
+                        .foregroundStyle(Theme.ink)
                     }
                 }
             }
@@ -77,7 +87,7 @@ private struct PracticeGameView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.background)
+        .background(AppBackground())
         .navigationTitle(descriptor.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

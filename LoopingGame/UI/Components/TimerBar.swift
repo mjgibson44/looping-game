@@ -14,14 +14,17 @@ struct RunHUD: View {
         HStack(spacing: 12) {
             GeometryReader { proxy in
                 let fraction = max(0, min(1, timeRemaining / fullScale))
+                let colors: [Color] = timeRemaining < 5 ? [Theme.failure, Theme.warning] : [Theme.accent, .cyan]
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.surface)
+                    Capsule().fill(Theme.surfaceStrong)
                     Capsule()
-                        .fill(timeRemaining < 5 ? Theme.failure : Theme.accent)
+                        .fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
                         .frame(width: proxy.size.width * fraction)
+                        .shadow(color: colors[0].opacity(0.5), radius: 6)
+                        .animation(.linear(duration: 0.1), value: fraction)
                 }
             }
-            .frame(height: 14)
+            .frame(height: 16)
 
             Text(String(format: "%.1f", max(0, timeRemaining)))
                 .font(.headline.monospacedDigit())
@@ -38,10 +41,15 @@ struct RunHUD: View {
                 }
 
             Label("\(score)", systemImage: "flame.fill")
-                .font(.headline.monospacedDigit())
+                .font(.system(.headline, design: .rounded).weight(.heavy).monospacedDigit())
                 .labelStyle(.titleAndIcon)
-                .foregroundStyle(Theme.warning)
-                .frame(minWidth: 52, alignment: .trailing)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Theme.warning.deepGradient))
+                .contentTransition(.numericText(value: Double(score)))
+                .animation(.spring, value: score)
+                .frame(minWidth: 60, alignment: .trailing)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

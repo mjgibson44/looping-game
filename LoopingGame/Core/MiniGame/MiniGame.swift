@@ -18,6 +18,10 @@ enum MiniGameID: String, CaseIterable, Identifiable, Hashable {
     case islandGolf
     case sandwich
     case pathfinder
+    case piano
+    case flashCount
+    case gridMemory
+    case ski
 
     var id: String { rawValue }
 }
