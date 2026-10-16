@@ -239,14 +239,12 @@ struct FlashCountTests {
     @Test func inputIsIgnoredBeforeTheInputPhase() {
         var model = makeModel(targets: 7)
         model.press(.digit(7))
-        model.confirm()
         #expect(model.entry.isEmpty)
         #expect(model.outcome == .playing)
 
         runPhase(&model)
         #expect(model.phase == .showing)
         model.press(.digit(7))
-        model.confirm()
         #expect(model.entry.isEmpty)
         #expect(model.outcome == .playing)
 
@@ -255,37 +253,30 @@ struct FlashCountTests {
         #expect(model.entry == [.digit(7)])
     }
 
-    @Test func correctAnswerWins() {
+    @Test func correctAnswerWinsOnTheLastDigit() {
         var model = makeModel(targets: 12, distractors: 4)
         #expect(model.puzzle.count == 12)
         runPhase(&model)
         runPhase(&model)
         model.press(.digit(1))
-        model.confirm()
-        #expect(model.outcome == .lost)  // "1" is a prefix of 12, so Confirm matters
+        #expect(model.outcome == .playing)  // a right first digit waits for the next
+        #expect(model.acceptsInput)
+        model.press(.digit(2))
+        #expect(model.outcome == .won)
+        #expect(model.phase == .reveal)
+        #expect(!model.isComplete)
 
-        var winner = makeModel(targets: 12, distractors: 4)
-        runPhase(&winner)
-        runPhase(&winner)
-        enter(12, into: &winner)
-        #expect(winner.outcome == .playing)
-        winner.confirm()
-        #expect(winner.outcome == .won)
-        #expect(winner.phase == .reveal)
-        #expect(!winner.isComplete)
-
-        let reveal = runPhase(&winner)
+        let reveal = runPhase(&model)
         #expect(abs(reveal - FlashCountModel.winRevealDuration) <= Self.dt * 1.5)
-        #expect(winner.isComplete)
-        #expect(winner.outcome == .won)
+        #expect(model.isComplete)
+        #expect(model.outcome == .won)
     }
 
-    @Test func wrongAnswerLosesAfterShowingTheAnswer() {
+    @Test func aWrongFirstDigitLosesAfterShowingTheAnswer() {
         var model = makeModel(targets: 9, distractors: 3)
         runPhase(&model)
         runPhase(&model)
-        enter(12, into: &model)  // counted the circles too
-        model.confirm()
+        model.press(.digit(1))  // counted the circles too: 12
         #expect(model.outcome == .lost)
         #expect(model.phase == .reveal)
         #expect(model.isTimed)
@@ -297,30 +288,28 @@ struct FlashCountTests {
         #expect(!model.isTimed)
 
         // Locked after the result.
-        model.delete()
         model.press(.digit(9))
-        model.confirm()
-        #expect(model.enteredValue == 12)
+        #expect(model.entry == [.digit(1)])
         #expect(model.outcome == .lost)
     }
 
-    @Test func entryRulesAndDelete() {
+    @Test func aWrongSecondDigitLoses() {
+        var model = makeModel(targets: 12)
+        runPhase(&model)
+        runPhase(&model)
+        model.press(.digit(1))
+        model.press(.digit(3))
+        #expect(model.outcome == .lost)
+    }
+
+    @Test func shapeKeysAreIgnored() {
         var model = makeModel(targets: 8)
         runPhase(&model)
         runPhase(&model)
-        model.confirm()
-        #expect(model.outcome == .playing)  // nothing entered
-        model.press(.digit(0))
-        #expect(model.entry.isEmpty)  // no leading zero
         model.press(.symbol(.circle))
         #expect(model.entry.isEmpty)
-        model.press(.digit(1)); model.press(.digit(8)); model.press(.digit(9))
-        #expect(model.enteredValue == 18)  // capped at two digits
-        model.delete()
-        model.delete()
+        #expect(model.outcome == .playing)
         model.press(.digit(8))
-        #expect(model.enteredValue == 8)
-        model.confirm()
         #expect(model.outcome == .won)
     }
 
@@ -332,7 +321,6 @@ struct FlashCountTests {
             runPhase(&model)
             #expect(model.phase == .input)
             enter(model.puzzle.count, into: &model)
-            model.confirm()
             #expect(model.outcome == .won, "seed \(seed)")
         }
     }

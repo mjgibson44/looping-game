@@ -37,12 +37,14 @@ struct PadTokenView: View {
 }
 
 /// Phone-style keypad: digit grid on the left (plus an optional shape key left of 0),
-/// and Delete / entry display / Confirm stacked on the right.
+/// and Delete / entry display / Confirm stacked on the right. With all three turned off the
+/// digits take the full width.
 struct NumberPad: View {
     let entry: [PadToken]
     /// A shape key shown in the bottom-left slot, beside 0.
     var symbolKey: PadSymbol?
     var showsConfirm = true
+    var showsDelete = true
     var confirmEnabled = true
     /// When false, the entry isn't shown on the pad (the game shows it elsewhere).
     var showsDisplay = true
@@ -53,6 +55,8 @@ struct NumberPad: View {
     var onConfirm: () -> Void = {}
 
     private let digitRows: [[Int?]] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [nil, 0, nil]]
+
+    private var showsSideColumn: Bool { showsDelete || showsDisplay || showsConfirm }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -73,7 +77,14 @@ struct NumberPad: View {
             }
             .frame(maxWidth: .infinity)
 
-            VStack(spacing: 8) {
+            if showsSideColumn { sideColumn }
+        }
+        .frame(maxHeight: 300)
+    }
+
+    private var sideColumn: some View {
+        VStack(spacing: 8) {
+            if showsDelete {
                 Button(action: { Haptics.tap(); onDelete() }) {
                     Image(systemName: "delete.left")
                         .font(.title2.weight(.semibold))
@@ -83,31 +94,29 @@ struct NumberPad: View {
                 }
                 .buttonStyle(PadKeyStyle(role: .plain, isEnabled: !entry.isEmpty))
                 .disabled(entry.isEmpty)
-
-                if showsDisplay {
-                    display
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    Spacer(minLength: 0)
-                }
-
-                if showsConfirm {
-                    let canConfirm = confirmEnabled && !entry.isEmpty
-                    Button(action: { Haptics.tap(); onConfirm() }) {
-                        Image(systemName: "checkmark")
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.2), radius: 1, x: 0, y: 1)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 56)
-                    }
-                    .buttonStyle(PadKeyStyle(role: .confirm, isEnabled: canConfirm))
-                    .disabled(!canConfirm)
-                }
             }
-            .frame(width: 104)
+
+            if showsDisplay {
+                display
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Spacer(minLength: 0)
+            }
+
+            if showsConfirm {
+                let canConfirm = confirmEnabled && !entry.isEmpty
+                Button(action: { Haptics.tap(); onConfirm() }) {
+                    Image(systemName: "checkmark")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                }
+                .buttonStyle(PadKeyStyle(role: .confirm, isEnabled: canConfirm))
+                .disabled(!canConfirm)
+            }
         }
-        .frame(maxHeight: 300)
+        .frame(width: 104)
     }
 
     private func key(_ token: PadToken) -> some View {
@@ -163,8 +172,7 @@ private enum PadKeyRole {
     case confirm
 }
 
-/// A raised key: a face sitting a few points above its darker base, which sinks when pressed.
-/// Only the drawing changes with the press; the key's frame (and so the pad's layout) never moves.
+/// A flat key that darkens while pressed. Only the fill changes, so the pad's layout never moves.
 private struct PadKeyStyle: ButtonStyle {
     var role: PadKeyRole = .plain
     var isEnabled = true
@@ -172,91 +180,22 @@ private struct PadKeyStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && isEnabled
         let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-        // The label rides on the face: centred on it at rest, and down with it when pressed.
-        let labelOffset: CGFloat = pressed ? PadKeyFace.sink - PadKeyFace.depth / 2 : -PadKeyFace.depth / 2
+        let fill: Color = switch role {
+        case .plain: pressed ? Theme.surfaceStrong : Theme.surface
+        case .confirm: Theme.success.opacity(pressed ? 0.75 : 1)
+        }
         return configuration.label
-            .offset(y: labelOffset)
-            .background(PadKeyFace(role: role, isPressed: pressed))
+            .background(shape.fill(fill))
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.45)
-            .animation(.spring(response: 0.16, dampingFraction: 0.65), value: pressed)
     }
 }
 
-private struct PadKeyFace: View {
-    let role: PadKeyRole
-    let isPressed: Bool
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// How far the face stands above its base.
-    static let depth: CGFloat = 3
-    /// How far the face drops when pressed.
-    static let sink: CGFloat = 2
-
-    private var isDark: Bool { colorScheme == .dark }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-        let shadowOpacity: Double = isDark ? 0.4 : 0.12
-        ZStack(alignment: .top) {
-            shape
-                .fill(baseColor)
-                .shadow(color: .black.opacity(shadowOpacity), radius: isPressed ? 1 : 3, x: 0, y: isPressed ? 1 : 2)
-            shape
-                .fill(LinearGradient(colors: faceColors, startPoint: .top, endPoint: .bottom))
-                .overlay(shape.fill(Color.black.opacity(isPressed ? 0.06 : 0)))
-                .overlay(
-                    // A glossy highlight along the top edge.
-                    shape.strokeBorder(
-                        LinearGradient(colors: [highlightColor, highlightColor.opacity(0)], startPoint: .top, endPoint: .center),
-                        lineWidth: 1
-                    )
-                )
-                .padding(.bottom, Self.depth)
-                .offset(y: isPressed ? Self.sink : 0)
-        }
-    }
-
-    private var faceColors: [Color] {
-        switch role {
-        case .confirm:
-            return [Theme.success, Theme.success.deepened()]
-        case .plain:
-            return isDark
-                ? [Color(red: 0.25, green: 0.26, blue: 0.30), Color(red: 0.17, green: 0.18, blue: 0.21)]
-                : [Color.white, Color(red: 0.93, green: 0.94, blue: 0.97)]
-        }
-    }
-
-    private var baseColor: Color {
-        switch role {
-        case .confirm:
-            return Theme.success.mix(with: .black, by: 0.45)
-        case .plain:
-            return isDark ? Color(red: 0.05, green: 0.05, blue: 0.07) : Color(red: 0.76, green: 0.78, blue: 0.84)
-        }
-    }
-
-    private var highlightColor: Color {
-        switch role {
-        case .confirm: return Color.white.opacity(0.45)
-        case .plain: return Color.white.opacity(isDark ? 0.14 : 0.9)
-        }
-    }
-}
-
-/// The recessed well behind the entry display: darker along the top edge, lighter along the bottom.
+/// The flat well behind the entry display.
 private struct PadDisplayWell: View {
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-        shape
+        RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
             .fill(Theme.surfaceStrong.opacity(0.6))
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(colors: [Color.black.opacity(0.16), Color.white.opacity(0.25)], startPoint: .top, endPoint: .bottom),
-                    lineWidth: 1.5
-                )
-            )
     }
 }
 

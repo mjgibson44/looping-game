@@ -2,8 +2,8 @@ import Foundation
 
 /// Lead-in: a short countdown so the player is looking at the field.
 /// Showing: the shapes are on screen for the puzzle's flash duration.
-/// Input: the shapes are gone; the player types the count and confirms (Confirm is needed because
-/// "1" is a prefix of "12").
+/// Input: the shapes are gone; the player types the count. Each digit is checked as it's typed
+/// (`DigitAnswer`): a wrong digit loses, and the last right digit wins.
 /// Reveal: a beat to show the result (on a loss, the shapes come back with the right answer).
 /// Finished: the round is over and the view reports it.
 /// Every timed phase advances only through `step(dt:)`.
@@ -16,7 +16,6 @@ struct FlashCountModel: Equatable {
     static let countdownBeats = 2
     static let winRevealDuration = 0.4
     static let lossRevealDuration = 1.6
-    static let maxDigits = 2
 
     let puzzle: FlashCountPuzzle
     private(set) var phase: Phase = .leadIn
@@ -54,14 +53,6 @@ struct FlashCountModel: Equatable {
     var acceptsInput: Bool { phase == .input && outcome == .playing }
     var isComplete: Bool { phase == .finished }
 
-    var enteredValue: Int? {
-        guard !entry.isEmpty else { return nil }
-        return entry.reduce(0) { value, token in
-            if case .digit(let d) = token { return value * 10 + d }
-            return value
-        }
-    }
-
     mutating func step(dt: Double) {
         guard dt > 0, isTimed else { return }
         hasStarted = true
@@ -89,20 +80,13 @@ struct FlashCountModel: Equatable {
     }
 
     mutating func press(_ token: PadToken) {
-        guard acceptsInput, case .digit(let digit) = token, entry.count < Self.maxDigits else { return }
-        // A leading zero would never be part of a valid count.
-        if entry.isEmpty, digit == 0 { return }
+        guard acceptsInput, case .digit = token else { return }
         entry.append(token)
-    }
-
-    mutating func delete() {
-        guard acceptsInput, !entry.isEmpty else { return }
-        entry.removeLast()
-    }
-
-    mutating func confirm() {
-        guard acceptsInput, let value = enteredValue else { return }
-        outcome = value == puzzle.count ? .won : .lost
+        switch DigitAnswer.check(entry, against: puzzle.count) {
+        case .partial: return
+        case .correct: outcome = .won
+        case .wrong: outcome = .lost
+        }
         phase = .reveal
         phaseTime = 0
     }

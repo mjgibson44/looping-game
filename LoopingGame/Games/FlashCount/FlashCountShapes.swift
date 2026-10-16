@@ -65,41 +65,15 @@ enum FlashCountShapes {
     }
 }
 
-/// Two-stop gradient for one palette colour: lighter at the top, richer at the bottom.
-struct FlashCountSwatch {
-    let top: Color
-    let bottom: Color
-}
-
 enum FlashCountPalette {
-    /// One swatch per colour index (`FlashCountPuzzle.colorCount` of them).
-    static let swatches: [FlashCountSwatch] = [
-        // Coral
-        FlashCountSwatch(top: Color(red: 1.0, green: 0.56, blue: 0.56), bottom: Color(red: 0.93, green: 0.25, blue: 0.33)),
-        // Orange
-        FlashCountSwatch(top: Color(red: 1.0, green: 0.76, blue: 0.42), bottom: Color(red: 0.96, green: 0.49, blue: 0.1)),
-        // Gold
-        FlashCountSwatch(top: Color(red: 1.0, green: 0.9, blue: 0.45), bottom: Color(red: 0.93, green: 0.67, blue: 0.04)),
-        // Green
-        FlashCountSwatch(top: Color(red: 0.48, green: 0.91, blue: 0.62), bottom: Color(red: 0.11, green: 0.66, blue: 0.41)),
-        // Sky
-        FlashCountSwatch(top: Color(red: 0.48, green: 0.81, blue: 1.0), bottom: Color(red: 0.12, green: 0.5, blue: 0.93)),
-        // Violet
-        FlashCountSwatch(top: Color(red: 0.77, green: 0.63, blue: 1.0), bottom: Color(red: 0.49, green: 0.3, blue: 0.9)),
-        // Pink
-        FlashCountSwatch(top: Color(red: 1.0, green: 0.62, blue: 0.86), bottom: Color(red: 0.9, green: 0.28, blue: 0.62)),
-    ]
+    /// One flat colour per colour index (`FlashCountPuzzle.colorCount` of them).
+    static let colors: [Color] = [.red, .orange, .yellow, .green, .blue, .purple, .pink]
 
     /// Colour index used for the countdown glyph when targets come in mixed colours.
     static let neutralIndex = 4
 
-    static func swatch(_ index: Int) -> FlashCountSwatch {
-        let n = swatches.count
-        return swatches[((index % n) + n) % n]
-    }
-
-    /// Every colour once around, for the countdown ring.
-    static var rainbow: [Color] {
-        swatches.map(\.bottom) + [swatches[0].bottom]
+    static func color(_ index: Int) -> Color {
+        let n = colors.count
+        return colors[((index % n) + n) % n]
     }
 }
