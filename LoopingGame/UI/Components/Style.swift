@@ -16,16 +16,6 @@ extension View {
     }
 }
 
-extension Color {
-    /// The same hue, a little darker, for the bottom of a gradient.
-    func deepened() -> Color { mix(with: .black, by: 0.22) }
-
-    /// A top-to-bottom gradient from this colour to its deepened shade.
-    var deepGradient: LinearGradient {
-        LinearGradient(colors: [self, deepened()], startPoint: .top, endPoint: .bottom)
-    }
-}
-
 extension MiniGameID {
     /// SF Symbol shown for the game on the home screen and the Ready badge.
     var symbol: String {

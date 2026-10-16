@@ -14,13 +14,11 @@ struct RunHUD: View {
         HStack(spacing: 12) {
             GeometryReader { proxy in
                 let fraction = max(0, min(1, timeRemaining / fullScale))
-                let colors: [Color] = timeRemaining < 5 ? [Theme.failure, Theme.warning] : [Theme.accent, .cyan]
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.surfaceStrong)
                     Capsule()
-                        .fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                        .fill(timeRemaining < 5 ? Theme.failure : Theme.accent)
                         .frame(width: proxy.size.width * fraction)
-                        .shadow(color: colors[0].opacity(0.5), radius: 6)
                         .animation(.linear(duration: 0.1), value: fraction)
                 }
             }
