@@ -36,11 +36,12 @@ struct PadTokenView: View {
     }
 }
 
-/// Phone-style keypad: digit grid on the left (plus an optional shape column),
+/// Phone-style keypad: digit grid on the left (plus an optional shape key left of 0),
 /// and Delete / entry display / Confirm stacked on the right.
 struct NumberPad: View {
     let entry: [PadToken]
-    var showsSymbols = false
+    /// A shape key shown in the bottom-left slot, beside 0.
+    var symbolKey: PadSymbol?
     var showsConfirm = true
     var confirmEnabled = true
     /// When false, the entry isn't shown on the pad (the game shows it elsewhere).
@@ -61,12 +62,11 @@ struct NumberPad: View {
                         ForEach(0..<3, id: \.self) { col in
                             if let digit = digitRows[row][col] {
                                 key(.digit(digit))
+                            } else if row == 3, col == 0, let symbolKey {
+                                key(.symbol(symbolKey))
                             } else {
                                 Color.clear
                             }
-                        }
-                        if showsSymbols {
-                            key(.symbol(PadSymbol.allCases[row]))
                         }
                     }
                 }

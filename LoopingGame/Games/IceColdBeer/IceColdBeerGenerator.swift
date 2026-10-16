@@ -53,8 +53,6 @@ enum IceColdBeerGenerator {
     struct Settings: Equatable {
         /// Ordinary holes on the board.
         let holeCount: Int
-        /// Gravity in units/s² (before the rolling factor).
-        let gravity: Double
         /// Holes deliberately dropped near the straight line from start to target.
         let blockers: Int
         /// Free-space margin the path check guarantees around every hole's capture circle.
@@ -63,16 +61,21 @@ enum IceColdBeerGenerator {
         let minSpacing: Double
     }
 
+    /// Gravity in units/s² (before the rolling factor). The same at every tier so the ball always
+    /// handles the same way; only the board gets harder.
+    static let gravity = 3.8
+
     // MARK: - Tuning table (one row per difficulty tier)
 
-    /// Per-tier settings. Edit here to tune.
+    /// Per-tier board settings. Edit here to tune. Higher tiers pack in more holes, put more of
+    /// them on the direct line and leave narrower corridors.
     static func settings(for tier: Tier) -> Settings {
-        //               holes  gravity  blockers  clearance  spacing
+        //               holes  blockers  clearance  spacing
         tier.pick(
-            /* tier 1 */ Settings(holeCount: 15, gravity: 3.8, blockers: 2, clearance: 0.040, minSpacing: 0.17),
-            /* tier 2 */ Settings(holeCount: 17, gravity: 4.1, blockers: 2, clearance: 0.037, minSpacing: 0.16),
-            /* tier 3 */ Settings(holeCount: 19, gravity: 4.3, blockers: 3, clearance: 0.034, minSpacing: 0.15),
-            /* tier 4 */ Settings(holeCount: 22, gravity: 4.6, blockers: 3, clearance: 0.030, minSpacing: 0.14)
+            /* tier 1 */ Settings(holeCount: 15, blockers: 2, clearance: 0.040, minSpacing: 0.17),
+            /* tier 2 */ Settings(holeCount: 18, blockers: 3, clearance: 0.036, minSpacing: 0.16),
+            /* tier 3 */ Settings(holeCount: 21, blockers: 4, clearance: 0.032, minSpacing: 0.15),
+            /* tier 4 */ Settings(holeCount: 23, blockers: 4, clearance: 0.029, minSpacing: 0.14)
         )
     }
 
@@ -85,7 +88,7 @@ enum IceColdBeerGenerator {
         let count = settings.holeCount
         let spacing = settings.minSpacing
         let clearance = settings.clearance
-        let gravity = settings.gravity
+        let gravity = Self.gravity
         let blockerCount = settings.blockers
 
         var fallback: IceColdBeerPuzzle?

@@ -32,10 +32,10 @@ struct SpaceshipDefensePuzzle: Equatable {
     static let playRadius = 1.0
     static let shipRadius = 0.07
     static let bulletRadius = 0.025
-    /// Assumed human turning speed used to guarantee survivable spawns: 360° per second.
-    static let assumedTurnRate = 1.0
+    /// Assumed human turning speed used to guarantee survivable spawns: 540° per second.
+    static let assumedTurnRate = 1.5
     /// Extra slack added on top of the strict turn + fire + bullet-flight time between arrivals.
-    static let reactionMargin = 0.15
+    static let reactionMargin = 0.1
     /// Minimum circular separation (as a fraction of a full turn) between consecutive asteroids.
     static let minSeparation = 0.08
 
@@ -94,10 +94,10 @@ enum SpaceshipDefenseGenerator {
     static func settings(for tier: Tier) -> Settings {
         //               asteroids  speed  base gap  radius
         tier.pick(
-            /* tier 1 */ Settings(count: 6, speed: 0.33, baseGap: 0.6, radius: 0.088),
-            /* tier 2 */ Settings(count: 7, speed: 0.36, baseGap: 0.55, radius: 0.085),
-            /* tier 3 */ Settings(count: 8, speed: 0.39, baseGap: 0.5, radius: 0.080),
-            /* tier 4 */ Settings(count: 10, speed: 0.42, baseGap: 0.42, radius: 0.072)
+            /* tier 1 */ Settings(count: 8, speed: 0.45, baseGap: 0.5, radius: 0.078),
+            /* tier 2 */ Settings(count: 10, speed: 0.52, baseGap: 0.45, radius: 0.072),
+            /* tier 3 */ Settings(count: 12, speed: 0.6, baseGap: 0.4, radius: 0.066),
+            /* tier 4 */ Settings(count: 14, speed: 0.68, baseGap: 0.35, radius: 0.06)
         )
     }
 

@@ -10,10 +10,14 @@ enum MiniGameID: String, CaseIterable, Identifiable, Hashable {
     case jumper
     case targetPractice
     case spotDifference
-    case aimTrainer
     case spaceshipDefense
     case iceColdBeer
     case roadCrossing
+    case numberOrder
+    case baseball
+    case islandGolf
+    case sandwich
+    case pathfinder
 
     var id: String { rawValue }
 }
@@ -31,7 +35,7 @@ struct MiniGameContext {
     let seed: UInt64
     /// Report the outcome. Safe to call more than once; only the first call counts.
     let finish: @MainActor (MiniGameResult) -> Void
-    /// Take time from the bank without ending the game (e.g. Aim Trainer stray taps).
+    /// Take time from the bank without ending the game.
     let penalize: @MainActor (TimeInterval) -> Void
 
     func makeRNG() -> SeededRNG { SeededRNG(seed: seed) }

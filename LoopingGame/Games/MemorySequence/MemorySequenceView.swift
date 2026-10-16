@@ -27,7 +27,7 @@ struct MemorySequenceView: View {
                 entrySlots
                 NumberPad(
                     entry: model.entry,
-                    showsSymbols: true,
+                    symbolKey: MemorySequenceGenerator.separator,
                     showsConfirm: false,
                     showsDisplay: false,
                     onKey: { model.enter($0) },

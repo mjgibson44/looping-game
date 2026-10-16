@@ -155,7 +155,7 @@ A **Debug Launcher** in DEBUG builds lets you play any game alone, with a diffic
 - Tapping the match means success. Tapping a wrong cell is an open question (Q1).
 - Palette is chosen to be colour-blind friendly where possible (distinct luminance), as a settings option.
 
-### 10. Aim Trainer
+### 10. Aim Trainer (later removed: the user didn't find it fun)
 - 8×8 grid. 10 dots appear in sequence. Each dot lives `L` seconds (default 0.5s), and a new dot spawns every `S` seconds (default 0.25s), so dots overlap. A shrinking ring on each dot shows the time it has left.
 - Dots never spawn on a cell that already has a live dot.
 - Tapping all 10 in time means success. Any dot that expires means failure. Taps on empty cells: Q8.
@@ -190,6 +190,31 @@ A **Debug Launcher** in DEBUG builds lets you play any game alone, with a diffic
 - Collect **N items** (4–7, a few different kinds shown with distinct shapes and colours). The snake grows when it eats one. Only one or two items are on the board at a time, and the next spawns when one is eaten.
 - **Obstacles**: a few fixed wall blocks, placed so they never box in the start position or an item.
 - Hitting a wall, an obstacle or itself means failure. Collecting all N items means success.
+
+### 15. Number Order (added)
+- 5–7 shapes with numbers on them drift around the field, bouncing off the walls and each other.
+- Headline is "Smallest to largest" or "Largest to smallest" (random each round). Tap them in that order; tapped shapes pop and line up in a strip above the field. A wrong tap fails.
+- Tiers: 1 is positive whole numbers; 2 adds negatives; 3 adds fractions (stacked, e.g. ¾, −5/4); 4 adds decimals. Values are stored as exact fractions and kept a minimum gap apart, so there are no ties.
+
+### 16. Baseball (added)
+- Top-down at-bat, one **Swing** button. The pitcher winds up for a random time, then the ball flies at the plate.
+- A hit needs the bat's contact moment within a timing window of the ball's arrival. Early hits are pulled left, late ones go right. A miss, a swing at nothing or no swing is a strike.
+- Get 3 hits (4 at tiers 3–4) before 3 strikes. Higher tiers throw faster, mix in changeups (slower) and curveballs (cosmetic drift), and narrow the window.
+
+### 17. Island Golf (added)
+- One shot at an island green, using retro-golf's three-tap meter (Swing → Set power → Hit for accuracy) and its shot physics: carry from power, curve from accuracy (more for longer clubs), wind push, a short roll on the green. Running off the meter is a mishit.
+- Aim with left/right buttons (1° a tap). The club is picked for the distance; a flag on the meter marks the power that reaches the pin in calm air.
+- The ball must come to rest on the green. Higher tiers are longer, with a smaller green and stronger wind.
+
+### 18. Sandwich (added)
+- The finished sandwich is shown for a few seconds ("Memorize the sandwich"), then taken apart ("Rebuild it").
+- Tap the fillings in order from the bottom bun up from a grid of ingredients below; the top bun goes on by itself. A wrong ingredient fails.
+- Tiers add layers (4 → 7) and grid size (6 → 9), and from tier 2 a filling can repeat (never twice in a row).
+
+### 19. Pathfinder (added)
+- A grid of rocks with a start on the bottom row and a flag on the top row. Three buttons: **Left**, **Forward**, **Right**, all relative to the way the arrow faces (turn and step one cell).
+- Hitting a rock or the edge fails, as does running out of moves (shortest route plus a little slack).
+- Tiers grow the grid, add rocks, need more turns and cut the slack; at tiers 3–4 the arrow starts facing left, right or down.
 
 ## 5. Milestones
 
@@ -234,13 +259,14 @@ Every milestone ends with a playable build on the simulator. Each game is checke
 | Ready beat | Each game is shown frozen for 0.8s with a "Ready…" badge before it starts, with the clock paused. Added after testing showed fast games such as Aim Trainer could fail before the headline was readable. |
 | Instructions | No tutorials. Each game shows a short headline at the top ("Count the cubes", "Memorize this", "Fit the blocks", "Don't get hit"). |
 | Cube Count | Hidden cubes are inferred: every cube is supported from below. Still uses Confirm, because a count like "2" is a prefix of "23". |
-| Memory sequence | Not math. Tokens are `0–9` plus 4 shape symbols: ◆ diamond, ■ square, ● circle, ▲ triangle. The NumberPad gets 4 shape keys. **Auto-succeeds** the moment the correct sequence is entered. If the 10th token is entered and the sequence is wrong, it fails. Delete fixes mistakes before then. |
+| Memory sequence | Not math. Tokens are `0–9` plus **one** shape symbol (▲ triangle) used as a separator; four shapes made it much harder. The NumberPad gets a single shape key left of 0. **Auto-succeeds** the moment the correct sequence is entered. If the last token is entered and the sequence is wrong, it fails. Delete fixes mistakes before then. |
 | Grid Math | **Auto-succeeds** when the selection sums to the target. There is no explicit failure, so the clock is the pressure. |
 | Tetris | Lines clear. 3–6 pieces per puzzle. |
 | Jumper | Two buttons, Jump and Duck. Duck is held. |
-| Aim Trainer | Tapping an empty cell costs a slight time penalty (−1s) from the bank and does not fail the game. |
+| Aim Trainer | Removed: it wasn't fun. |
 | Target Practice | Angle and power only. No wind or obstacles. |
-| Spaceship | Straight horizontal slider mapped to 0–360°. Revisit after play testing. |
+| Spaceship | Spring-loaded turn slider (one track width is a full turn). Made harder at every tier: more, faster, smaller asteroids; the survivability check assumes a 540°/s swipe. |
+| Ice Cold Beer | The ball and bar handle the same at every tier (fixed gravity). Higher tiers only make the board harder: more holes, more of them on the direct line, narrower corridors. |
 | Ice Cold Beer | Joysticks are **rate** controls, like the arcade machine: deflection sets the speed of that bar end and the stick springs back to centre. |
 | Platform | iPhone, portrait only, **iOS 18+**. |
 | Project | XcodeGen (`project.yml`). |
@@ -248,4 +274,4 @@ Every milestone ends with a playable build on the simulator. Each game is checke
 | Difficulty tiers | 4 tiers that every game moves through together as the streak grows: tier 2 at 8 wins, tier 3 at 16, tier 4 at 32. A 2s "Getting harder" splash shows on each step. Losing doesn't drop a tier, and the time reward stays flat. Each game has an explicit per-tier table in its generator. |
 | Later | Game Center leaderboard. |
 
-`MiniGameContext` gains `penalize(seconds:)` so a game can take time from the bank without ending (Aim Trainer misses).
+`MiniGameContext` gains `penalize(seconds:)` so a game can take time from the bank without ending (added for Aim Trainer misses; no current game uses it).

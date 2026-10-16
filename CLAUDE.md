@@ -20,7 +20,7 @@ iOS (iPhone, portrait, iOS 18+) SwiftUI game. You get a time bank and play rando
 - `LoopingGame/UI/Components/`:
   - `MiniGameScaffold(headline:)`: every game uses it
   - `PressButton`: fires on touch-down and supports `onRelease` for holds
-  - `NumberPad`: digits, optional shape keys, Delete/display/Confirm
+  - `NumberPad`: digits, an optional shape key left of 0, Delete/display/Confirm
   - `VerticalJoystick`: −1...1, springs back
   - `Theme`: colours and `Haptics`
 - `LoopingGame/UI/Screens/`:

@@ -11,10 +11,14 @@ enum MiniGameRegistry {
         JumperGame.descriptor,
         TargetPracticeGame.descriptor,
         SpotDifferenceGame.descriptor,
-        AimTrainerGame.descriptor,
         SpaceshipDefenseGame.descriptor,
         IceColdBeerGame.descriptor,
         RoadCrossingGame.descriptor,
+        NumberOrderGame.descriptor,
+        BaseballGame.descriptor,
+        IslandGolfGame.descriptor,
+        SandwichGame.descriptor,
+        PathfinderGame.descriptor,
     ]
 
     static func descriptor(for id: MiniGameID) -> MiniGameDescriptor {
