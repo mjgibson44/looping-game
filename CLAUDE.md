@@ -57,8 +57,11 @@ Minimal and flat. A game shows only what you need to play it, drawn with a few f
   - `Theme.failure`: what went wrong (a hit, a wrong answer, a lost state).
   - `Theme.warning`: at most one extra highlight, used sparingly.
   - `Theme.mutedInk`: guides, outlines and hints (dashed lines, aim lines, lane markings), often at reduced opacity.
-  - Opacity variants of these are fine. A game that needs several distinct colours to play (Piano keys, Picture Select, Spot the Difference) may use plain SwiftUI system colours (`.red`, `.blue`, …) as flat fills.
-- **Shapes:** circles, rounded rects, capsules, straight lines and simple polygons. A character or object is one shape, plus at most one small detail when you need it to read direction or state (an eye dot, a nose triangle). A car is a rounded rect. A player is a circle or a rounded square. A target is concentric circles.
+  - Opacity variants of these are fine. A game that needs several distinct colours to play (Piano keys, Picture Select, Sandwich) may use plain SwiftUI system colours (`.red`, `.blue`, …) as flat fills.
+  - When colour is the puzzle, it must work for colour-blind players: no red/green pairs, and each colour at its own brightness. Spot the Match uses ink plus four Okabe–Ito colours (yellow, sky blue, vermillion, deep blue); reuse that set.
+  - A scene may use a few flat, naturally coloured fills where they make it read instantly: water (Island Golf), snow and pine trees (Slalom). Keep it to flat shapes, with no gradients or shadows.
+- **Shapes:** circles, rounded rects, capsules, straight lines and simple polygons. An object is one shape, plus at most one small detail when you need it to read direction or state. A car is a rounded rect. A target is concentric circles.
+- **People** should read as people: a side-on stick figure (round head, line limbs, as in Jumper), or from above a head, shoulders and arms (Baseball's batter, Slalom's skier on two skis). Draw them in `Theme.accent`, inside the model's hitbox.
 - **Strokes:** one hairline weight (about 1.5pt, or `max(1.5, s * 0.04)` in a scaled canvas) for outlines and guides. Prefer fills over outlines.
 - **Motion:** keep the motion that shows gameplay (a hop, a swing, a fall). No particles, confetti, sparkles, trails or idle wobble.
 - **Controls:** `PressButton`, `NumberPad` and `VerticalJoystick` are flat. Do not restyle them per game.

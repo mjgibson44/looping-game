@@ -79,6 +79,20 @@ struct HomeView: View {
         .accessibilityLabel(label)
     }
 
+    /// Best win rate first; games not played yet go last, in registry order.
+    private var gamesByWinRate: [MiniGameDescriptor] {
+        let order = Dictionary(uniqueKeysWithValues: MiniGameRegistry.all.enumerated().map { ($1.id, $0) })
+        return MiniGameRegistry.all.sorted { a, b in
+            let rateA = stats[a.id]?.winRate ?? -1
+            let rateB = stats[b.id]?.winRate ?? -1
+            if rateA != rateB { return rateA > rateB }
+            let playsA = stats[a.id]?.plays ?? 0
+            let playsB = stats[b.id]?.plays ?? 0
+            if playsA != playsB { return playsA > playsB }
+            return order[a.id, default: 0] < order[b.id, default: 0]
+        }
+    }
+
     /// One row per game: plays, win rate and average time, from real runs.
     private var statsTable: some View {
         VStack(spacing: 0) {
@@ -87,7 +101,7 @@ struct HomeView: View {
             Divider()
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(MiniGameRegistry.all) { game in
+                    ForEach(gamesByWinRate) { game in
                         let entry = stats[game.id] ?? GameStats()
                         row(
                             game: game.id,

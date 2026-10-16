@@ -44,6 +44,8 @@ final class RunSession {
     /// Most recent mid-game penalty, for the HUD to flash.
     private(set) var flash: TimeFlash?
     private(set) var isNewBest = false
+    /// The player paused the run from the menu: the clock and the game are frozen.
+    private(set) var isPaused = false
     /// Every game played and the time bank over time, for the game over summary.
     private(set) var history: RunHistory
 
@@ -111,6 +113,18 @@ final class RunSession {
     func stopClock() {
         tickTask?.cancel()
         tickTask = nil
+    }
+
+    func pause() {
+        guard phase != .over, !isPaused else { return }
+        isPaused = true
+        stopClock()
+    }
+
+    func resume() {
+        guard isPaused else { return }
+        isPaused = false
+        startClock()
     }
 
     func advance(by dt: TimeInterval) {

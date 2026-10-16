@@ -7,6 +7,8 @@ struct RunHUD: View {
     let flash: RunSession.TimeFlash?
     /// Bar is full at this many seconds.
     var fullScale: TimeInterval = 30
+    /// Shows a pause button at the trailing edge when set.
+    var onPause: (() -> Void)?
 
     @State private var visibleFlash: RunSession.TimeFlash?
 
@@ -48,6 +50,18 @@ struct RunHUD: View {
                 .contentTransition(.numericText(value: Double(score)))
                 .animation(.spring, value: score)
                 .frame(minWidth: 60, alignment: .trailing)
+
+            if let onPause {
+                Button(action: onPause) {
+                    Image(systemName: "pause.fill")
+                        .font(.headline)
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 36, height: 32)
+                        .background(Capsule().fill(Theme.surface))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Pause")
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

@@ -17,7 +17,8 @@ struct RunView: View {
                 timeRemaining: session.timeRemaining,
                 score: session.score,
                 flash: session.flash,
-                fullScale: session.config.startingTime
+                fullScale: session.config.startingTime,
+                onPause: session.phase == .over || session.isPaused ? nil : { session.pause() }
             )
 
             ZStack {
@@ -27,8 +28,8 @@ struct RunView: View {
                     let isReady = session.phase == .ready
                     session.current.makeView(session.context())
                         .id(session.round)
-                        .environment(\.gameLoopPaused, isReady)
-                        .allowsHitTesting(!isReady)
+                        .environment(\.gameLoopPaused, isReady || session.isPaused)
+                        .allowsHitTesting(!isReady && !session.isPaused)
                         .overlay {
                             if isReady { ReadyBadge(game: session.current) }
                         }
@@ -52,6 +53,18 @@ struct RunView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(.easeOut(duration: 0.15), value: session.phase)
+            // Covers the game while paused, so a puzzle can't be studied with the clock stopped.
+            .overlay {
+                if session.isPaused {
+                    PauseMenu(
+                        onResume: { session.resume() },
+                        onRestart: playAgain,
+                        onHome: { session.stopClock(); onExit() }
+                    )
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: session.isPaused)
         }
         .background(AppBackground())
         .onAppear { session.startClock() }
@@ -75,6 +88,27 @@ extension RunView {
         session.stopClock()
         session = RunSession(config: config)
         session.startClock()
+    }
+}
+
+/// The pause menu: resume the run, start a new one, or leave for the home screen.
+private struct PauseMenu: View {
+    let onResume: () -> Void
+    let onRestart: () -> Void
+    let onHome: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Paused")
+                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                .padding(.bottom, 10)
+            PressButton(title: "Resume", systemImage: "play.fill", onPress: onResume)
+            PressButton(title: "Restart", systemImage: "arrow.counterclockwise", tint: Theme.mutedInk, onPress: onRestart)
+            PressButton(title: "Home", systemImage: "house.fill", tint: Theme.mutedInk, onPress: onHome)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
     }
 }
 
