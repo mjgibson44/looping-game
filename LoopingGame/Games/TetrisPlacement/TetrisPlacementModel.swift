@@ -14,9 +14,11 @@ struct TetrisPlacementModel {
 
     /// Rows per second during the hard-drop animation.
     static let fallSpeed = 80.0
-    /// A drop this soon after a sweep step uses the column before the step, which is where the
-    /// player saw the piece when they decided to tap (touch-to-screen latency).
-    static let dropGraceWindow = 0.07
+    /// A drop this soon after a sweep step uses the column before the step: one 60 Hz frame,
+    /// so a tap that arrives before the new column could have reached the screen still lands
+    /// where the player saw it. Any longer and a tap on a piece that is visibly in its new column
+    /// drops it back in the old one.
+    static let dropGraceWindow = 1.0 / 60.0
     /// Extra sweep steps the piece waits at a wall before bouncing back, so the edge
     /// columns are as easy to hit as the ones in the middle.
     static let wallPauseSteps = 1
