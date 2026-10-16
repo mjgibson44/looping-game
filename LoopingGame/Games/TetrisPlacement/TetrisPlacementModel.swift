@@ -17,6 +17,9 @@ struct TetrisPlacementModel {
     /// A drop this soon after a sweep step uses the column before the step, which is where the
     /// player saw the piece when they decided to tap (touch-to-screen latency).
     static let dropGraceWindow = 0.07
+    /// Extra sweep steps the piece waits at a wall before bouncing back, so the edge
+    /// columns are as easy to hit as the ones in the middle.
+    static let wallPauseSteps = 1
 
     let puzzle: TetrisPuzzle
     private(set) var board: TetrisBoard
@@ -34,6 +37,8 @@ struct TetrisPlacementModel {
     /// Column before the most recent sweep step, and how long ago that step happened.
     private var previousX: Int?
     private var timeSinceAdvance: Double = .infinity
+    /// Sweep steps left to wait at the wall before bouncing.
+    private var wallPause = 0
 
     init(puzzle: TetrisPuzzle) {
         self.puzzle = puzzle
@@ -87,17 +92,25 @@ struct TetrisPlacementModel {
         }
     }
 
-    /// Moves one column, bouncing off the walls.
+    /// Moves one column, pausing at the walls and then bouncing off them.
     mutating func advance(width: Int) {
         let maxX = TetrisPuzzle.width - width
         guard maxX > 0 else { return }
+        if wallPause > 0 {
+            wallPause -= 1
+            return
+        }
         var next = x + direction
         if next < 0 || next > maxX {
             direction = -direction
             next = x + direction
         }
-        previousX = x
+        let reachesWall = next == 0 || next == maxX
+        // A tap just as the piece reaches a wall is aimed at the wall: it's about to stay there,
+        // so don't pull the drop back a column the way the touch-latency grace normally does.
+        previousX = reachesWall ? nil : x
         timeSinceAdvance = 0
+        wallPause = reachesWall ? Self.wallPauseSteps : 0
         x = next
     }
 
@@ -150,6 +163,7 @@ struct TetrisPlacementModel {
         x = fromLeft ? 0 : TetrisPuzzle.width - current.width
         direction = fromLeft ? 1 : -1
         stepTimer = 0
+        wallPause = 0
         previousX = nil
         timeSinceAdvance = .infinity
         phase = .aiming

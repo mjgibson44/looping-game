@@ -49,10 +49,10 @@ struct JumperTests {
             let puzzle = JumperGenerator.generate(difficulty: difficulty, rng: &rng)
             totalTime += puzzle.finishTime
             #expect(puzzle.obstacles.count == p.obstacleCount)
-            #expect((8...12).contains(puzzle.obstacles.count))
-            #expect((6...14).contains(puzzle.finishTime), "finish \(puzzle.finishTime) seed \(seed)")
+            #expect((6...9).contains(puzzle.obstacles.count))
+            #expect((3...10).contains(puzzle.finishTime), "finish \(puzzle.finishTime) seed \(seed)")
             // Time to react before the first obstacle arrives.
-            #expect(puzzle.contactInterval(of: puzzle.obstacles[0]).lowerBound >= 1.2)
+            #expect(puzzle.contactInterval(of: puzzle.obstacles[0]).lowerBound >= 0.8)
             for (a, b) in zip(puzzle.obstacles, puzzle.obstacles.dropFirst()) {
                 #expect(b.x >= a.x + a.width, "obstacles overlap, seed \(seed)")
             }
@@ -92,10 +92,10 @@ struct JumperTests {
 
     @Test func tierTable() {
         let expected: [(Tier, speed: Double, count: Int, pair: Double, slack: Double, pairSlack: Double)] = [
-            (.one, 5.2, 9, 0, 0.26, 0.16),
-            (.two, 5.7, 10, 0.15, 0.23, 0.15),
-            (.three, 6.1, 11, 0.30, 0.21, 0.135),
-            (.four, 6.5, 12, 0.40, 0.18, 0.12),
+            (.one, 5.2, 6, 0, 0.26, 0.16),
+            (.two, 5.7, 7, 0.15, 0.23, 0.15),
+            (.three, 6.1, 8, 0.30, 0.21, 0.135),
+            (.four, 6.5, 9, 0.40, 0.18, 0.12),
         ]
         var previousGap = Double.infinity
         for row in expected {

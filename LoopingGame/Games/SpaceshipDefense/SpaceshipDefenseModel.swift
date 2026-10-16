@@ -36,11 +36,16 @@ struct SpaceshipDefenseModel {
     }
 
     static let explosionDuration = 0.45
+    /// Once the player clears the field, the next asteroid arrives this soon instead of on its
+    /// scheduled time, so fast shooting finishes the round faster.
+    static let clearedFieldBeat = 0.2
 
     let puzzle: SpaceshipDefensePuzzle
-    /// Slider value 0...1 (0 = up, clockwise).
+    /// Heading as a fraction of a turn in 0..<1 (0 = up, clockwise).
     private(set) var aim: Double = 0
     private(set) var time: Double = 0
+    /// Clock the spawn schedule runs on. It jumps ahead whenever the field is cleared early.
+    private(set) var spawnClock: Double = 0
     private(set) var asteroids: [Asteroid] = []
     private(set) var bullets: [Bullet] = []
     private(set) var explosions: [Explosion] = []
@@ -56,9 +61,16 @@ struct SpaceshipDefenseModel {
 
     var heading: Double { SpaceshipDefensePuzzle.heading(forAim: aim) }
 
+    /// Points the ship at `value` turns, wrapping round so the ship can spin endlessly.
     mutating func setAim(_ value: Double) {
         guard outcome == .playing else { return }
-        aim = min(max(value, 0), 1)
+        let wrapped = value.truncatingRemainder(dividingBy: 1)
+        aim = wrapped < 0 ? wrapped + 1 : wrapped
+    }
+
+    /// Rotates the ship by `turns` (positive is clockwise).
+    mutating func turn(by turns: Double) {
+        setAim(aim + turns)
     }
 
     mutating func step(dt: Double) {
@@ -67,7 +79,9 @@ struct SpaceshipDefenseModel {
             return
         }
         time += dt
+        spawnClock += dt
         ageExplosions(dt)
+        skipAheadIfCleared()
         spawnDue()
 
         for index in asteroids.indices {
@@ -102,8 +116,15 @@ struct SpaceshipDefenseModel {
         explosions.removeAll { $0.age >= Self.explosionDuration }
     }
 
+    /// After the first kill, an empty field brings the rest of the schedule forward (keeping
+    /// the gaps between the remaining asteroids) so the next one is at most a beat away.
+    private mutating func skipAheadIfCleared() {
+        guard destroyed > 0, asteroids.isEmpty, spawned < puzzle.count else { return }
+        spawnClock = max(spawnClock, puzzle.spawns[spawned].time - Self.clearedFieldBeat)
+    }
+
     private mutating func spawnDue() {
-        while spawned < puzzle.count, puzzle.spawns[spawned].time <= time {
+        while spawned < puzzle.count, puzzle.spawns[spawned].time <= spawnClock {
             let spawn = puzzle.spawns[spawned]
             asteroids.append(Asteroid(
                 id: spawned,

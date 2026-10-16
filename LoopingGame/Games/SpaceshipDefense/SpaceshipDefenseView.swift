@@ -22,7 +22,7 @@ struct SpaceshipDefenseView: View {
                         .frame(width: side, height: side)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
-                SpaceshipAimSlider(value: model.aim) { model.setAim($0) }
+                SpaceshipTurnSlider(aim: model.aim) { model.turn(by: $0) }
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in
@@ -129,35 +129,38 @@ struct SpaceshipDefenseView: View {
     }
 }
 
-/// Horizontal 0...1 slider that jumps to the touch immediately and follows the finger.
-/// The thumb shows the heading it maps to; arrows under the track mark up/right/down/left.
-private struct SpaceshipAimSlider: View {
-    let value: Double
-    let onChange: (Double) -> Void
+/// A spring-loaded turn control. Dragging the thumb sideways spins the ship (one track width is a
+/// full turn) and letting go springs the thumb back to the middle while the ship keeps its heading,
+/// so the ship can be spun round endlessly with repeated swipes. The thumb shows the ship's heading.
+private struct SpaceshipTurnSlider: View {
+    let aim: Double
+    let onTurn: (Double) -> Void
+
+    @State private var offset: CGFloat = 0
+    @State private var lastX: CGFloat?
 
     private let thumb: CGFloat = 44
-    private let marks: [(Double, String)] = [
-        (0, "arrow.up"), (0.25, "arrow.right"), (0.5, "arrow.down"), (0.75, "arrow.left"), (1, "arrow.up"),
-    ]
 
     var body: some View {
         GeometryReader { proxy in
             let usable = max(proxy.size.width - thumb, 1)
-            ZStack(alignment: .topLeading) {
+            let centre = proxy.size.width / 2
+            ZStack {
                 Capsule()
                     .fill(Theme.surface)
                     .overlay(Capsule().stroke(Theme.surfaceStrong, lineWidth: 2))
                     .frame(height: 14)
                     .padding(.horizontal, thumb / 2 - 7)
-                    .position(x: proxy.size.width / 2, y: thumb / 2)
 
-                ForEach(marks.indices, id: \.self) { index in
-                    let mark = marks[index]
-                    Image(systemName: mark.1)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.mutedInk)
-                        .position(x: thumb / 2 + mark.0 * usable, y: thumb + 12)
+                HStack {
+                    Image(systemName: "arrow.counterclockwise")
+                    Spacer()
+                    Image(systemName: "arrow.clockwise")
                 }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.mutedInk)
+                .padding(.horizontal, 2)
+                .offset(y: thumb / 2 + 12)
 
                 Circle()
                     .fill(Theme.accent)
@@ -165,18 +168,27 @@ private struct SpaceshipAimSlider: View {
                         Image(systemName: "location.north.fill")
                             .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(.white)
-                            .rotationEffect(.degrees(value * 360))
+                            .rotationEffect(.degrees(aim * 360))
                     )
                     .frame(width: thumb, height: thumb)
-                    .position(x: thumb / 2 + value * usable, y: thumb / 2)
+                    .offset(x: offset)
             }
+            .frame(width: proxy.size.width, height: thumb)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
-                        onChange(min(max((drag.location.x - thumb / 2) / usable, 0), 1))
+                        let x = drag.location.x
+                        if let lastX { onTurn(Double((x - lastX) / usable)) }
+                        lastX = x
+                        offset = min(max(drag.translation.width, -usable / 2), usable / 2)
+                    }
+                    .onEnded { _ in
+                        lastX = nil
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { offset = 0 }
                     }
             )
+            .position(x: centre, y: thumb / 2)
         }
         .frame(height: thumb + 24)
     }
