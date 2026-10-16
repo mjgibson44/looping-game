@@ -33,11 +33,11 @@ struct SkiTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SkiGenerator.params(for: $0) }
-        #expect(rows.map(\.speed) == [3.0, 3.6, 4.2, 4.8])
-        #expect(rows.map(\.gateCount) == [6, 7, 8, 9])
-        #expect(rows.map(\.opening) == [1.7, 1.45, 1.25, 1.05])
-        #expect(rows.map(\.obstacleCount) == [7, 12, 22, 32])
-        #expect(rows.map(\.corridorMargin) == [0.45, 0.4, 0.34, 0.3])
+        #expect(rows.map(\.speed) == [4.2, 4.8, 5.4, 6.0])
+        #expect(rows.map(\.gateCount) == [8, 9, 10, 11])
+        #expect(rows.map(\.opening) == [1.25, 1.1, 0.95, 0.85])
+        #expect(rows.map(\.obstacleCount) == [18, 26, 34, 42])
+        #expect(rows.map(\.corridorMargin) == [0.32, 0.28, 0.25, 0.22])
         #expect(SkiGenerator.params(difficulty: Tier.four.difficulty) == rows[3])
         #expect(SkiGenerator.params(difficulty: 0) == rows[0])
         for tier in Tier.allCases {
@@ -58,8 +58,8 @@ struct SkiTests {
     @Test func generatorMatchesPythonReference() {
         // Gate positions from the Python port used to verify the tuning (seed 7, tier 1).
         let expected: [(Double, Double)] = [
-            (3.955036, 5.1), (1.914267, 10.260685), (4.048423, 14.835173),
-            (2.018932, 19.306005), (4.2114, 24.519892), (1.786116, 29.647499),
+            (3.808394, 7.14), (1.973779, 12.285799), (3.964038, 16.747702), (2.14822, 21.088673),
+            (4.235666, 26.296541), (1.760193, 31.403749), (4.178661, 35.946428), (2.027779, 40.854723),
         ]
         let gates = puzzle(seed: 7, difficulty: 0.35).gates
         #expect(gates.count == expected.count)

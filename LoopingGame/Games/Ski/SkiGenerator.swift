@@ -17,7 +17,7 @@ enum SkiTuning {
     static let minX = 0.55
     static let maxX = width - 0.55
     /// The skier slides toward the target no faster than this (units/s).
-    static let maxLateralSpeed = 3.6
+    static let maxLateralSpeed = 4.4
     /// The course never needs more than this fraction of `maxLateralSpeed` along the racing line.
     static let reachFraction = 0.6
     /// A gate counts when the skier's centre is at least this far inside the poles.
@@ -180,14 +180,14 @@ enum SkiGenerator {
     static func params(for tier: Tier) -> Params {
         //               speed  gates  open  gap         offset      obst  corridor  same
         tier.pick(
-            /* tier 1 */ Params(speed: 3.0, gateCount: 6, opening: 1.7, gapTime: 1.45...1.75, offset: 0.95...1.25,
-                                obstacleCount: 7, corridorMargin: 0.45, sameSideChance: 0),
-            /* tier 2 */ Params(speed: 3.6, gateCount: 7, opening: 1.45, gapTime: 1.3...1.6, offset: 0.9...1.35,
-                                obstacleCount: 12, corridorMargin: 0.4, sameSideChance: 0.1),
-            /* tier 3 */ Params(speed: 4.2, gateCount: 8, opening: 1.25, gapTime: 1.2...1.45, offset: 0.85...1.45,
-                                obstacleCount: 22, corridorMargin: 0.34, sameSideChance: 0.15),
-            /* tier 4 */ Params(speed: 4.8, gateCount: 9, opening: 1.05, gapTime: 1.05...1.3, offset: 0.8...1.4,
-                                obstacleCount: 32, corridorMargin: 0.3, sameSideChance: 0.2)
+            /* tier 1 */ Params(speed: 4.2, gateCount: 8, opening: 1.25, gapTime: 1.0...1.25, offset: 0.8...1.3,
+                                obstacleCount: 18, corridorMargin: 0.32, sameSideChance: 0.1),
+            /* tier 2 */ Params(speed: 4.8, gateCount: 9, opening: 1.1, gapTime: 0.95...1.15, offset: 0.75...1.4,
+                                obstacleCount: 26, corridorMargin: 0.28, sameSideChance: 0.15),
+            /* tier 3 */ Params(speed: 5.4, gateCount: 10, opening: 0.95, gapTime: 0.85...1.05, offset: 0.7...1.45,
+                                obstacleCount: 34, corridorMargin: 0.25, sameSideChance: 0.2),
+            /* tier 4 */ Params(speed: 6.0, gateCount: 11, opening: 0.85, gapTime: 0.8...0.95, offset: 0.65...1.4,
+                                obstacleCount: 42, corridorMargin: 0.22, sameSideChance: 0.25)
         )
     }
 
