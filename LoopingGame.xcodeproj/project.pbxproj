@@ -90,6 +90,7 @@
 			buildConfigurationList = 08A84B80AAF4D60D17D0C06A /* Build configuration list for PBXNativeTarget "LoopingGame" */;
 			buildPhases = (
 				2292B57BA6C942B1F5CFB112 /* Sources */,
+				7A1C0E5F3B2D4A6E8F9B0C1D /* Resources */,
 			);
 			buildRules = (
 			);
@@ -139,6 +140,16 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7A1C0E5F3B2D4A6E8F9B0C1D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		2292B57BA6C942B1F5CFB112 /* Sources */ = {

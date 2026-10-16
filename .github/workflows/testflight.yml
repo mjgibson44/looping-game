@@ -37,6 +37,8 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/keys"
           echo "ASC_KEY_PATH=$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+          # altool looks for AuthKey_<id>.p8 in this folder.
+          echo "API_PRIVATE_KEYS_DIR=$RUNNER_TEMP/keys" >> "$GITHUB_ENV"
           printf '%s' "$ASC_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
 
       - name: Run unit tests
@@ -55,6 +57,7 @@ jobs:
         run: |
           # Same scheme as Frets 2 Keys; the offset leaves room for builds uploaded by hand from Xcode.
           BUILD_NUMBER=$(( GITHUB_RUN_NUMBER + 100 ))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           echo "Build number: $BUILD_NUMBER"
           xcodebuild archive \
             -project LoopingGame.xcodeproj -scheme LoopingGame -configuration Release \
@@ -67,7 +70,7 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             -quiet
 
-      - name: Upload to App Store Connect
+      - name: Export
         run: |
           xcodebuild -exportArchive \
             -archivePath build/LoopingGame.xcarchive \
@@ -77,6 +80,21 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Check the app bundle
+        run: |
+          # The icon and privacy manifest only ship if the target has a Resources build phase.
+          for f in Assets.car PrivacyInfo.xcprivacy; do
+            unzip -l build/export/*.ipa | grep -q "LoopingGame.app/$f" || { echo "::error::$f is missing from the app bundle"; exit 1; }
+          done
+
+      # Xcode's built-in upload fails with "Cannot verify client's JWT headers" for this key,
+      # so upload the exported .ipa with altool instead (same as Frets 2 Keys).
+      - name: Upload to App Store Connect
+        run: |
+          xcrun altool --upload-app -f "$(ls build/export/*.ipa)" -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          echo "Uploaded build $BUILD_NUMBER" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove API key
         if: always()

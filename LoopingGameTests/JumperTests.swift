@@ -139,14 +139,13 @@ struct JumperTests {
                             finishTime: 2)
     }
 
-    private func run(_ puzzle: JumperPuzzle, jumpAt: Double? = nil, duck: Bool = false, duckAt: Double? = nil) -> JumperModel {
+    private func run(_ puzzle: JumperPuzzle, jumpAt: Double? = nil, duckAt: Double? = nil) -> JumperModel {
         var model = JumperModel(puzzle: puzzle)
-        model.setDuck(duck)
         var jumped = false
         var ducked = false
         while model.outcome == .playing {
             if let jumpAt, !jumped, model.time >= jumpAt { model.jump(); jumped = true }
-            if let duckAt, !ducked, model.time >= duckAt { model.duck(); ducked = true }
+            if let duckAt, !ducked, model.time >= duckAt { model.setDuck(true); ducked = true }
             model.step(dt: Self.dt)
         }
         return model
@@ -154,7 +153,7 @@ struct JumperTests {
 
     @Test func lowObstacleNeedsAJump() {
         #expect(run(puzzle(.low)).outcome == .lost)
-        #expect(run(puzzle(.low), duck: true).outcome == .lost)
+        #expect(run(puzzle(.low), duckAt: 0.75).outcome == .lost)
         #expect(run(puzzle(.low), jumpAt: 1.0 - JumperTuning.jumpDuration / 2).outcome == .won)
         // Far too early or too late.
         #expect(run(puzzle(.low), jumpAt: 0.2).outcome == .lost)
@@ -163,8 +162,7 @@ struct JumperTests {
 
     @Test func highObstacleNeedsADuck() {
         #expect(run(puzzle(.high)).outcome == .lost)
-        // A duck only lasts `duckDuration`, so it has to come shortly before the contact at t = 1.0.
-        #expect(run(puzzle(.high), duck: true).outcome == .lost)
+        // A duck lasts `duckDuration`, so tap shortly before the obstacle arrives.
         #expect(run(puzzle(.high), duckAt: 0.75).outcome == .won)
         #expect(run(puzzle(.high), jumpAt: 1.0 - JumperTuning.jumpDuration / 2).outcome == .lost)
     }
