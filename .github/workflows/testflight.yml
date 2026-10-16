@@ -81,6 +81,13 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
+      - name: Check the app bundle
+        run: |
+          # The icon and privacy manifest only ship if the target has a Resources build phase.
+          for f in Assets.car PrivacyInfo.xcprivacy; do
+            unzip -l build/export/*.ipa | grep -q "LoopingGame.app/$f" || { echo "::error::$f is missing from the app bundle"; exit 1; }
+          done
+
       # Xcode's built-in upload fails with "Cannot verify client's JWT headers" for this key,
       # so upload the exported .ipa with altool instead (same as Frets 2 Keys).
       - name: Upload to App Store Connect
