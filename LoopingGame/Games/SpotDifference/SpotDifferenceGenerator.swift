@@ -36,7 +36,7 @@ struct SpotDifferencePuzzle {
 
 enum SpotDifferenceGenerator {
     /// Size of the full palette the view knows how to draw.
-    static let paletteSize = 6
+    static let paletteSize = 5
 
     struct Parameters: Equatable {
         /// How many palette colours are used this round.
@@ -71,10 +71,10 @@ enum SpotDifferenceGenerator {
     static func parameters(for tier: Tier) -> Parameters {
         //                        colours  rings  oneRing  permutation  other
         let row: (Int, Int, Double, Double, Double) = tier.pick(
-            /* tier 1 */          (5,      3,     0.37,    0.33,        0.30),
-            /* tier 2 */          (5,      3,     0.45,    0.32,        0.235),
-            /* tier 3 */          (6,      3,     0.55,    0.31,        0.175),
-            /* tier 4 */          (6,      4,     0.60,    0.30,        0.10)
+            /* tier 1 */          (4,      3,     0.37,    0.33,        0.30),
+            /* tier 2 */          (4,      3,     0.45,    0.32,        0.235),
+            /* tier 3 */          (5,      3,     0.55,    0.31,        0.175),
+            /* tier 4 */          (5,      4,     0.60,    0.30,        0.10)
         )
         return Parameters(
             colorCount: row.0, ringCount: row.1, oneRingWeight: row.2, permutationWeight: row.3, otherWeight: row.4

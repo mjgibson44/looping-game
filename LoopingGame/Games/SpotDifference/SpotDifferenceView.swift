@@ -1,9 +1,16 @@
 import SwiftUI
 
-/// Ring colours. Plain system colours spread across hue and luminance (light yellow/white, mid red/green,
-/// dark blue/purple) so neighbours stay distinguishable even for most colour-blind players.
+/// Ring colours, chosen to stay distinct with any common colour blindness: no red/green pair, and every
+/// colour sits at its own brightness (ink, yellow, sky blue, vermillion, deep blue from the Okabe–Ito set),
+/// so they can be told apart by lightness alone. Ink is black in light mode and white in dark mode.
 enum SpotDifferencePalette {
-    static let colors: [Color] = [.red, .yellow, .blue, .green, .purple, .white]
+    static let colors: [Color] = [
+        Theme.ink,
+        Color(red: 0.94, green: 0.89, blue: 0.26),
+        Color(red: 0.34, green: 0.71, blue: 0.91),
+        Color(red: 0.84, green: 0.37, blue: 0.0),
+        Color(red: 0.0, green: 0.45, blue: 0.70),
+    ]
 }
 
 struct SpotDifferenceRings: View {
@@ -19,8 +26,8 @@ struct SpotDifferenceRings: View {
                     let side = size * CGFloat(count - index) / CGFloat(count)
                     Circle()
                         .fill(SpotDifferencePalette.colors[color])
-                        // A faint hairline so white and yellow rings keep their edge on a light tile.
-                        .overlay(Circle().strokeBorder(Color.black.opacity(0.25), lineWidth: 1))
+                        // A thin gap between rings, so each ring's edge reads without relying on colour.
+                        .overlay(Circle().strokeBorder(Theme.background, lineWidth: 1.5))
                         .frame(width: side, height: side)
                 }
             }
