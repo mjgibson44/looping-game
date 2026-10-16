@@ -34,9 +34,9 @@ struct BaseballTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { BaseballGenerator.settings(for: $0) }
-        #expect(rows.map(\.hitsNeeded) == [3, 3, 4, 4])
-        #expect(rows.map(\.window) == [0.085, 0.075, 0.068, 0.06])
-        #expect(rows.map(\.changeupChance) == [0, 0.25, 0.3, 0.35])
+        #expect(rows.map(\.hitsNeeded) == [1, 1, 1, 1])
+        #expect(rows.map(\.window) == [0.05, 0.044, 0.038, 0.034])
+        #expect(rows.map(\.changeupChance) == [0, 0.3, 0.35, 0.4])
         #expect(rows.map(\.curveChance) == [0, 0, 0.3, 0.4])
     }
 
@@ -97,6 +97,39 @@ struct BaseballTests {
         #expect(late.hits == 0)
     }
 
+    @Test func slightlyMistimedContactFoulsAndCountsAsAStrike() {
+        let p = puzzle(seed: 2, difficulty: 0.35)
+        for offset in [-p.window * 1.5, p.window * 1.5] {
+            var model = BaseballModel(puzzle: p)
+            while model.result == nil {
+                if model.canSwing, model.pitchTime >= model.pitch.arrival - BaseballModel.contactDelay + offset {
+                    model.swing()
+                }
+                model.step(dt: Self.dt)
+            }
+            guard case .foul = model.result else {
+                Issue.record("expected a foul at offset \(offset), got \(String(describing: model.result))")
+                continue
+            }
+            #expect(model.strikes == 1 && model.hits == 0)
+            for _ in 0..<30 { model.step(dt: Self.dt) }
+            // Foul balls fly outside the foul lines.
+            let ball = model.battedBall!
+            let angle = atan2(ball.x - 0.5, BaseballPuzzle.contactY - ball.y)
+            #expect(abs(angle) > BaseballModel.foulLineAngle)
+        }
+    }
+
+    @Test func fairHitsStayInsideTheFoulLines() {
+        for timing in stride(from: -1.0, through: 1.0, by: 0.1) {
+            #expect(abs(BaseballModel.sprayAngle(timing: timing)) < BaseballModel.foulLineAngle)
+        }
+        for timing in stride(from: 1.01, through: BaseballModel.foulWindowFactor, by: 0.1) {
+            #expect(abs(BaseballModel.sprayAngle(timing: timing)) > BaseballModel.foulLineAngle)
+            #expect(abs(BaseballModel.sprayAngle(timing: -timing)) > BaseballModel.foulLineAngle)
+        }
+    }
+
     @Test func notSwingingIsAStrike() {
         var model = BaseballModel(puzzle: puzzle(seed: 3, difficulty: 0.35))
         while model.result == nil { model.step(dt: Self.dt) }
@@ -153,7 +186,7 @@ struct BaseballTests {
             }
             let average = total / 100
             print("Baseball tier \(tier.rawValue) perfect-batter average \(average)s")
-            #expect(average > 5 && average < 14)
+            #expect(average > 1 && average < 4)
         }
     }
 }

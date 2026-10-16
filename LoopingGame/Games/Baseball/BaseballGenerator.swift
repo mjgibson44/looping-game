@@ -45,12 +45,13 @@ enum BaseballGenerator {
         let changeupChance: Double
         /// Share of pitches that curve sideways (cosmetic, but distracting).
         let curveChance: Double
-        /// Timing window in seconds either side of perfect.
+        /// Timing window in seconds either side of perfect for a fair hit. Contact up to
+        /// `BaseballModel.foulWindowFactor` times further off fouls the ball away.
         let window: Double
     }
 
     static let strikesAllowed = 3
-    static let windup = 0.7...1.3
+    static let windup = 0.45...0.85
     static let changeupFactor = 1.4
     static let curveDrift = 0.06...0.12
 
@@ -60,10 +61,10 @@ enum BaseballGenerator {
     static func settings(for tier: Tier) -> Settings {
         //               hits  fastball      changeups  curves  window
         tier.pick(
-            /* tier 1 */ Settings(hitsNeeded: 3, fastball: 0.95...1.2, changeupChance: 0, curveChance: 0, window: 0.085),
-            /* tier 2 */ Settings(hitsNeeded: 3, fastball: 0.8...1.05, changeupChance: 0.25, curveChance: 0, window: 0.075),
-            /* tier 3 */ Settings(hitsNeeded: 4, fastball: 0.7...0.95, changeupChance: 0.3, curveChance: 0.3, window: 0.068),
-            /* tier 4 */ Settings(hitsNeeded: 4, fastball: 0.6...0.85, changeupChance: 0.35, curveChance: 0.4, window: 0.06)
+            /* tier 1 */ Settings(hitsNeeded: 1, fastball: 0.6...0.75, changeupChance: 0, curveChance: 0, window: 0.05),
+            /* tier 2 */ Settings(hitsNeeded: 1, fastball: 0.52...0.66, changeupChance: 0.3, curveChance: 0, window: 0.044),
+            /* tier 3 */ Settings(hitsNeeded: 1, fastball: 0.46...0.6, changeupChance: 0.35, curveChance: 0.3, window: 0.038),
+            /* tier 4 */ Settings(hitsNeeded: 1, fastball: 0.4...0.52, changeupChance: 0.4, curveChance: 0.4, window: 0.034)
         )
     }
 

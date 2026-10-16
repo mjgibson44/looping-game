@@ -1,7 +1,9 @@
 import Foundation
 
 /// A top-down at-bat. Each pitch winds up, flies at the plate, and is resolved as a hit (the
-/// bat's contact moment lands inside the timing window) or a strike (a miss, or no swing).
+/// bat's contact moment lands inside the timing window, so the ball goes fair), a foul (contact,
+/// but early or late enough that it goes foul) or a strike (a miss, or no swing). Fouls count
+/// as strikes.
 /// Deterministic for a given sequence of `step(dt:)` and `swing()` calls.
 struct BaseballModel {
     enum Outcome: Equatable { case playing, won, lost }
@@ -9,6 +11,8 @@ struct BaseballModel {
     enum Result: Equatable {
         /// `timing` is the contact error over the window: −1 (early) ... 1 (late).
         case hit(timing: Double)
+        /// Contact outside the fair window. `timing` is still the error over the window, so |timing| > 1.
+        case foul(timing: Double)
         case strike
     }
 
@@ -17,10 +21,16 @@ struct BaseballModel {
     /// The bat is square across the plate at this fraction of the swing.
     static let contactFraction = 0.45
     static var contactDelay: Double { swingDuration * contactFraction }
-    /// Pause after each pitch resolves, while the hit ball flies or the strike sinks in.
-    static let resultDuration = 0.85
-    /// Hits are pulled or pushed by up to this angle from straight up the middle (radians).
-    static let maxSprayAngle = 50.0 * Double.pi / 180
+    /// Pause after a strike or foul before the next pitch.
+    static let resultDuration = 0.45
+    /// Pause after a fair hit, while the ball flies, before the at-bat ends.
+    static let hitResultDuration = 0.8
+    /// Contact this many fair windows either side of perfect still touches the ball, but fouls it off.
+    static let foulWindowFactor = 2.0
+    /// The foul lines are this far either side of straight up the middle (radians).
+    static let foulLineAngle = Double.pi / 4
+    /// The widest a foul ball flies from straight up the middle (radians).
+    static let maxFoulAngle = 80.0 * Double.pi / 180
 
     /// Bat geometry in field units: the hands pivot beside the plate.
     static let batPivot = (x: 0.36, y: 0.82)
@@ -66,17 +76,38 @@ struct BaseballModel {
 
     /// Where the pitched ball is, or nil before release or once it has been hit.
     var pitchedBall: (x: Double, y: Double)? {
-        if case .hit = result { return nil }
+        if contactTiming != nil { return nil }
         guard let p = ballProgress else { return nil }
         return Self.pitchPosition(p, drift: pitch.drift)
     }
 
+    /// Contact timing over the fair window, for a hit or a foul.
+    var contactTiming: Double? {
+        switch result {
+        case .hit(let timing), .foul(let timing): timing
+        default: nil
+        }
+    }
+
+    /// Spray angle from straight up the middle for a contact timing: fair inside ±1, foul beyond.
+    static func sprayAngle(timing: Double) -> Double {
+        let magnitude = abs(timing)
+        let angle: Double
+        if magnitude <= 1 {
+            angle = magnitude * foulLineAngle * 0.9
+        } else {
+            let past = min((magnitude - 1) / (foulWindowFactor - 1), 1)
+            angle = foulLineAngle + 0.08 + past * (maxFoulAngle - foulLineAngle - 0.08)
+        }
+        return timing < 0 ? -angle : angle
+    }
+
     /// Where the batted ball is while it flies away.
     var battedBall: (x: Double, y: Double)? {
-        guard case .hit(let timing) = result else { return nil }
+        guard let timing = contactTiming else { return nil }
         let contact = Self.pitchPosition(1, drift: pitch.drift)
-        let angle = timing * Self.maxSprayAngle
-        let speed = 1.2 + 0.8 * (1 - abs(timing))
+        let angle = Self.sprayAngle(timing: timing)
+        let speed = 1.2 + 0.8 * (1 - min(abs(timing), 1))
         let distance = speed * resultTime
         return (contact.x + sin(angle) * distance, contact.y - cos(angle) * distance)
     }
@@ -104,9 +135,10 @@ struct BaseballModel {
     mutating func step(dt: Double) {
         guard outcome == .playing else { return }
         time += dt
-        if result != nil {
+        if let result {
             resultTime += dt
-            if resultTime >= Self.resultDuration { finishPitch() }
+            let pause = if case .hit = result { Self.hitResultDuration } else { Self.resultDuration }
+            if resultTime >= pause { finishPitch() }
             return
         }
         pitchTime += dt
@@ -116,6 +148,11 @@ struct BaseballModel {
             if abs(error) <= puzzle.window {
                 hits += 1
                 result = .hit(timing: error / puzzle.window)
+                return
+            }
+            if abs(error) <= puzzle.window * Self.foulWindowFactor {
+                strikes += 1
+                result = .foul(timing: error / puzzle.window)
                 return
             }
         }
