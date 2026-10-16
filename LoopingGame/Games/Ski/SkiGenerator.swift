@@ -184,10 +184,10 @@ enum SkiGenerator {
                                 obstacleCount: 18, corridorMargin: 0.32, sameSideChance: 0.1),
             /* tier 2 */ Params(speed: 4.8, gateCount: 9, opening: 1.1, gapTime: 0.95...1.15, offset: 0.75...1.4,
                                 obstacleCount: 26, corridorMargin: 0.28, sameSideChance: 0.15),
-            /* tier 3 */ Params(speed: 5.4, gateCount: 10, opening: 0.95, gapTime: 0.85...1.05, offset: 0.7...1.45,
-                                obstacleCount: 34, corridorMargin: 0.25, sameSideChance: 0.2),
-            /* tier 4 */ Params(speed: 6.0, gateCount: 11, opening: 0.85, gapTime: 0.8...0.95, offset: 0.65...1.4,
-                                obstacleCount: 42, corridorMargin: 0.22, sameSideChance: 0.25)
+            /* tier 3 */ Params(speed: 5.4, gateCount: 10, opening: 1.05, gapTime: 0.9...1.1, offset: 0.7...1.3,
+                                obstacleCount: 32, corridorMargin: 0.34, sameSideChance: 0.2),
+            /* tier 4 */ Params(speed: 6.0, gateCount: 11, opening: 1.0, gapTime: 0.85...1.0, offset: 0.65...1.2,
+                                obstacleCount: 38, corridorMargin: 0.34, sameSideChance: 0.25)
         )
     }
 
