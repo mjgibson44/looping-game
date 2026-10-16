@@ -63,7 +63,7 @@ struct GameOverView: View {
     }
 }
 
-/// Time left over play time. Dots mark each game's result, dashed lines mark each new tier.
+/// Time left over play time, as a bare line.
 private struct TimeBankChart: View {
     let history: RunHistory
 
@@ -71,41 +71,21 @@ private struct TimeBankChart: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Time left")
                 .font(.headline)
-            Chart {
-                ForEach(history.bankSamples) { sample in
-                    AreaMark(x: .value("Played", sample.playTime), y: .value("Time left", sample.bank))
-                        .foregroundStyle(Theme.accent.opacity(0.15))
-                    LineMark(x: .value("Played", sample.playTime), y: .value("Time left", sample.bank))
-                        .foregroundStyle(Theme.accent)
-                }
-                ForEach(history.tierStarts) { start in
-                    RuleMark(x: .value("Played", start.playTime))
-                        .foregroundStyle(Theme.warning.opacity(0.6))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                        .annotation(position: .top, alignment: .leading) {
-                            Text("T\(start.tier.rawValue)")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Theme.warning)
-                        }
-                }
-                ForEach(history.rounds) { round in
-                    PointMark(x: .value("Played", round.endedAt), y: .value("Time left", round.bankAfter))
-                        .foregroundStyle(round.outcome.color)
-                        .symbolSize(30)
-                }
+            Chart(history.bankSamples) { sample in
+                LineMark(x: .value("Played", sample.playTime), y: .value("Time left", sample.bank))
+                    .foregroundStyle(Theme.accent)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             }
             .chartXScale(domain: 0...max(history.playTime, 1))
             .chartXAxis {
-                AxisMarks { value in
-                    AxisGridLine()
+                AxisMarks(values: .automatic(desiredCount: 3)) { value in
                     AxisValueLabel {
                         if let seconds = value.as(Double.self) { Text(GameOverView.clock(seconds)) }
                     }
                 }
             }
             .chartYAxis {
-                AxisMarks { value in
-                    AxisGridLine()
+                AxisMarks(values: .automatic(desiredCount: 3)) { value in
                     AxisValueLabel {
                         if let seconds = value.as(Double.self) { Text("\(Int(seconds))s") }
                     }

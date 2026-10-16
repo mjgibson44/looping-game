@@ -37,9 +37,9 @@ enum JumperTuning {
     static let hitInset = 0.1
 
     /// Seconds before the first obstacle reaches the player.
-    static let leadIn = 1.5
+    static let leadIn = 1.1
     /// Seconds after the last obstacle clears before the level counts as won.
-    static let finishMargin = 0.4
+    static let finishMargin = 0.2
 }
 
 enum JumperObstacleKind: Equatable {
@@ -93,18 +93,18 @@ enum JumperGenerator {
     /// ┌──────┬───────┬───────────┬────────┬───────┬────────────┬────────────┐
     /// │ Tier │ Speed │ Obstacles │ Pair % │ Slack │ Pair slack │ Extra gap  │
     /// ├──────┼───────┼───────────┼────────┼───────┼────────────┼────────────┤
-    /// │  1   │  5.2  │     9     │  0     │ 0.26  │   0.16     │ 0.13–0.45  │
-    /// │  2   │  5.7  │    10     │  0.15  │ 0.23  │   0.15     │ 0.09–0.41  │
-    /// │  3   │  6.1  │    11     │  0.30  │ 0.21  │   0.135    │ 0.05–0.36  │
-    /// │  4   │  6.5  │    12     │  0.40  │ 0.18  │   0.12     │ 0.00–0.30  │
+    /// │  1   │  5.2  │     6     │  0     │ 0.26  │   0.16     │ 0.10–0.35  │
+    /// │  2   │  5.7  │     7     │  0.15  │ 0.23  │   0.15     │ 0.07–0.30  │
+    /// │  3   │  6.1  │     8     │  0.30  │ 0.21  │   0.135    │ 0.04–0.26  │
+    /// │  4   │  6.5  │     9     │  0.40  │ 0.18  │   0.12     │ 0.00–0.22  │
     /// └──────┴───────┴───────────┴────────┴───────┴────────────┴────────────┘
-    /// Extra gap is the old continuous lerp (0.2...0.55 → 0...0.3) evaluated at each tier's difficulty.
+    /// The level length is fixed by the scroll, so the obstacle count sets how long a round takes.
     static func params(for tier: Tier) -> Params {
         tier.pick(
-            Params(speed: 5.2, obstacleCount: 9, pairChance: 0, slack: 0.26, pairSlack: 0.16, extraGap: 0.13...0.45),
-            Params(speed: 5.7, obstacleCount: 10, pairChance: 0.15, slack: 0.23, pairSlack: 0.15, extraGap: 0.09...0.41),
-            Params(speed: 6.1, obstacleCount: 11, pairChance: 0.30, slack: 0.21, pairSlack: 0.135, extraGap: 0.05...0.36),
-            Params(speed: 6.5, obstacleCount: 12, pairChance: 0.40, slack: 0.18, pairSlack: 0.12, extraGap: 0...0.30)
+            Params(speed: 5.2, obstacleCount: 6, pairChance: 0, slack: 0.26, pairSlack: 0.16, extraGap: 0.10...0.35),
+            Params(speed: 5.7, obstacleCount: 7, pairChance: 0.15, slack: 0.23, pairSlack: 0.15, extraGap: 0.07...0.30),
+            Params(speed: 6.1, obstacleCount: 8, pairChance: 0.30, slack: 0.21, pairSlack: 0.135, extraGap: 0.04...0.26),
+            Params(speed: 6.5, obstacleCount: 9, pairChance: 0.40, slack: 0.18, pairSlack: 0.12, extraGap: 0...0.22)
         )
     }
 

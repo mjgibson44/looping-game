@@ -3,13 +3,13 @@ import Foundation
 /// One round of Spaceship Defense: when and where each asteroid appears, plus the gun tuning.
 ///
 /// Geometry is in abstract units: the ship sits at the origin and the play area is a disc of
-/// radius `playRadius` (1). Directions are expressed as an **aim** in 0...1, which is exactly the
-/// slider value: 0 points up, 0.25 right, 0.5 down, 0.75 left, 1 up again (clockwise on screen).
+/// radius `playRadius` (1). Directions are expressed as an **aim** in 0..<1, a fraction of a turn:
+/// 0 points up, 0.25 right, 0.5 down, 0.75 left (clockwise on screen).
 struct SpaceshipDefensePuzzle: Equatable {
     struct Spawn: Equatable {
         /// Seconds from the start of the round.
         let time: Double
-        /// Direction the asteroid comes from, as a slider value in 0..<1.
+        /// Direction the asteroid comes from, as an aim in 0..<1.
         let aim: Double
         /// Inward drift speed (units per second).
         let speed: Double
@@ -32,7 +32,7 @@ struct SpaceshipDefensePuzzle: Equatable {
     static let playRadius = 1.0
     static let shipRadius = 0.07
     static let bulletRadius = 0.025
-    /// Assumed human slider speed used to guarantee survivable spawns: 1 slider width (360°) per second.
+    /// Assumed human turning speed used to guarantee survivable spawns: 360° per second.
     static let assumedTurnRate = 1.0
     /// Extra slack added on top of the strict turn + fire + bullet-flight time between arrivals.
     static let reactionMargin = 0.15
@@ -53,9 +53,9 @@ struct SpaceshipDefensePuzzle: Equatable {
 
     /// The minimum gap between two consecutive arrivals so that a player turning at
     /// `assumedTurnRate` can always line up and destroy the second after dealing with the first.
-    /// Uses the straight (non-wrapping) slider distance because the control is a linear slider.
+    /// The ship turns either way, so this uses the shorter way round.
     func requiredGap(from a: Double, to b: Double) -> Double {
-        abs(b - a) / Self.assumedTurnRate + fireInterval + bulletRange / bulletSpeed + Self.reactionMargin
+        Self.circularDistance(a, b) / Self.assumedTurnRate + fireInterval + bulletRange / bulletSpeed + Self.reactionMargin
     }
 
     /// Screen-space heading in radians for an aim value (y axis pointing down, so this rotates clockwise).
@@ -73,8 +73,8 @@ struct SpaceshipDefensePuzzle: Equatable {
 enum SpaceshipDefenseGenerator {
     /// Delay before the first asteroid appears.
     static let leadIn = 0.2
-    static let fireInterval = 0.28
-    static let bulletSpeed = 2.2
+    static let fireInterval = 0.22
+    static let bulletSpeed = 3.0
     static let bulletRange = 0.95
 
     struct Settings: Equatable {
@@ -94,10 +94,10 @@ enum SpaceshipDefenseGenerator {
     static func settings(for tier: Tier) -> Settings {
         //               asteroids  speed  base gap  radius
         tier.pick(
-            /* tier 1 */ Settings(count: 8, speed: 0.33, baseGap: 0.75, radius: 0.088),
-            /* tier 2 */ Settings(count: 9, speed: 0.36, baseGap: 0.65, radius: 0.085),
-            /* tier 3 */ Settings(count: 10, speed: 0.39, baseGap: 0.55, radius: 0.080),
-            /* tier 4 */ Settings(count: 12, speed: 0.42, baseGap: 0.45, radius: 0.072)
+            /* tier 1 */ Settings(count: 6, speed: 0.33, baseGap: 0.6, radius: 0.088),
+            /* tier 2 */ Settings(count: 7, speed: 0.36, baseGap: 0.55, radius: 0.085),
+            /* tier 3 */ Settings(count: 8, speed: 0.39, baseGap: 0.5, radius: 0.080),
+            /* tier 4 */ Settings(count: 10, speed: 0.42, baseGap: 0.42, radius: 0.072)
         )
     }
 

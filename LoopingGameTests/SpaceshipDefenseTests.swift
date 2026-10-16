@@ -19,9 +19,9 @@ struct SpaceshipDefenseTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SpaceshipDefenseGenerator.settings(for: $0) }
-        #expect(rows.map(\.count) == [8, 9, 10, 12])
+        #expect(rows.map(\.count) == [6, 7, 8, 10])
         #expect(rows.map(\.speed) == [0.33, 0.36, 0.39, 0.42])
-        #expect(rows.map(\.baseGap) == [0.75, 0.65, 0.55, 0.45])
+        #expect(rows.map(\.baseGap) == [0.6, 0.55, 0.5, 0.42])
         #expect(rows.map(\.radius) == [0.088, 0.085, 0.080, 0.072])
         for tier in Tier.allCases {
             let p = puzzle(seed: 1, difficulty: tier.difficulty)
@@ -34,16 +34,18 @@ struct SpaceshipDefenseTests {
     func spawnScheduleIsSurvivable(difficulty: Double) {
         for seed in UInt64(0)..<600 {
             let p = puzzle(seed: seed, difficulty: difficulty)
-            #expect((8...12).contains(p.count))
+            #expect((6...10).contains(p.count))
             #expect(p.spawns.first!.time >= SpaceshipDefenseGenerator.leadIn)
             for spawn in p.spawns {
                 #expect(spawn.aim >= 0 && spawn.aim < 1)
                 #expect(spawn.speed > 0)
                 // The first asteroid must be reachable from the starting heading (up) with time to spare.
             }
-            let first = p.spawns[0]
-            // (Tier 4's speed leaves ~0.35s of slack in the worst case, so no extra margin is asserted.)
-            #expect(p.arrivalTime(of: first) - first.time >= p.requiredGap(from: 0, to: first.aim))
+            // Any asteroid can be reached from any heading before it lands (the field can be cleared
+            // early, which brings the next one in while the ship points anywhere).
+            for spawn in p.spawns {
+                #expect(p.arrivalTime(of: spawn) - spawn.time >= p.requiredGap(from: 0, to: 0.5))
+            }
             for i in 1..<p.count {
                 let a = p.spawns[i - 1], b = p.spawns[i]
                 #expect(b.time > a.time, "spawns are staggered")
@@ -60,7 +62,7 @@ struct SpaceshipDefenseTests {
         for seed in UInt64(0)..<200 {
             let p = puzzle(seed: seed, difficulty: 0.35)
             let lastSpawn = p.spawns.last!.time
-            #expect(lastSpawn > 4 && lastSpawn < 18, "last spawn at \(lastSpawn)")
+            #expect(lastSpawn > 2 && lastSpawn < 10, "last spawn at \(lastSpawn)")
         }
     }
 
@@ -131,34 +133,51 @@ struct SpaceshipDefenseTests {
         #expect(far.destroyed == 0)
     }
 
-    @Test func aimIsClampedAndFrozenAfterOutcome() {
+    @Test func aimWrapsAndFreezesAfterOutcome() {
         var model = SpaceshipDefenseModel(puzzle: singleAsteroid(aim: 0.5))
-        model.setAim(1.4)
-        #expect(model.aim == 1)
-        model.setAim(-1)
-        #expect(model.aim == 0)
+        model.setAim(1.25)
+        #expect(abs(model.aim - 0.25) < 1e-9)
+        model.turn(by: -0.5)
+        #expect(abs(model.aim - 0.75) < 1e-9)
+        for _ in 0..<10 { model.turn(by: 0.3) }  // keep spinning round
+        #expect(abs(model.aim - 0.75) < 1e-9)
+        model.setAim(0)
         while model.outcome == .playing { model.step(dt: 1.0 / 120) }
-        model.setAim(0.7)
+        model.turn(by: 0.2)
         #expect(model.aim == 0)
+    }
+
+    @Test func clearingTheFieldBringsTheNextAsteroidForward() {
+        let p = SpaceshipDefensePuzzle(
+            spawns: [
+                .init(time: 0, aim: 0, speed: 0.2, radius: 0.09, shape: [1], spin: 0),
+                .init(time: 4, aim: 0, speed: 0.2, radius: 0.09, shape: [1], spin: 0),
+            ],
+            fireInterval: 0.2, bulletSpeed: 3, bulletRange: 0.95
+        )
+        var model = SpaceshipDefenseModel(puzzle: p)
+        while model.destroyed == 0 { model.step(dt: 1.0 / 120) }
+        let killedAt = model.time
+        #expect(killedAt < 1)
+        while model.spawned < 2 { model.step(dt: 1.0 / 120) }
+        #expect(model.time - killedAt <= SpaceshipDefenseModel.clearedFieldBeat + 0.03)
     }
 
     // MARK: - Scripted player
 
-    /// Aims at the nearest asteroid, turning the slider no faster than a human (360°/s).
+    /// Aims at the nearest asteroid, turning the shorter way round no faster than a human (360°/s).
     private func playWithBot(_ puzzle: SpaceshipDefensePuzzle, turnRate: Double = SpaceshipDefensePuzzle.assumedTurnRate) -> SpaceshipDefenseModel {
         var model = SpaceshipDefenseModel(puzzle: puzzle)
         let dt = 1.0 / 120
-        var aim = 0.0
         var steps = 0
         while model.outcome == .playing && steps < 120 * 120 {
             if let target = model.asteroids.min(by: { $0.distance < $1.distance }) {
-                // Either end of the slider can point straight up; pick the reachable copy closest to us.
-                let candidates = [target.aim - 1, target.aim, target.aim + 1].filter { (0...1).contains($0) }
-                let goal = candidates.min(by: { abs($0 - aim) < abs($1 - aim) })!
+                var delta = (target.aim - model.aim).truncatingRemainder(dividingBy: 1)
+                if delta > 0.5 { delta -= 1 }
+                if delta < -0.5 { delta += 1 }
                 let maxMove = turnRate * dt
-                aim += min(max(goal - aim, -maxMove), maxMove)
+                model.turn(by: min(max(delta, -maxMove), maxMove))
             }
-            model.setAim(aim)
             model.step(dt: dt)
             steps += 1
         }
@@ -171,6 +190,18 @@ struct SpaceshipDefenseTests {
             let model = playWithBot(puzzle(seed: seed, difficulty: difficulty))
             #expect(model.outcome == .won, "seed \(seed) difficulty \(difficulty)")
             #expect(model.destroyed == model.puzzle.count)
+        }
+    }
+
+    @Test func botFinishesQuickly() {
+        for tier in Tier.allCases {
+            var total = 0.0
+            for seed in UInt64(0)..<100 {
+                total += playWithBot(puzzle(seed: seed, difficulty: tier.difficulty)).time
+            }
+            let average = total / 100
+            print("Spaceship Defense tier \(tier.rawValue) bot average \(average)s")
+            if tier == .one { #expect(average < 6) }
         }
     }
 

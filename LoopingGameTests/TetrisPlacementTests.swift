@@ -152,6 +152,36 @@ struct TetrisPlacementTests {
         #expect(seen == Set(0...(TetrisPuzzle.width - width)))
     }
 
+    @Test func pieceWaitsAtTheWallAndADropAsItArrivesStaysThere() {
+        var model = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: 3))
+        let interval = model.puzzle.stepInterval
+        let maxX = TetrisPuzzle.width - model.current!.width
+        let wall = model.direction > 0 ? maxX : 0
+        var steps = 0
+        while model.x != wall && steps < 50 {
+            model.step(dt: interval)
+            steps += 1
+        }
+        #expect(model.x == wall)
+        // Sits at the wall for an extra step before bouncing.
+        model.step(dt: interval)
+        #expect(model.x == wall)
+        model.step(dt: interval)
+        #expect(model.x != wall)
+
+        // A tap right as the piece reaches the wall drops it at the wall.
+        var fresh = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: 3))
+        steps = 0
+        while fresh.x != wall && steps < 50 {
+            fresh.step(dt: interval)
+            steps += 1
+        }
+        fresh.step(dt: 0.01)
+        let dropped = fresh.drop()
+        #expect(dropped)
+        #expect(fresh.x == wall)
+    }
+
     @Test func dropIsIgnoredWhileFalling() {
         var model = TetrisPlacementModel(puzzle: puzzle(difficulty: 0.35, seed: 4))
         let first = model.drop()
