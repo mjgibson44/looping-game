@@ -50,10 +50,19 @@ struct SandwichView: View {
             let unit = min(size.height / slots, size.width * 0.12)
             let width = min(size.width * 0.75, unit * 9)
             var y = size.height - unit * 0.3
+            drawPlate(&context, center: CGPoint(x: size.width / 2, y: y - unit * 0.02), width: width, unit: unit)
             for (index, layer) in layers.enumerated() {
                 let h = unit * SandwichArt.thickness(layer)
                 // Fillings sit slightly into the layer below so the stack looks squashed together.
                 y -= h * 0.92
+                if index > 0 {
+                    // A soft shadow cast onto the layer below.
+                    let shade = CGRect(x: (size.width - width * 0.96) / 2, y: y + h * 0.7, width: width * 0.96, height: h * 0.4)
+                    context.fill(Path(roundedRect: shade, cornerRadius: min(shade.height / 2, shade.width / 2)),
+                                 with: .linearGradient(Gradient(colors: [Color.black.opacity(0.16), Color.black.opacity(0)]),
+                                                       startPoint: CGPoint(x: shade.midX, y: shade.minY),
+                                                       endPoint: CGPoint(x: shade.midX, y: shade.maxY)))
+                }
                 var layerContext = context
                 if index == wrongIndex {
                     // The wrong ingredient lands askew.
@@ -66,15 +75,64 @@ struct SandwichView: View {
                                  context: &layerContext)
             }
         }
-        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius * 1.5).fill(Theme.surface))
+        .background(stackBackdrop)
+    }
+
+    /// A warm card with a soft glow behind the sandwich.
+    private var stackBackdrop: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius * 1.5, style: .continuous)
+        return shape
+            .fill(Theme.surface)
+            .overlay(
+                shape.fill(
+                    LinearGradient(colors: [Color.orange.opacity(0.10), Color.yellow.opacity(0.04), Color.clear],
+                                   startPoint: .top, endPoint: .bottom)
+                )
+            )
+            .overlay(
+                shape.fill(
+                    RadialGradient(colors: [Color.orange.opacity(0.14), Color.clear],
+                                   center: UnitPoint(x: 0.5, y: 0.75), startRadius: 0, endRadius: 220)
+                )
+            )
+            .overlay(shape.strokeBorder(Color.orange.opacity(0.15), lineWidth: 1))
+            .shadow(color: .black.opacity(0.08), radius: 8, y: 4)
+    }
+
+    /// A white plate under the stack: a soft shadow, a rim and a slightly sunken well.
+    private func drawPlate(_ context: inout GraphicsContext, center: CGPoint, width: CGFloat, unit: CGFloat) {
+        let plateWidth = width * 1.25
+        let plateHeight = unit * 0.55
+        let rim = CGRect(x: center.x - plateWidth / 2, y: center.y - plateHeight / 2, width: plateWidth, height: plateHeight)
+
+        var shadow = context
+        shadow.translateBy(x: center.x, y: rim.maxY - plateHeight * 0.3)
+        shadow.scaleBy(x: 1, y: 0.14)
+        let shadowRadius = plateWidth * 0.52
+        shadow.fill(Path(ellipseIn: CGRect(x: -shadowRadius, y: -shadowRadius, width: shadowRadius * 2, height: shadowRadius * 2)),
+                    with: .radialGradient(Gradient(colors: [Color.black.opacity(0.22), Color.black.opacity(0)]),
+                                          center: .zero, startRadius: 0, endRadius: shadowRadius))
+
+        context.fill(Path(ellipseIn: rim), with: .linearGradient(
+            Gradient(colors: [Color.white, Color(white: 0.84)]),
+            startPoint: CGPoint(x: rim.midX, y: rim.minY), endPoint: CGPoint(x: rim.midX, y: rim.maxY)))
+        let well = rim.insetBy(dx: plateWidth * 0.14, dy: plateHeight * 0.2)
+        context.fill(Path(ellipseIn: well), with: .linearGradient(
+            Gradient(colors: [Color(white: 0.86), Color(white: 0.97)]),
+            startPoint: CGPoint(x: well.midX, y: well.minY), endPoint: CGPoint(x: well.midX, y: well.maxY)))
+        context.stroke(Path(ellipseIn: rim), with: .color(Color.black.opacity(0.1)), lineWidth: 1)
     }
 
     private var studyControls: some View {
         VStack(spacing: 10) {
             GeometryReader { proxy in
-                Capsule()
-                    .fill(Theme.accent)
-                    .frame(width: proxy.size.width * model.studyRemainingFraction)
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Theme.surfaceStrong)
+                    Capsule()
+                        .fill(LinearGradient(colors: [Color.orange, Theme.accent], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: proxy.size.width * model.studyRemainingFraction)
+                }
             }
             .frame(height: 4)
 
@@ -115,14 +173,28 @@ struct SandwichView: View {
                     }
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.cornerRadius)
-                            .fill(model.wrong == ingredient ? Theme.failure.opacity(0.25) : Theme.surface)
-                    )
+                    .background(ingredientCard(ingredient))
                 }
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    /// A raised card tinted with the ingredient's own colour (red when it was the wrong pick).
+    private func ingredientCard(_ ingredient: SandwichIngredient) -> some View {
+        let isWrong = model.wrong == ingredient
+        let tint = isWrong ? Theme.failure : SandwichArt.accent(ingredient)
+        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+        return shape
+            .fill(Theme.surface)
+            .overlay(
+                shape.fill(
+                    LinearGradient(colors: [tint.opacity(isWrong ? 0.35 : 0.16), tint.opacity(isWrong ? 0.2 : 0.04)],
+                                   startPoint: .top, endPoint: .bottom)
+                )
+            )
+            .overlay(shape.strokeBorder(tint.opacity(isWrong ? 0.7 : 0.22), lineWidth: isWrong ? 2 : 1))
+            .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
     }
 
     private func report(_ outcome: SandwichModel.Outcome) {
