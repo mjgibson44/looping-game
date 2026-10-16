@@ -1,48 +1,18 @@
 import SwiftUI
 
-// Shared visual language: a soft gradient backdrop, raised cards, and a colour and symbol for
-// every game. Still only shapes, text and SF Symbols.
+// Shared visual language: a plain backdrop, flat cards and a symbol for every game.
 
-/// The app-wide backdrop: a gentle vertical gradient with two blurred colour glows.
+/// The app-wide backdrop: the plain theme background.
 struct AppBackground: View {
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Theme.accent.opacity(0.10), Theme.background, Color.purple.opacity(0.08)],
-                startPoint: .top, endPoint: .bottom
-            )
-            GeometryReader { proxy in
-                let side = max(proxy.size.width, proxy.size.height)
-                Circle()
-                    .fill(Theme.accent.opacity(0.16))
-                    .frame(width: side * 0.7)
-                    .blur(radius: 90)
-                    .offset(x: -side * 0.25, y: -side * 0.2)
-                Circle()
-                    .fill(Color.pink.opacity(0.12))
-                    .frame(width: side * 0.6)
-                    .blur(radius: 90)
-                    .offset(x: proxy.size.width - side * 0.3, y: proxy.size.height - side * 0.35)
-            }
-        }
-        .background(Theme.background)
-        .ignoresSafeArea()
+        Theme.background.ignoresSafeArea()
     }
 }
 
 extension View {
-    /// A raised surface: the theme's surface colour, a hairline highlight and a soft shadow.
+    /// A flat surface in the theme's surface colour.
     func card(cornerRadius: CGFloat = Theme.cornerRadius) -> some View {
-        background(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Theme.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(.white.opacity(0.35), lineWidth: 1)
-                        .blendMode(.overlay)
-                )
-                .shadow(color: .black.opacity(0.10), radius: 10, y: 4)
-        )
+        background(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).fill(Theme.surface))
     }
 }
 
@@ -84,10 +54,4 @@ extension MiniGameID {
         }
     }
 
-    /// The game's colour, cycling through a lively palette.
-    var tint: Color {
-        let palette: [Color] = [.blue, .purple, .pink, .orange, .teal, .indigo, .green, .red, .mint, .cyan]
-        let index = MiniGameID.allCases.firstIndex(of: self) ?? 0
-        return palette[index % palette.count]
-    }
 }

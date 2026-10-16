@@ -46,7 +46,7 @@ struct RunHUD: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Capsule().fill(Theme.warning.deepGradient))
+                .background(Capsule().fill(Theme.warning))
                 .contentTransition(.numericText(value: Double(score)))
                 .animation(.spring, value: score)
                 .frame(minWidth: 60, alignment: .trailing)

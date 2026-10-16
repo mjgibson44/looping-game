@@ -3,8 +3,14 @@ import SwiftUI
 /// Play any single mini game with no time bank. Used for testing and tuning.
 struct PracticeView: View {
     let onExit: () -> Void
-    @State private var tier = Tier.one
+    @State private var tier: Tier
     @State private var selected: MiniGameID?
+
+    init(onExit: @escaping () -> Void, initialTier: Tier = .one, initialGame: MiniGameID? = nil) {
+        self.onExit = onExit
+        _tier = State(initialValue: initialTier)
+        _selected = State(initialValue: initialGame)
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,7 +33,7 @@ struct PracticeView: View {
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(.white)
                                     .frame(width: 28, height: 28)
-                                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(game.id.tint.deepGradient))
+                                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.accent))
                             }
                         }
                         .foregroundStyle(Theme.ink)

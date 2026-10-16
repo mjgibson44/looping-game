@@ -25,7 +25,24 @@ struct RootView: View {
         return config
     }
 
-    @State private var screen = Screen.home
+    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...4`) to open straight into one game in Practice.
+    static var practiceLaunch: (id: MiniGameID, tier: Tier)? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-practice"), index + 1 < arguments.count,
+              let id = MiniGameID(rawValue: arguments[index + 1]) else { return nil }
+        var tier = Tier.one
+        if let tierIndex = arguments.firstIndex(of: "-tier"), tierIndex + 1 < arguments.count,
+           let value = Int(arguments[tierIndex + 1]), let parsed = Tier(rawValue: value) {
+            tier = parsed
+        }
+        return (id, tier)
+        #else
+        return nil
+        #endif
+    }
+
+    @State private var screen = practiceLaunch == nil ? Screen.home : Screen.practice
 
     var body: some View {
         Group {
@@ -35,7 +52,8 @@ struct RootView: View {
             case .run:
                 RunView(config: Self.runConfig, onExit: { screen = .home })
             case .practice:
-                PracticeView(onExit: { screen = .home })
+                PracticeView(onExit: { screen = .home }, initialTier: Self.practiceLaunch?.tier ?? .one,
+                             initialGame: Self.practiceLaunch?.id)
             }
         }
         .background(AppBackground())

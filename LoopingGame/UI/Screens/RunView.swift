@@ -87,7 +87,7 @@ private struct ReadyBadge: View {
                 .font(.title3.weight(.bold))
                 .foregroundStyle(.white)
                 .frame(width: 38, height: 38)
-                .background(Circle().fill(game.id.tint.deepGradient))
+                .background(Circle().fill(Theme.accent))
             VStack(alignment: .leading, spacing: 0) {
                 Text(game.title)
                     .font(.system(.headline, design: .rounded).weight(.heavy))
@@ -99,8 +99,7 @@ private struct ReadyBadge: View {
         .padding(.leading, 8)
         .padding(.trailing, 20)
         .padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: Capsule())
-        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+        .background(Capsule().fill(Theme.surface))
         .transition(.scale(scale: 0.85).combined(with: .opacity))
     }
 }
@@ -113,8 +112,7 @@ private struct TierUpCard: View {
         VStack(spacing: 14) {
             Image(systemName: "flame.fill")
                 .font(.system(size: 64))
-                .foregroundStyle(LinearGradient(colors: [.yellow, Theme.warning, Theme.failure], startPoint: .top, endPoint: .bottom))
-                .shadow(color: Theme.warning.opacity(0.6), radius: 16)
+                .foregroundStyle(Theme.warning)
                 .symbolEffect(.bounce, value: tier)
             Text("Getting harder")
                 .font(.system(size: 34, weight: .heavy, design: .rounded))
@@ -124,7 +122,7 @@ private struct TierUpCard: View {
             HStack(spacing: 8) {
                 ForEach(Tier.allCases) { step in
                     Capsule()
-                        .fill(step <= tier ? AnyShapeStyle(Theme.warning.deepGradient) : AnyShapeStyle(Theme.surfaceStrong))
+                        .fill(step <= tier ? Theme.warning : Theme.surfaceStrong)
                         .frame(width: 36, height: 8)
                 }
             }
@@ -149,9 +147,8 @@ struct ResultCard: View {
                     .frame(width: 150, height: 150)
                     .scaleEffect(appeared ? 1 : 0.5)
                 Circle()
-                    .fill(color.deepGradient)
+                    .fill(color)
                     .frame(width: 104, height: 104)
-                    .shadow(color: color.opacity(0.5), radius: 16, y: 6)
                 Image(systemName: result == .success ? "checkmark" : "xmark")
                     .font(.system(size: 50, weight: .heavy))
                     .foregroundStyle(.white)

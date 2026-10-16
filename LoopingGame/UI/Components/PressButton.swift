@@ -20,20 +20,10 @@ struct PressButton: View {
         }
         .font(.system(.title3, design: .rounded).weight(.heavy))
         .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
         .frame(maxWidth: .infinity, minHeight: 64)
         .background(
             RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .fill(tint.deepGradient)
-                .overlay(
-                    // A glossy highlight along the top edge.
-                    RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(colors: [.white.opacity(0.5), .clear], startPoint: .top, endPoint: .center),
-                            lineWidth: 1.5
-                        )
-                )
-                .shadow(color: tint.opacity(isEnabled && !isPressed ? 0.35 : 0), radius: 8, y: 4)
+                .fill(tint)
                 .opacity(isEnabled ? (isPressed ? 0.8 : 1) : 0.35)
         )
         .scaleEffect(isPressed ? 0.96 : 1)

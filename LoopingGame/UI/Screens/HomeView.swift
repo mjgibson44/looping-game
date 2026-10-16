@@ -6,11 +6,6 @@ struct HomeView: View {
 
     @State private var stats: [MiniGameID: GameStats] = GameStatsStore.all()
     @State private var soundOn = Sound.isEnabled
-    @State private var spin = false
-
-    private static let titleGradient = LinearGradient(
-        colors: [.blue, .purple, .pink], startPoint: .leading, endPoint: .trailing
-    )
 
     var body: some View {
         VStack(spacing: 16) {
@@ -18,17 +13,12 @@ struct HomeView: View {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.system(size: 34, weight: .heavy))
                     .foregroundStyle(.white)
-                    .rotationEffect(.degrees(spin ? 360 : 0))
                     .frame(width: 58, height: 58)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Self.titleGradient)
-                            .shadow(color: .purple.opacity(0.4), radius: 10, y: 4)
-                    )
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.accent))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Looping")
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Self.titleGradient)
+                        .foregroundStyle(Theme.ink)
                     Label("Best \(HighScoreStore.best)", systemImage: "flame.fill")
                         .font(.system(.headline, design: .rounded).weight(.bold))
                         .foregroundStyle(Theme.warning)
@@ -56,8 +46,7 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .background(
                         RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                            .fill(Self.titleGradient)
-                            .shadow(color: .purple.opacity(0.35), radius: 12, y: 6)
+                            .fill(Theme.accent)
                     )
             }
             .buttonStyle(.plain)
@@ -75,7 +64,6 @@ struct HomeView: View {
         .padding(.bottom, 16)
         .onAppear {
             stats = GameStatsStore.all()
-            withAnimation(.easeInOut(duration: 1.2)) { spin = true }
         }
     }
 
@@ -128,7 +116,7 @@ struct HomeView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(game.tint.deepGradient))
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.accent))
             } else if isHeader {
                 Color.clear.frame(width: 26, height: 1)
             }
