@@ -147,9 +147,9 @@ enum NumberOrderGenerator {
     /// aren't grouped.
     static func makeValues(_ settings: Settings, rng: inout SeededRNG) -> [NumberOrderValue] {
         let integerCount = settings.count - settings.fractions - settings.decimals
-        var kinds: [NumberOrderValue.Style] = Array(repeating: .integer, count: integerCount)
-            + Array(repeating: .fraction, count: settings.fractions)
-            + Array(repeating: .decimal, count: settings.decimals)
+        var kinds = [NumberOrderValue.Style](repeating: .integer, count: integerCount)
+        kinds += [NumberOrderValue.Style](repeating: .fraction, count: settings.fractions)
+        kinds += [NumberOrderValue.Style](repeating: .decimal, count: settings.decimals)
 
         var fallback: [NumberOrderValue] = []
         for _ in 0..<200 {
