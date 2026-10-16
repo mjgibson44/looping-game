@@ -181,13 +181,13 @@ enum SkiGenerator {
         //               speed  gates  open  gap         offset      obst  corridor  same
         tier.pick(
             /* tier 1 */ Params(speed: 4.2, gateCount: 8, opening: 1.25, gapTime: 1.0...1.25, offset: 0.8...1.3,
-                                obstacleCount: 18, corridorMargin: 0.32, sameSideChance: 0.1),
+                                obstacleCount: 24, corridorMargin: 0.32, sameSideChance: 0.1),
             /* tier 2 */ Params(speed: 4.8, gateCount: 9, opening: 1.1, gapTime: 0.95...1.15, offset: 0.75...1.4,
-                                obstacleCount: 26, corridorMargin: 0.28, sameSideChance: 0.15),
+                                obstacleCount: 32, corridorMargin: 0.34, sameSideChance: 0.15),
             /* tier 3 */ Params(speed: 5.4, gateCount: 10, opening: 1.05, gapTime: 0.9...1.1, offset: 0.7...1.3,
-                                obstacleCount: 32, corridorMargin: 0.34, sameSideChance: 0.2),
+                                obstacleCount: 40, corridorMargin: 0.34, sameSideChance: 0.2),
             /* tier 4 */ Params(speed: 6.0, gateCount: 11, opening: 1.0, gapTime: 0.85...1.0, offset: 0.65...1.2,
-                                obstacleCount: 38, corridorMargin: 0.34, sameSideChance: 0.25)
+                                obstacleCount: 46, corridorMargin: 0.34, sameSideChance: 0.25)
         )
     }
 
@@ -197,6 +197,8 @@ enum SkiGenerator {
 
     static let placementAttempts = 60
     static let treeShare = 0.6
+    /// Share of the non-blocker obstacles placed just outside the racing line's clear corridor.
+    static let lineHuggingShare = 0.5
     static let treeRadius = 0.3...0.42
     static let rockRadius = 0.2...0.3
 
@@ -236,19 +238,46 @@ enum SkiGenerator {
 
         // Obstacles: rejection sampling, keeping clear of the racing line, gates and each other.
         var obstacles: [SkiObstacle] = []
-        for _ in 0..<p.obstacleCount {
+        func place(_ candidate: (inout SeededRNG, Double) -> (x: Double, y: Double)) {
             for _ in 0..<placementAttempts {
                 let isTree = rng.chance(treeShare)
                 let range = isTree ? treeRadius : rockRadius
                 let radius = Double.lerp(range.lowerBound, range.upperBound, rng.unit())
-                let x = Double.lerp(0.2, tune.width - 0.2, rng.unit())
-                let oy = Double.lerp(tune.startClear, finishY - 0.4, rng.unit())
-                guard fits(x: x, y: oy, radius: radius, course: course, margin: p.corridorMargin, others: obstacles)
+                let (x, oy) = candidate(&rng, radius)
+                guard x > 0.2, x < tune.width - 0.2, oy >= tune.startClear, oy <= finishY - 0.4,
+                      fits(x: x, y: oy, radius: radius, course: course, margin: p.corridorMargin, others: obstacles)
                 else { continue }
                 let shape: [Double] = isTree ? [] : (0..<7).map { _ in Double.lerp(0.78, 1.08, rng.unit()) }
                 obstacles.append(SkiObstacle(kind: isTree ? .tree : .rock, x: x, y: oy, radius: radius, shape: shape))
-                break
+                return
             }
+        }
+        // Blockers: one just past each gate, straight below it, where a skier who keeps going
+        // the same way ends up. Pushed sideways off the line if it would sit on it.
+        for (gate, next) in zip(gates, gates.dropFirst()) where obstacles.count < p.obstacleCount {
+            place { rng, _ in
+                let y = gate.y + (next.y - gate.y) * Double.lerp(0.35, 0.65, rng.unit())
+                let away: Double = next.x > gate.x ? -1 : 1
+                return (gate.x + away * Double.lerp(0, 0.5, rng.unit()), y)
+            }
+        }
+        // The rest: about half hug the racing line, the others anywhere on the slope.
+        var failures = 0
+        while obstacles.count < p.obstacleCount, failures < 3 {
+            let before = obstacles.count
+            if rng.chance(lineHuggingShare) {
+                place { rng, radius in
+                    let y = Double.lerp(tune.startClear, finishY - 0.4, rng.unit())
+                    let side: Double = rng.chance(0.5) ? -1 : 1
+                    let gap = radius + tune.skierHitRadius + p.corridorMargin + Double.lerp(0.02, 0.6, rng.unit())
+                    return (course.pathX(at: y) + side * gap, y)
+                }
+            } else {
+                place { rng, _ in
+                    (Double.lerp(0.2, tune.width - 0.2, rng.unit()), Double.lerp(tune.startClear, finishY - 0.4, rng.unit()))
+                }
+            }
+            if obstacles.count == before { failures += 1 }
         }
 
         // Decoration (drawn only): forest edges beyond the slider's reach, and snow mounds.
