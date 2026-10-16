@@ -126,14 +126,56 @@ struct JumperView: View {
         context.fill(blocks, with: .color(Theme.ink))
         context.fill(hit, with: .color(Theme.failure))
 
-        // Player: a rounded square with an eye dot so it reads as facing right.
+        // Player: a stick figure filling its hitbox. It runs, tucks its legs in the air and crouches to duck.
         let height = model.playerVisualHeight
         let origin = screen(t.playerX - t.playerWidth / 2, model.playerBottom + height)
-        let player = CGRect(x: origin.x, y: origin.y, width: CGFloat(t.playerWidth) * s, height: CGFloat(height) * s)
+        let box = CGRect(x: origin.x, y: origin.y, width: CGFloat(t.playerWidth) * s, height: CGFloat(height) * s)
         let color: Color = model.outcome == .lost ? Theme.failure : Theme.accent
-        context.fill(Path(roundedRect: player, cornerRadius: s * 0.14), with: .color(color))
-        let eye = 0.1 * s
-        context.fill(Path(ellipseIn: CGRect(x: player.maxX - 0.22 * s, y: player.minY + 0.14 * s, width: eye, height: eye)),
-                     with: .color(Theme.background))
+        drawStickFigure(in: &context, box: box, color: color, s: s)
+    }
+
+    private func drawStickFigure(in context: inout GraphicsContext, box: CGRect, color: Color, s: CGFloat) {
+        let w = box.width, h = box.height
+        func p(_ fx: CGFloat, _ fy: CGFloat) -> CGPoint { CGPoint(x: box.minX + fx * w, y: box.minY + fy * h) }
+        var limbs = Path()
+        func line(_ points: CGPoint...) {
+            limbs.move(to: points[0])
+            for point in points.dropFirst() { limbs.addLine(to: point) }
+        }
+        let head: CGPoint
+        let r: CGFloat
+        if model.isDucking {
+            // Crouched low, leaning forward.
+            r = h * 0.2
+            head = p(0.74, 0.22)
+            let hip = p(0.3, 0.55)
+            line(p(0.6, 0.38), hip)
+            line(hip, p(0.5, 0.75), p(0.38, 1))
+            line(hip, p(0.2, 0.8), p(0.1, 1))
+            line(p(0.55, 0.42), p(0.9, 0.6))
+        } else {
+            r = min(w * 0.24, h * 0.13)
+            head = p(0.55, 0.13)
+            let neck = p(0.5, 0.26)
+            let hip = p(0.46, 0.6)
+            line(neck, hip)
+            if model.playerBottom > 0.01 {
+                // In the air: knees up, arms raised.
+                line(hip, p(0.85, 0.7), p(0.5, 0.92))
+                line(hip, p(0.7, 0.8), p(0.3, 0.95))
+                line(p(0.5, 0.32), p(0.95, 0.12))
+                line(p(0.5, 0.32), p(0.1, 0.18))
+            } else {
+                // Running: legs and arms swing in opposite phase.
+                let swing = CGFloat(sin(model.time * 2 * .pi * 3))
+                line(hip, p(0.5 + 0.3 * swing, 0.8), p(0.46 + 0.42 * swing, 1))
+                line(hip, p(0.5 - 0.3 * swing, 0.8), p(0.46 - 0.42 * swing, 1))
+                line(p(0.5, 0.33), p(0.5 - 0.35 * swing, 0.5))
+                line(p(0.5, 0.33), p(0.5 + 0.35 * swing, 0.5))
+            }
+        }
+        context.stroke(limbs, with: .color(color),
+                       style: StrokeStyle(lineWidth: max(2, 0.08 * s), lineCap: .round, lineJoin: .round))
+        context.fill(Path(ellipseIn: CGRect(x: head.x - r, y: head.y - r, width: r * 2, height: r * 2)), with: .color(color))
     }
 }

@@ -75,6 +75,15 @@ struct IslandGolfView: View {
 
     // MARK: Drawing
 
+    private static let water = Color.cyan.opacity(0.35)
+    private static let sand = Color.yellow.opacity(0.35)
+    private static let rough = Theme.success.opacity(0.5)
+    /// Ripple marks, as fractions of the canvas, fixed so they don't shift between rounds.
+    private static let ripplePositions: [(CGFloat, CGFloat)] = [
+        (0.12, 0.10), (0.78, 0.07), (0.30, 0.24), (0.88, 0.30), (0.08, 0.42), (0.62, 0.47),
+        (0.86, 0.60), (0.20, 0.64), (0.48, 0.74), (0.90, 0.84), (0.10, 0.88), (0.70, 0.93),
+    ]
+
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let puzzle = model.puzzle
         // Frame the hole: a little behind the tee up to a little past the back of the green.
@@ -90,16 +99,27 @@ struct IslandGolfView: View {
         }
         let line: CGFloat = 1.5
 
-        // Play area, then the water that fills it.
+        // Play area, filled with water, with a few flat ripples scattered across it.
         let field = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.cornerRadius)
-        context.fill(field, with: .color(Theme.surface))
         context.clip(to: field)
-        context.fill(field, with: .color(Theme.surfaceStrong))
+        context.fill(field, with: .color(Theme.surface))
+        context.fill(field, with: .color(Self.water))
+        var ripples = Path()
+        for (fx, fy) in Self.ripplePositions {
+            let c = CGPoint(x: fx * size.width, y: fy * size.height)
+            ripples.move(to: CGPoint(x: c.x - 9, y: c.y))
+            ripples.addQuadCurve(to: CGPoint(x: c.x, y: c.y), control: CGPoint(x: c.x - 4.5, y: c.y - 4))
+            ripples.addQuadCurve(to: CGPoint(x: c.x + 9, y: c.y), control: CGPoint(x: c.x + 4.5, y: c.y - 4))
+        }
+        context.stroke(ripples, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: line, lineCap: .round))
 
-        // Tee box: dry land, in the play area colour.
+        // Tee: a small grassy island with the tee box on it.
         let tee = point(.init(x: 0, y: 0))
-        let teeRect = CGRect(x: tee.x - 5 * scale, y: tee.y - 3 * scale, width: 10 * scale, height: 6 * scale)
-        context.fill(Path(roundedRect: teeRect, cornerRadius: 2 * scale), with: .color(Theme.surface))
+        let island = CGRect(x: tee.x - 11 * scale, y: tee.y - 6 * scale, width: 22 * scale, height: 12 * scale)
+        context.fill(Path(ellipseIn: island), with: .color(Self.sand))
+        context.fill(Path(ellipseIn: island.insetBy(dx: 1.2 * scale, dy: 1.2 * scale)), with: .color(Self.rough))
+        let teeRect = CGRect(x: tee.x - 4 * scale, y: tee.y - 2.5 * scale, width: 8 * scale, height: 5 * scale)
+        context.fill(Path(roundedRect: teeRect, cornerRadius: 1.5 * scale), with: .color(Theme.success))
 
         // The island green: exactly the outline the model lands on.
         var green = Path()
@@ -111,6 +131,8 @@ struct IslandGolfView: View {
             if i == 0 { green.move(to: p) } else { green.addLine(to: p) }
         }
         green.closeSubpath()
+        // A sandy bank just outside the green's edge, so it reads as an island.
+        context.stroke(green, with: .color(Self.sand), lineWidth: 5)
         context.fill(green, with: .color(Theme.success))
 
         // Pin: the cup and a flag.
@@ -149,7 +171,7 @@ struct IslandGolfView: View {
             let progress = CGFloat(min(model.phaseTime / IslandGolfModel.resultPause, 1))
             let r = 6 + 14 * progress
             context.stroke(Path(ellipseIn: CGRect(x: ground.x - r, y: ground.y - r * 0.6, width: r * 2, height: r * 1.2)),
-                           with: .color(Theme.failure.opacity(Double(1 - progress))), lineWidth: line)
+                           with: .color(Color.white.opacity(Double(1 - progress))), lineWidth: line * 1.5)
         } else {
             let lift = CGFloat(ball.height) * scale * 0.7
             if lift > 1 {

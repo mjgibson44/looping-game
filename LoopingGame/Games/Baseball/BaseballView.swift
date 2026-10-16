@@ -104,17 +104,52 @@ struct BaseballView: View {
         context.fill(frame.circle(release.x, release.y - 0.035, unit * 0.032), with: .color(Theme.mutedInk))
         context.fill(frame.circle(0.5, 0.97, unit * 0.032), with: .color(Theme.mutedInk.opacity(0.5)))
 
-        // Batter and bat.
+        // Batter, seen from above facing the plate: shoulders, a helmeted head and both arms out to
+        // the hands, which hold the bat at the pivot.
         let pivot = BaseballModel.batPivot
-        context.fill(frame.circle(pivot.x - 0.07, pivot.y + 0.03, unit * 0.035), with: .color(Theme.accent))
+        let body = frame.point(pivot.x - 0.095, pivot.y + 0.01)
+        let shoulderSpan = unit * 0.075
+        var feet = Path()
+        for side in [CGFloat(-1), 1] {
+            feet.addEllipse(in: CGRect(x: body.x - unit * 0.005, y: body.y + side * unit * 0.06 - unit * 0.016,
+                                       width: unit * 0.045, height: unit * 0.032))
+        }
+        context.fill(feet, with: .color(Theme.ink.opacity(0.6)))
+        let shoulders = CGRect(x: body.x - unit * 0.032, y: body.y - shoulderSpan, width: unit * 0.064, height: shoulderSpan * 2)
+        context.fill(Path(roundedRect: shoulders, cornerRadius: unit * 0.032), with: .color(Theme.accent.opacity(0.55)))
         let hands = frame.point(pivot.x, pivot.y)
+        var arms = Path()
+        for side in [CGFloat(-1), 1] {
+            arms.move(to: CGPoint(x: body.x + unit * 0.01, y: body.y + side * shoulderSpan * 0.8))
+            arms.addLine(to: hands)
+        }
+        context.stroke(arms, with: .color(Theme.accent), style: StrokeStyle(lineWidth: unit * 0.016, lineCap: .round))
+        // Helmet, with its brim pointing at the pitcher.
+        let headRadius = unit * 0.036
+        let brim = CGRect(x: body.x - unit * 0.012, y: body.y - headRadius - unit * 0.022, width: unit * 0.024, height: unit * 0.03)
+        context.fill(Path(roundedRect: brim, cornerRadius: unit * 0.012), with: .color(Theme.accent))
+        context.fill(Path(ellipseIn: CGRect(x: body.x - headRadius, y: body.y - headRadius,
+                                            width: headRadius * 2, height: headRadius * 2)), with: .color(Theme.accent))
+
+        // Bat: a thin handle swelling to a rounded barrel.
         let angle = model.batAngle
-        let tip = CGPoint(x: hands.x + cos(angle) * BaseballModel.batLength * unit,
-                          y: hands.y + sin(angle) * BaseballModel.batLength * unit)
+        let along = CGPoint(x: cos(angle), y: sin(angle))
+        let across = CGPoint(x: -along.y, y: along.x)
+        let length = BaseballModel.batLength * unit
+        func batPoint(_ t: CGFloat, _ halfWidth: CGFloat) -> CGPoint {
+            CGPoint(x: hands.x + along.x * length * t + across.x * halfWidth * unit,
+                    y: hands.y + along.y * length * t + across.y * halfWidth * unit)
+        }
+        let profile: [(CGFloat, CGFloat)] = [(-0.04, 0.007), (0.0, 0.005), (0.45, 0.006), (0.75, 0.011), (0.95, 0.013)]
         var bat = Path()
-        bat.move(to: hands)
-        bat.addLine(to: tip)
-        context.stroke(bat, with: .color(Theme.accent), style: StrokeStyle(lineWidth: unit * 0.022, lineCap: .round))
+        bat.move(to: batPoint(profile[0].0, profile[0].1))
+        for (t, w) in profile.dropFirst() { bat.addLine(to: batPoint(t, w)) }
+        for (t, w) in profile.reversed() { bat.addLine(to: batPoint(t, -w)) }
+        bat.closeSubpath()
+        let barrelEnd = batPoint(0.95, 0)
+        let capRadius = 0.013 * unit
+        bat.addEllipse(in: CGRect(x: barrelEnd.x - capRadius, y: barrelEnd.y - capRadius, width: capRadius * 2, height: capRadius * 2))
+        context.fill(bat, with: .color(Color.brown))
 
         // Ball: held by the pitcher during the windup, then pitched, then batted.
         let ballRadius = unit * 0.018
