@@ -77,6 +77,8 @@ struct JumperView: View {
     // MARK: Drawing
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
+        // An empty canvas would make `s` zero and the rivet count below NaN (an Int conversion trap).
+        guard size.width > 0, size.height > 0 else { return }
         let t = JumperTuning.self
         let palette = JumperPalette(scheme: colorScheme)
         let s = size.width / CGFloat(t.viewWidth)

@@ -106,7 +106,8 @@ struct StackerView: View {
             let rowRect = cellRect(column: 0, row: model.row)
             context.fill(Path(CGRect(x: 0, y: rowRect.minY, width: size.width, height: cell)),
                          with: .color(StackerStyle.mover.opacity(0.07)))
-            let trailOpacity: [Double] = [0.30, 0.15, 0.06]
+            // Kept faint so the trail never reads as part of the block's width.
+            let trailOpacity: [Double] = [0.12, 0.06, 0.03]
             for (step, opacity) in trailOpacity.enumerated() {
                 let column = model.direction > 0 ? segment.left - 1 - step : segment.right + 1 + step
                 guard column >= 0, column < columns else { continue }

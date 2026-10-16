@@ -85,6 +85,8 @@ struct NumberOrderView: View {
     // MARK: Drawing
 
     private func draw(in context: inout GraphicsContext, field: CGRect) {
+        // An empty field would make the dot grid's row count NaN (an Int conversion trap).
+        guard field.width > 0, field.height > 0 else { return }
         let scale = field.width / NumberOrderPuzzle.width
         let baseRadius = CGFloat(NumberOrderPuzzle.radius) * scale
         drawField(&context, field: field)

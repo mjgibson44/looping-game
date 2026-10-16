@@ -246,7 +246,7 @@ enum SandwichArt {
         }
         context.fill(specks, with: .color(Color(red: 0.2, green: 0.1, blue: 0.05).opacity(0.6)))
         var marks = Path()
-        for fx in [0.2, 0.4, 0.6, 0.8] {
+        for fx: CGFloat in [0.2, 0.4, 0.6, 0.8] {
             marks.move(to: CGPoint(x: rect.minX + w * fx - h * 0.2, y: rect.minY + h * 0.3))
             marks.addLine(to: CGPoint(x: rect.minX + w * fx + h * 0.2, y: rect.minY + h * 0.7))
         }
