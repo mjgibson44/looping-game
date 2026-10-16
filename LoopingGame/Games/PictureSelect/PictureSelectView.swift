@@ -53,7 +53,6 @@ struct PictureSelectView: View {
 
         return PictureSelectTile(emoji: item.emoji, side: side, isSelected: isSelected, isWrong: isWrong)
             .overlay(alignment: .topTrailing) { badge(for: tile, isSelected: isSelected) }
-            .animation(.spring(response: 0.3, dampingFraction: 0.55), value: isSelected)
             .contentShape(Rectangle())
             .onTapGesture {
                 Haptics.tap()
@@ -70,13 +69,11 @@ struct PictureSelectView: View {
                 Text("\(number)")
                     .font(.system(.headline, design: .rounded).weight(.heavy))
             }
-            .transition(.scale(scale: 0.3).combined(with: .opacity))
         } else if isSelected {
             PictureSelectBadge {
                 Image(systemName: "checkmark")
                     .font(.system(size: 14, weight: .heavy))
             }
-            .transition(.scale(scale: 0.3).combined(with: .opacity))
         }
     }
 
@@ -92,82 +89,38 @@ struct PictureSelectView: View {
 
 // MARK: - Tile
 
-/// A picture card: a soft gradient face with a glossy rim and shadow. Glows green when picked,
-/// and turns red and shakes when it was the wrong one.
+/// A flat picture tile. Tinted green once picked, red when it was the wrong one.
 private struct PictureSelectTile: View {
     let emoji: String
     let side: CGFloat
     let isSelected: Bool
     let isWrong: Bool
-    @Environment(\.colorScheme) private var colorScheme
 
-    private static let shake: [CGFloat] = [0, -8, 7, -5, 3, 0]
-
-    private var isDark: Bool { colorScheme == .dark }
+    private var fill: Color {
+        if isWrong { return Theme.failure.opacity(0.35) }
+        if isSelected { return Theme.success.opacity(0.3) }
+        return Theme.surfaceStrong
+    }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
         Text(emoji)
             .font(.system(size: side * 0.55))
             .minimumScaleFactor(0.5)
-            .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 2)
             .padding(4)
             .frame(width: side, height: side)
-            .background(cardBackground(shape))
-            .overlay(shape.strokeBorder(strokeColor, lineWidth: 3))
-            .scaleEffect(isSelected ? 0.96 : 1)
-            .phaseAnimator([0, 1, 2, 3, 4, 5], trigger: isWrong) { content, phase in
-                content.offset(x: Self.shake[phase])
-            } animation: { _ in
-                Animation.linear(duration: 0.06)
-            }
-    }
-
-    private func cardBackground(_ shape: RoundedRectangle) -> some View {
-        let gloss = LinearGradient(
-            colors: [Color.white.opacity(isDark ? 0.14 : 0.9), Color.white.opacity(0)],
-            startPoint: .top, endPoint: .center
-        )
-        return shape
-            .fill(Theme.surface)
-            .overlay(shape.fill(LinearGradient(colors: faceColors, startPoint: .top, endPoint: .bottom)))
-            .overlay(shape.strokeBorder(gloss, lineWidth: 1))
-            .shadow(color: shadowColor, radius: 8, x: 0, y: 4)
-    }
-
-    private var faceColors: [Color] {
-        if isWrong { return [Theme.failure.opacity(0.38), Theme.failure.opacity(0.22)] }
-        if isSelected { return [Theme.success.opacity(0.32), Theme.success.opacity(0.18)] }
-        return isDark
-            ? [Color.white.opacity(0.07), Color.white.opacity(0)]
-            : [Color.white.opacity(0.9), Color.white.opacity(0.2)]
-    }
-
-    private var strokeColor: Color {
-        if isWrong { return Theme.failure }
-        if isSelected { return Theme.success }
-        return Color.clear
-    }
-
-    private var shadowColor: Color {
-        if isWrong { return Theme.failure.opacity(0.45) }
-        if isSelected { return Theme.success.opacity(0.35) }
-        return Color.black.opacity(isDark ? 0.4 : 0.10)
+            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(fill))
     }
 }
 
-/// A small green coin in the tile's corner, holding a checkmark or an order number.
+/// A small green circle in the tile's corner, holding a checkmark or an order number.
 private struct PictureSelectBadge<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .foregroundStyle(Color.white)
-            .shadow(color: .black.opacity(0.2), radius: 1, x: 0, y: 1)
-            .frame(width: 30, height: 30)
-            .background(Circle().fill(Theme.success.deepGradient))
-            .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
-            .shadow(color: Theme.success.opacity(0.5), radius: 4, x: 0, y: 2)
+            .frame(width: 28, height: 28)
+            .background(Circle().fill(Theme.success))
             .padding(6)
     }
 }

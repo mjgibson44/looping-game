@@ -55,24 +55,20 @@ struct PianoView: View {
         }
     }
 
-    private var statusGradient: LinearGradient {
-        let colors: [Color] = switch model.outcome {
-        case .won: [Theme.success, Theme.success.opacity(0.7)]
-        case .lost: [Theme.failure, Theme.failure.opacity(0.7)]
-        case .playing: [Color.indigo, Color.purple]
+    private var statusColor: Color {
+        switch model.outcome {
+        case .won: Theme.success
+        case .lost: Theme.failure
+        case .playing: Theme.mutedInk
         }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     /// A listening / playing icon and one pip per note.
     private var statusCard: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius * 1.5, style: .continuous)
-        return VStack(spacing: 14) {
+        VStack(spacing: 14) {
             Image(systemName: statusSymbol)
                 .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(statusGradient)
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.pulse, options: .repeating, isActive: isListening && isPlaying)
+                .foregroundStyle(statusColor)
                 .frame(height: 40)
             HStack(spacing: 12) {
                 ForEach(0..<model.puzzle.notes.count, id: \.self) { index in
@@ -83,58 +79,27 @@ struct PianoView: View {
         }
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity)
-        .background(
-            shape.fill(
-                LinearGradient(
-                    colors: [Color.indigo.opacity(0.18), Color.purple.opacity(0.07)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
-                )
-            )
-        )
-        .overlay(shape.strokeBorder(Color.indigo.opacity(0.18), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
     }
 
-    /// Listening: pips light up as the tune plays. Playing back: each pip fills with the colour of
-    /// the key entered for it; the next one is ringed, and a wrong one turns red.
+    /// Listening: the pip for the sounding note lights up, and played ones dim. Playing back: each
+    /// entered note fills a pip, the next one is tinted, and a wrong one turns red.
     private func pip(_ index: Int) -> some View {
-        let notes = model.puzzle.notes
-        var fill = Color.clear
-        var ring = Theme.mutedInk.opacity(0.4)
-        var glow = Color.clear
-        var scale: CGFloat = 1
+        var fill = Theme.surfaceStrong
         if isListening {
             if model.puzzle.litNote(at: model.time) == index {
-                fill = PianoPalette.color(notes[index])
-                ring = fill
-                glow = fill
-                scale = 1.35
+                fill = Theme.accent
             } else if index < model.notesStarted {
                 fill = Theme.ink.opacity(0.25)
-                ring = .clear
             }
         } else if index < model.entered.count {
-            fill = PianoPalette.color(model.entered[index])
-            ring = fill
-            glow = fill.opacity(0.6)
+            fill = Theme.accent
         } else if index == model.entered.count {
-            if model.outcome == .lost {
-                fill = Theme.failure
-                ring = Theme.failure
-                glow = Theme.failure.opacity(0.6)
-                scale = 1.25
-            } else {
-                ring = Theme.ink.opacity(0.7)
-                scale = 1.15
-            }
+            fill = model.outcome == .lost ? Theme.failure : Theme.accent.opacity(0.3)
         }
         return Circle()
             .fill(fill)
-            .overlay(Circle().strokeBorder(ring, lineWidth: 2))
             .frame(width: 16, height: 16)
-            .scaleEffect(scale)
-            .shadow(color: glow, radius: 6)
-            .animation(.spring(response: 0.25, dampingFraction: 0.55), value: scale)
-            .animation(.easeOut(duration: 0.15), value: fill)
     }
 
     private func report(_ outcome: PianoModel.Outcome) {
@@ -153,20 +118,9 @@ struct PianoView: View {
     }
 }
 
-// MARK: - Palette
-
-/// One accent colour per key, running round the colour wheel from C.
-enum PianoPalette {
-    private static let hues: [Double] = [0.99, 0.07, 0.14, 0.33, 0.48, 0.58, 0.72, 0.88, 0.95, 0.03]
-
-    static func color(_ key: Int) -> Color {
-        Color(hue: hues[key % hues.count], saturation: 0.72, brightness: 0.95)
-    }
-}
-
 // MARK: - Keyboard
 
-/// The keyboard in a lacquered case, with a lane above it where a note floats up from a lit key.
+/// The keyboard on a flat panel, with a lane above it where a note rises from a lit key.
 /// Touches go to the white key under the finger the moment they land.
 private struct PianoKeyboard: View {
     let keyCount: Int
@@ -184,28 +138,10 @@ private struct PianoKeyboard: View {
         VStack(spacing: 0) {
             noteLane
                 .frame(height: Self.laneHeight)
-            VStack(spacing: 8) {
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(red: 0.80, green: 0.14, blue: 0.22), Color(red: 0.48, green: 0.05, blue: 0.12)],
-                            startPoint: .top, endPoint: .bottom
-                        )
-                    )
-                    .frame(height: 5)
-                keys
-            }
-            .padding(Self.inset)
-            .background(housing)
+            keys
+                .padding(Self.inset)
+                .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
         }
-    }
-
-    private var housing: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        return shape
-            .fill(LinearGradient(colors: [Color(white: 0.22), Color(white: 0.07)], startPoint: .top, endPoint: .bottom))
-            .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-            .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
     }
 
     /// Slots line up with the keys below (same inset and spacing).
@@ -227,15 +163,11 @@ private struct PianoKeyboard: View {
 
     /// A note that rises out of the key and fades, driven by the game clock (no SwiftUI animation).
     private func floatingNote(key: Int, progress: Double) -> some View {
-        let color = PianoPalette.color(key)
         let fadeIn = min(1, progress * 8)
         let fadeOut = min(1, (1 - progress) * 2.5)
         return Image(systemName: "music.note")
             .font(.system(size: 22, weight: .bold))
-            .foregroundStyle(color)
-            .shadow(color: color.opacity(0.6), radius: 6)
-            .scaleEffect(CGFloat(0.75 + 0.4 * progress))
-            .rotationEffect(.degrees(sin(progress * .pi * 2) * 12))
+            .foregroundStyle(Theme.accent)
             .offset(y: CGFloat(0.5 - progress) * (Self.laneHeight - 14))
             .opacity(fadeIn * fadeOut)
     }
@@ -277,8 +209,8 @@ private struct PianoKeyboard: View {
     }
 }
 
-/// One white key: a soft gradient face with its accent colour as a bar and a note name. Lit, it
-/// fills with that colour and glows; wrong is red with a cross, expected green with a tick.
+/// One white key with its note name. Lit, it fills with the accent; wrong is red with a cross,
+/// expected green with a tick, and every key turns green on a win.
 private struct PianoKeyView: View {
     enum Mode: Equatable { case idle, lit, wrong, expected }
 
@@ -286,9 +218,16 @@ private struct PianoKeyView: View {
     let mode: Mode
     let celebrate: Bool
 
+    private var fill: Color {
+        switch mode {
+        case .wrong: Theme.failure
+        case .expected: Theme.success
+        case .lit: Theme.accent
+        case .idle: celebrate ? Theme.success : Color.white
+        }
+    }
+
     var body: some View {
-        let accent = PianoPalette.color(key)
-        let tint: Color = mode == .wrong ? Theme.failure : (mode == .expected ? Theme.success : accent)
         let isOn = mode != .idle || celebrate
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: 4, bottomLeadingRadius: 10,
@@ -296,60 +235,33 @@ private struct PianoKeyView: View {
             style: .continuous
         )
         ZStack(alignment: .bottom) {
-            shape.fill(LinearGradient(colors: [Color(white: 1), Color(white: 0.86)], startPoint: .top, endPoint: .bottom))
-            shape.fill(LinearGradient(colors: [tint.opacity(0.45), tint], startPoint: .top, endPoint: .bottom))
-                .opacity(isOn ? 1 : 0)
-            // A sheen across the top of the key.
-            shape.fill(
-                LinearGradient(
-                    colors: [Color.white.opacity(0.7), Color.white.opacity(0)],
-                    startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3)
-                )
-            )
+            shape.fill(fill)
             VStack(spacing: 6) {
                 if mode == .wrong || mode == .expected {
                     Image(systemName: mode == .wrong ? "xmark" : "checkmark")
                         .font(.system(size: 16, weight: .heavy))
-                        .foregroundStyle(Color.white)
-                        .transition(.scale.combined(with: .opacity))
                 }
                 Text(PianoLayout.noteNames[key % PianoLayout.noteNames.count])
                     .font(.system(.footnote, design: .rounded).weight(.bold))
-                    .foregroundStyle(isOn ? Color.white : accent)
-                Capsule()
-                    .fill(isOn ? Color.white.opacity(0.9) : accent)
-                    .frame(height: 6)
-                    .padding(.horizontal, 7)
             }
+            // The keys are white in both light and dark mode, so the label is a fixed grey.
+            .foregroundStyle(isOn ? Color.white : Color.black.opacity(0.4))
             .padding(.bottom, 12)
         }
         .overlay(shape.stroke(Color.black.opacity(0.12), lineWidth: 1))
-        .shadow(color: isOn ? tint.opacity(0.75) : Color.black.opacity(0.2), radius: isOn ? 14 : 2, y: isOn ? 0 : 2)
-        .scaleEffect(mode == .lit ? 0.97 : 1, anchor: .top)
-        .offset(y: mode == .lit ? 3 : (celebrate ? -8 : 0))
         .animation(.easeOut(duration: 0.1), value: mode)
-        .animation(.spring(response: 0.35, dampingFraction: 0.45).delay(Double(key) * 0.05), value: celebrate)
     }
 }
 
-/// A decorative black key (not playable).
+/// A black key (not playable).
 private struct BlackKeyView: View {
     var body: some View {
-        let shape = UnevenRoundedRectangle(
+        UnevenRoundedRectangle(
             topLeadingRadius: 2, bottomLeadingRadius: 6,
             bottomTrailingRadius: 6, topTrailingRadius: 2,
             style: .continuous
         )
-        shape
-            .fill(LinearGradient(colors: [Color(white: 0.3), Color(white: 0.04)], startPoint: .top, endPoint: .bottom))
-            .overlay(alignment: .bottom) {
-                Capsule()
-                    .fill(Color.white.opacity(0.16))
-                    .frame(height: 4)
-                    .padding(.horizontal, 4)
-                    .padding(.bottom, 5)
-            }
-            .shadow(color: .black.opacity(0.45), radius: 3, y: 3)
+        .fill(Color.black)
     }
 }
 
