@@ -33,7 +33,10 @@ struct GridMemoryView: View {
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height)
                 }
-                progressPips
+                ZStack {
+                    progressPips
+                    startButton
+                }
             }
         }
         .gameLoop(running: isStudying) { dt in model.step(dt: dt) }
@@ -112,6 +115,24 @@ struct GridMemoryView: View {
         .animation(.easeOut(duration: 0.25), value: isStudying)
     }
 
+    /// Ends the study time early, like Memory Sequence's "Start typing". Shown in the pips' place
+    /// while studying.
+    private var startButton: some View {
+        Button {
+            Haptics.tap()
+            model.startEarly()
+        } label: {
+            Label("Start tapping", systemImage: "hand.tap")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 40)
+        }
+        .buttonStyle(.bordered)
+        .tint(Theme.accent)
+        .opacity(isStudying ? 1 : 0)
+        .disabled(!model.isPatternVisible)
+        .animation(.easeOut(duration: 0.2), value: isStudying)
+    }
+
     /// One pip per lit tile, filling as they're found.
     private var progressPips: some View {
         HStack(spacing: 8) {
@@ -123,7 +144,7 @@ struct GridMemoryView: View {
             }
         }
         .frame(height: 14)
-        .opacity(isStudying ? 0.45 : 1)
+        .opacity(isStudying ? 0 : 1)
         .animation(.easeOut(duration: 0.25), value: isStudying)
         .accessibilityElement()
         .accessibilityLabel("\(model.found.count) of \(model.puzzle.lit.count) found")

@@ -120,6 +120,22 @@ struct GridMemoryTests {
         #expect(model.outcome == .playing)
     }
 
+    @Test func startingEarlyEndsTheStudyPhase() {
+        var model = GridMemoryModel(puzzle: puzzle(seed: 3, difficulty: 0.35))
+        // Not before the tiles have been shown (the run's Ready beat).
+        model.startEarly()
+        #expect(model.phase == .studying)
+        model.step(dt: 0.3)
+        model.startEarly()
+        #expect(model.phase == .recall)
+        #expect(!model.isPatternVisible)
+        #expect(model.puzzle.lit.allSatisfy { model.state(of: $0) == .hidden })
+        #expect(model.tap(model.puzzle.lit[0]) == .found)
+        // The study clock no longer matters.
+        model.step(dt: model.puzzle.studyDuration)
+        #expect(model.phase == .recall)
+    }
+
     @Test func tapsAreIgnoredWhileStudying() {
         var model = GridMemoryModel(puzzle: puzzle(seed: 2, difficulty: 0.35))
         #expect(model.tap(model.puzzle.lit[0]) == .ignored)

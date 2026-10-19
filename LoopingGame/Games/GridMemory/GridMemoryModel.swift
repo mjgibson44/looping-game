@@ -1,7 +1,8 @@
 import Foundation
 
-/// Study phase: the lit tiles are face up for `studyDuration`, driven by `step(dt:)`. The clock
-/// starts on the first step, so nothing is shown while the game loop is paused.
+/// Study phase: the lit tiles are face up for `studyDuration`, driven by `step(dt:)`, or until the
+/// player calls `startEarly()`. The clock starts on the first step, so nothing is shown while the
+/// game loop is paused.
 /// Recall phase: every tile is face down and the player taps the lit ones in any order. Each
 /// correct tap turns that tile back up; a wrong tap (a decoy or a tile that was never shown) loses
 /// at once. Wins when every lit tile is found.
@@ -71,6 +72,13 @@ struct GridMemoryModel: Equatable {
         guard phase == .studying else { return }
         elapsed += dt
         if elapsed >= puzzle.studyDuration { phase = .recall }
+    }
+
+    /// The player is ready before the study time runs out: flip the tiles over and start recall.
+    /// Only once the tiles have been shown, so the Ready beat can't be skipped past.
+    mutating func startEarly() {
+        guard isPatternVisible else { return }
+        phase = .recall
     }
 
     @discardableResult
