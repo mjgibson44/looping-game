@@ -38,7 +38,7 @@ struct EchoTests {
     @Test func tierTableGetsSteadilyHarder() {
         let rows = Tier.allCases.map { EchoGenerator.settings(for: $0) }
         #expect(rows.map(\.length) == [3, 4, 5, 6, 7, 8])
-        #expect(rows.map(\.stepDuration) == [0.6, 0.55, 0.5, 0.45, 0.42, 0.38])
+        #expect(rows.map(\.stepDuration) == [0.45, 0.42, 0.38, 0.35, 0.32, 0.29])
         for (easier, harder) in zip(rows, rows.dropFirst()) {
             #expect(harder.length > easier.length)
             #expect(harder.stepDuration < easier.stepDuration)
