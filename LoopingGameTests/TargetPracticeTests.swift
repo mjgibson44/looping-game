@@ -10,14 +10,20 @@ struct TargetPracticeTests {
     static func shoot(_ model: inout TargetPracticeModel, angle: Double, power: Double) -> Bool {
         let before = model.shots.count
         model.fire(angleDegrees: angle, power: power)
-        while model.shots.count == before && model.outcome == .playing {
+        var steps = 0
+        while model.shots.count == before && model.outcome == .playing && steps < 10_000 {
             model.step(dt: dt)
+            steps += 1
         }
         return model.shots.last?.hit == true
     }
 
     static func settle(_ model: inout TargetPracticeModel) {
-        while model.phase == .settling && model.outcome == .playing { model.step(dt: dt) }
+        var steps = 0
+        while model.phase == .settling && model.outcome == .playing && steps < 10_000 {
+            model.step(dt: dt)
+            steps += 1
+        }
     }
 
     @Test(arguments: difficulties)
@@ -209,26 +215,38 @@ struct TargetPracticeTests {
         TargetPracticePuzzle(targetX: 7, targetY: 2.5, targetHalfHeight: 0.5, stripHalfHeight: 0.1, aimPeriod: 2.6, powerPeriod: 2.2)
     }
 
-    private static func power(toHit height: Double, angle: Double, on puzzle: TargetPracticePuzzle) -> Double {
+    private static func power(toHit height: Double, angle: Double, on puzzle: TargetPracticePuzzle) -> Double? {
         let face = puzzle.targetX - TargetPracticeTuning.targetHalfWidth - TargetPracticeTuning.hitForgiveness
-        return TargetPracticeGenerator.exactPower(angleDegrees: angle, targetX: face, targetY: height)!
+        return TargetPracticeGenerator.exactPower(angleDegrees: angle, targetX: face, targetY: height)
     }
 
-    @Test func hittingTheStripIsABullseye() {
+    /// The lowest whole-degree angle from which every height can be reached with power in 0...1.
+    private static func angle(reaching heights: [Double], on puzzle: TargetPracticePuzzle) -> Double? {
+        stride(from: 20.0, through: 70, by: 1).first { angle in
+            heights.allSatisfy { power(toHit: $0, angle: angle, on: puzzle) != nil }
+        }
+    }
+
+    @Test func hittingTheStripIsABullseye() throws {
         let puzzle = Self.stillTarget()
         var model = TargetPracticeModel(puzzle: puzzle)
-        #expect(Self.shoot(&model, angle: 35, power: Self.power(toHit: puzzle.targetY, angle: 35, on: puzzle)))
+        let angle = try #require(Self.angle(reaching: [puzzle.targetY], on: puzzle))
+        let power = try #require(Self.power(toHit: puzzle.targetY, angle: angle, on: puzzle))
+        #expect(Self.shoot(&model, angle: angle, power: power))
         #expect(model.shots.last?.bullseye == true)
         #expect(model.bonusEarned)
         Self.settle(&model)
         #expect(model.outcome == .won)
     }
 
-    @Test func hittingTheBoardOffTheStripWinsWithoutABonus() {
+    @Test func hittingTheBoardOffTheStripWinsWithoutABonus() throws {
         let puzzle = Self.stillTarget()
-        for height in [puzzle.targetY + 0.35, puzzle.targetY - 0.35] {
+        let heights = [puzzle.targetY + 0.35, puzzle.targetY - 0.35, puzzle.targetY + 0.75]
+        let angle = try #require(Self.angle(reaching: heights, on: puzzle))
+        for height in heights.prefix(2) {
             var model = TargetPracticeModel(puzzle: puzzle)
-            #expect(Self.shoot(&model, angle: 35, power: Self.power(toHit: height, angle: 35, on: puzzle)))
+            let power = try #require(Self.power(toHit: height, angle: angle, on: puzzle))
+            #expect(Self.shoot(&model, angle: angle, power: power))
             #expect(model.shots.last?.bullseye == false)
             #expect(!model.bonusEarned)
             Self.settle(&model)
@@ -236,7 +254,8 @@ struct TargetPracticeTests {
         }
         // Just over the top of the board misses.
         var over = TargetPracticeModel(puzzle: puzzle)
-        #expect(!Self.shoot(&over, angle: 35, power: Self.power(toHit: puzzle.targetY + 0.75, angle: 35, on: puzzle)))
+        let overPower = try #require(Self.power(toHit: puzzle.targetY + 0.75, angle: angle, on: puzzle))
+        #expect(!Self.shoot(&over, angle: angle, power: overPower))
     }
 
     @Test(arguments: difficulties)

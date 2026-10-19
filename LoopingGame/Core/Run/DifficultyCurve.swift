@@ -50,12 +50,6 @@ enum Tier: Int, CaseIterable, Comparable, Identifiable {
         }
     }
 
-    /// Old four-tier tables: tiers 5 and 6 reuse tier 4. Every game should move to the six-value `pick`.
-    @available(*, deprecated, message: "Give every tier its own value with pick(_:_:_:_:_:_:)")
-    func pick<T>(_ one: T, _ two: T, _ three: T, _ four: T) -> T {
-        pick(one, two, three, four, four, four)
-    }
-
     static func < (a: Tier, b: Tier) -> Bool { a.rawValue < b.rawValue }
 }
 
