@@ -4,8 +4,8 @@ enum BeatTapGame {
     static let descriptor = MiniGameDescriptor(
         id: .beatTap,
         title: "Beat Tap",
-        reward: 9
+        reward: 11
     ) { ctx in
-        AnyView(PlaceholderGameView(headline: "Tap on the beat", ctx: ctx))
+        AnyView(BeatTapView(ctx: ctx))
     }
 }
