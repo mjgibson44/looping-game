@@ -21,9 +21,9 @@ struct RoadCrossingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                     .miniGamePlayArea()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Back on the left, the forward hop (widest) on the right.
+                // Back on the left, the forward hop on the right, the same width.
                 HStack(spacing: 10) {
-                    moveButton(.back, label: "Back", symbol: "arrow.down").frame(width: 96)
+                    moveButton(.back, label: "Back", symbol: "arrow.down")
                     moveButton(.forward, label: "Hop", symbol: "arrow.up")
                 }
             }
@@ -37,7 +37,7 @@ struct RoadCrossingView: View {
 
     private func moveButton(_ move: RoadCrossingMove, label: String, symbol: String) -> some View {
         PressButton(
-            title: move == .forward ? label : "",
+            title: label,
             systemImage: symbol,
             isEnabled: model.outcome == .playing,
             onPress: { model.move(move) }
