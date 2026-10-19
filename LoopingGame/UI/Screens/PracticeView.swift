@@ -276,7 +276,7 @@ private struct PracticeGameView: View {
             if let result {
                 VStack(spacing: 24) {
                     ResultCard(result: result, delta: result == .success ? descriptor.reward : -RunConfig().failurePenalty,
-                               summary: .init(gameBonus: bonuses))
+                               summary: .init(gameBonus: result == .success ? bonuses : 0))
                     Text("Seed \(String(seed, radix: 16))")
                         .font(.caption.monospaced())
                         .foregroundStyle(Theme.mutedInk)

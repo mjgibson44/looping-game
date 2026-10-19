@@ -42,7 +42,7 @@ final class RunSession {
 
     /// What the last finished game added, for the result card.
     struct RoundSummary: Equatable {
-        /// Bonus seconds the game awarded while it was being played (already in the bank).
+        /// Bonus seconds earned while the game was played. Paid with the win; a loss forfeits them.
         var gameBonus: TimeInterval = 0
         /// Wins in a row, when this win completed a streak step (5, 10, 15...).
         var streakStep: Int?
@@ -81,7 +81,7 @@ final class RunSession {
     /// `history.playTime` when the current game became playable.
     private var currentGameStartedAt: TimeInterval = 0
     private var flashCounter = 0
-    /// Bonus seconds the current game has awarded so far.
+    /// Bonus seconds the current game has earned so far. They're held until the game is won.
     private var currentGameBonus: TimeInterval = 0
     private var tickTask: Task<Void, Never>?
 
@@ -195,7 +195,7 @@ final class RunSession {
         recordStats(outcome)
         let tierPlayed = tier
         let delta: TimeInterval
-        var summary = RoundSummary(gameBonus: currentGameBonus)
+        var summary = RoundSummary()
         switch result {
         case .success:
             let before = tier
@@ -203,6 +203,7 @@ final class RunSession {
             winsInARow += 1
             if tier > before { pendingTierUp = tier }
             delta = current.reward
+            summary.gameBonus = currentGameBonus
             if config.streakBonusEvery > 0, winsInARow % config.streakBonusEvery == 0 {
                 summary.streakStep = winsInARow
                 summary.streakBonus = config.streakBonusSeconds * Double(winsInARow / config.streakBonusEvery)
@@ -213,7 +214,7 @@ final class RunSession {
         }
         lastRound = summary
         let bankBefore = timeRemaining
-        timeRemaining += delta + summary.streakBonus
+        timeRemaining += delta + summary.gameBonus + summary.streakBonus
         history.recordJump(from: bankBefore, to: max(0, timeRemaining))
         recordRound(outcome, tier: tierPlayed)
         if timeRemaining <= 0 {
@@ -234,14 +235,11 @@ final class RunSession {
         if timeRemaining <= 0 { endRun() }
     }
 
+    /// Holds the bonus until the game is won (`finish` pays it with the reward); a loss forfeits it.
     func bonus(round: Int, seconds: TimeInterval) {
         guard round == self.round, phase == .playing, seconds > 0 else { return }
-        let bankBefore = timeRemaining
-        timeRemaining += seconds
         currentGameBonus += seconds
-        history.recordJump(from: bankBefore, to: timeRemaining)
-        flashCounter += 1
-        flash = TimeFlash(id: flashCounter, delta: seconds)
+        Sound.play(.bonus)
     }
 
     private func recordStats(_ outcome: GameStats.Outcome) {

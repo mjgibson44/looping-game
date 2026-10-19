@@ -151,17 +151,25 @@ struct BonusTests {
         session.advance(by: session.config.readyDuration + 0.01)
     }
 
-    @Test func gameBonusAddsTimeWithoutEndingTheGame() {
+    @Test func gameBonusIsPaidWithTheWin() {
         let session = playingSession(seed: 31)
         let start = session.timeRemaining
         session.context().bonus(4)
-        #expect(session.timeRemaining == start + 4)
+        #expect(session.timeRemaining == start, "held until the game is won")
         #expect(session.phase == .playing)
-        #expect(session.flash?.delta == 4)
         let reward = session.current.reward
         session.finish(round: session.round, result: .success)
         #expect(session.lastRound.gameBonus == 4)
         #expect(session.timeRemaining == start + 4 + reward)
+    }
+
+    @Test func losingForfeitsTheGameBonus() {
+        let session = playingSession(seed: 34)
+        let start = session.timeRemaining
+        session.context().bonus(4)
+        session.finish(round: session.round, result: .failure)
+        #expect(session.lastRound.gameBonus == 0)
+        #expect(session.timeRemaining == start - session.config.failurePenalty)
     }
 
     @Test func bonusFromAStaleRoundIsIgnored() {
