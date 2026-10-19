@@ -1,0 +1,169 @@
+import SwiftUI
+
+struct FlutterView: View {
+    let ctx: MiniGameContext
+    @State private var model: FlutterModel
+    @State private var reported = false
+    @State private var bonusReported = false
+    /// A finger is down on the board (one flap per touch).
+    @State private var touching = false
+
+    init(ctx: MiniGameContext) {
+        self.ctx = ctx
+        var rng = ctx.makeRNG()
+        let puzzle = FlutterGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
+        _model = State(initialValue: FlutterModel(puzzle: puzzle))
+    }
+
+    var body: some View {
+        MiniGameScaffold(headline: "Fly through the gaps") {
+            VStack(spacing: 12) {
+                VStack(spacing: 12) {
+                    gatePips
+                    Canvas { context, size in draw(in: &context, size: size) }
+                        .aspectRatio(FlutterTuning.viewWidth / (FlutterTuning.viewHeight + FlutterTuning.groundDepth),
+                                     contentMode: .fit)
+                        .background(Theme.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                        .contentShape(Rectangle())
+                        // Tapping the board flaps too, on touch-down.
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { _ in
+                                    guard !touching else { return }
+                                    touching = true
+                                    flap()
+                                }
+                                .onEnded { _ in touching = false }
+                        )
+                }
+                .miniGamePlayArea()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                PressButton(
+                    title: "Flap",
+                    systemImage: "arrow.up",
+                    isEnabled: model.outcome == .playing,
+                    onPress: { model.flap() }
+                )
+            }
+        }
+        .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
+        .onChange(of: model.passedGates) { _, _ in Sound.play(.tick) }
+        .onChange(of: model.bonusEarned) { _, earned in
+            guard earned, !bonusReported else { return }
+            bonusReported = true
+            ctx.bonus(TimeInterval(FlutterTuning.bonusSeconds))
+        }
+        .onChange(of: model.outcome) { _, outcome in report(outcome) }
+    }
+
+    private func flap() {
+        guard model.outcome == .playing else { return }
+        model.flap()
+        Haptics.tap()
+    }
+
+    /// One pip per gate: green once passed, red where the bird crashed.
+    private var gatePips: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<model.puzzle.gates.count, id: \.self) { index in
+                Capsule()
+                    .fill(pipColor(index))
+                    .frame(width: 16, height: 8)
+            }
+            Image(systemName: "flag.checkered")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(model.outcome == .won ? Theme.success : Theme.mutedInk)
+        }
+    }
+
+    private func pipColor(_ index: Int) -> Color {
+        if index < model.passedGates { return Theme.success }
+        if model.outcome == .lost, index == model.passedGates { return Theme.failure }
+        return Theme.surfaceStrong
+    }
+
+    private func report(_ outcome: FlutterModel.Outcome) {
+        guard outcome != .playing, !reported else { return }
+        reported = true
+        if outcome == .lost { Haptics.thud() }
+        Task {
+            try? await Task.sleep(for: .milliseconds(outcome == .lost ? 450 : 150))
+            ctx.finish(outcome == .won ? .success : .failure)
+        }
+    }
+
+    // MARK: Drawing
+
+    private func draw(in context: inout GraphicsContext, size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let t = FlutterTuning.self
+        let s = size.width / CGFloat(t.viewWidth)
+        let floorY = size.height - CGFloat(t.groundDepth) * s
+        func screen(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: CGFloat(x) * s, y: floorY - CGFloat(y) * s)
+        }
+        let scroll = model.scroll
+        let time = model.time
+
+        // Gates: a pipe from the ceiling and one from the floor around each gap.
+        // Passed gates fade; the one that was hit turns red.
+        for (index, gate) in model.puzzle.gates.enumerated() {
+            let left = gate.minX - scroll
+            if left > t.viewWidth { break }
+            if left + t.pipeWidth < 0 { continue }
+            let width = CGFloat(t.pipeWidth) * s
+            let topEdge = screen(left, gate.gapTop(at: time))
+            let bottomEdge = screen(left, gate.gapBottom(at: time))
+            var pipes = Path()
+            pipes.addPath(Path(roundedRect: CGRect(x: topEdge.x, y: -s, width: width, height: topEdge.y + s),
+                               cornerRadius: s * 0.1))
+            pipes.addPath(Path(roundedRect: CGRect(x: bottomEdge.x, y: bottomEdge.y, width: width,
+                                                   height: floorY - bottomEdge.y),
+                               cornerRadius: s * 0.1))
+            let color = model.hitGate == index ? Theme.failure : Theme.ink
+            context.fill(pipes, with: .color(color.opacity(index < model.passedGates ? 0.35 : 0.85)))
+        }
+
+        // Ground below the floor.
+        context.fill(Path(CGRect(x: 0, y: floorY, width: size.width, height: size.height - floorY)),
+                     with: .color(Theme.surfaceStrong))
+
+        // The bonus diamond, tucked against a pipe's lip.
+        if !model.bonusEarned, let bonus = model.puzzle.bonusPosition(at: time), bonus.x - scroll < t.viewWidth + 0.5 {
+            let c = screen(bonus.x - scroll, bonus.y)
+            let r = CGFloat(t.bonusRadius) * s * 1.25
+            var diamond = Path()
+            diamond.move(to: CGPoint(x: c.x, y: c.y - r))
+            diamond.addLine(to: CGPoint(x: c.x + r, y: c.y))
+            diamond.addLine(to: CGPoint(x: c.x, y: c.y + r))
+            diamond.addLine(to: CGPoint(x: c.x - r, y: c.y))
+            diamond.closeSubpath()
+            context.fill(diamond, with: .color(Theme.warning))
+            let label = Text("+\(t.bonusSeconds)")
+                .font(.system(size: r * 0.8, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+            context.draw(label, at: c)
+        }
+
+        drawBird(at: screen(t.birdX, model.y), s: s, in: &context)
+    }
+
+    /// The bird: a round body with a beak, tilted with its climb or dive.
+    private func drawBird(at c: CGPoint, s: CGFloat, in context: inout GraphicsContext) {
+        let t = FlutterTuning.self
+        let color = model.outcome == .lost ? Theme.failure : Theme.accent
+        let tilt = atan2(model.vy, model.puzzle.speed * 2)
+        var k = context
+        k.translateBy(x: c.x, y: c.y)
+        k.rotate(by: .radians(-min(max(tilt, -0.7), 0.5)))
+        let r = CGFloat(t.birdRadius) * s
+        var beak = Path()
+        beak.move(to: CGPoint(x: r * 0.5, y: -r * 0.5))
+        beak.addLine(to: CGPoint(x: r * 1.7, y: 0))
+        beak.addLine(to: CGPoint(x: r * 0.5, y: r * 0.5))
+        beak.closeSubpath()
+        k.fill(beak, with: .color(Theme.ink))
+        k.fill(Path(ellipseIn: CGRect(x: -r, y: -r, width: r * 2, height: r * 2)), with: .color(color))
+    }
+}
