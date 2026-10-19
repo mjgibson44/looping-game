@@ -1,11 +1,12 @@
 import SwiftUI
 
 enum UnscrambleGame {
+    /// Covers reading, solving and tapping in a 7-letter word (tiers 5 and 6); see UnscrambleTests.
     static let descriptor = MiniGameDescriptor(
         id: .unscramble,
         title: "Unscramble",
-        reward: 7
+        reward: 11
     ) { ctx in
-        AnyView(PlaceholderGameView(headline: "Unscramble the word", ctx: ctx))
+        AnyView(UnscrambleView(ctx: ctx))
     }
 }
