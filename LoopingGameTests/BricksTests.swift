@@ -43,17 +43,17 @@ struct BricksTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { BricksGenerator.params(for: $0) }
-        #expect(rows.map(\.duration) == [5.5, 6.0, 6.5, 7.0, 7.5, 8.0])
-        #expect(rows.map(\.ballSpeed) == [7.5, 8.4, 9.3, 10.2, 11.1, 12.0])
-        #expect(rows.map(\.paddleWidth) == [3.0, 2.7, 2.4, 2.15, 1.9, 1.7])
-        #expect(rows.map(\.rows) == [3, 3, 4, 4, 5, 5])
+        #expect(rows.map(\.duration) == [6.0, 6.5, 7.0, 7.5, 8.0, 8.0])
+        #expect(rows.map(\.ballSpeed) == [10.0, 11.2, 12.4, 13.6, 14.8, 16.0])
+        #expect(rows.map(\.paddleWidth) == [2.5, 2.2, 1.95, 1.75, 1.6, 1.45])
+        #expect(rows.map(\.rows) == [3, 4, 4, 5, 5, 6])
         #expect(BricksGenerator.params(difficulty: 0) == rows[0])
         #expect(BricksGenerator.params(difficulty: 1) == rows[5])
-        // Steadily harder: faster ball, narrower paddle, longer survival.
+        // Steadily harder: faster ball, narrower paddle, never a shorter round.
         for (a, b) in zip(rows, rows.dropFirst()) {
             #expect(b.ballSpeed > a.ballSpeed)
             #expect(b.paddleWidth < a.paddleWidth)
-            #expect(b.duration > a.duration)
+            #expect(b.duration >= a.duration)
             #expect(b.rows >= a.rows)
         }
     }

@@ -48,11 +48,11 @@ enum EchoGenerator {
     static func settings(for tier: Tier) -> Settings {
         //               steps  seconds per step
         tier.pick(
-            /* tier 1 */ Settings(length: 3, stepDuration: 0.45),
-            /* tier 2 */ Settings(length: 4, stepDuration: 0.42),
-            /* tier 3 */ Settings(length: 5, stepDuration: 0.38),
-            /* tier 4 */ Settings(length: 6, stepDuration: 0.35),
-            /* tier 5 */ Settings(length: 7, stepDuration: 0.32),
+            /* tier 1 */ Settings(length: 5, stepDuration: 0.40),
+            /* tier 2 */ Settings(length: 6, stepDuration: 0.38),
+            /* tier 3 */ Settings(length: 6, stepDuration: 0.35),
+            /* tier 4 */ Settings(length: 7, stepDuration: 0.33),
+            /* tier 5 */ Settings(length: 7, stepDuration: 0.31),
             /* tier 6 */ Settings(length: 8, stepDuration: 0.29)
         )
     }

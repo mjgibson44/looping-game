@@ -5,6 +5,10 @@ import QuartzCore
 final class DisplayLinkDriver: NSObject {
     let fixedStep: Double = 1.0 / 120.0
     private let maxFrame: Double = 0.1
+    /// A frame this close to a whole number of steps counts as exactly that many. Real frame times
+    /// wobble around 1/120 s, and without snapping the accumulator sometimes runs 0 steps and then
+    /// 2, which reads as judder at 120 Hz.
+    private let snapTolerance: Double = 0.002
 
     private var link: CADisplayLink?
     private var lastTimestamp: CFTimeInterval?
@@ -15,7 +19,7 @@ final class DisplayLinkDriver: NSObject {
         stop()
         self.onStep = onStep
         let link = CADisplayLink(target: self, selector: #selector(frame(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
@@ -29,12 +33,20 @@ final class DisplayLinkDriver: NSObject {
     }
 
     @objc private func frame(_ link: CADisplayLink) {
+        // Step to the time this frame will be on screen, not the time the last one was.
+        let now = link.targetTimestamp
         guard let last = lastTimestamp else {
-            lastTimestamp = link.timestamp
+            lastTimestamp = now
             return
         }
-        accumulator += min(link.timestamp - last, maxFrame)
-        lastTimestamp = link.timestamp
+        let delta = min(now - last, maxFrame)
+        lastTimestamp = now
+        let wholeSteps = (delta / fixedStep).rounded()
+        if wholeSteps >= 1, abs(delta - wholeSteps * fixedStep) < snapTolerance {
+            for _ in 0..<Int(wholeSteps) { onStep?(fixedStep) }
+            return
+        }
+        accumulator += delta
         while accumulator >= fixedStep {
             onStep?(fixedStep)
             accumulator -= fixedStep
