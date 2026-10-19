@@ -43,10 +43,10 @@ struct BricksTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { BricksGenerator.params(for: $0) }
-        #expect(rows.map(\.duration) == [6.0, 6.5, 7.0, 7.5, 8.0, 8.0])
-        #expect(rows.map(\.ballSpeed) == [10.0, 11.2, 12.4, 13.6, 14.8, 16.0])
-        #expect(rows.map(\.paddleWidth) == [2.5, 2.2, 1.95, 1.75, 1.6, 1.45])
-        #expect(rows.map(\.rows) == [3, 4, 4, 5, 5, 6])
+        #expect(rows.map(\.duration) == [6.5, 7.0, 7.5, 7.5, 8.0, 8.0])
+        #expect(rows.map(\.ballSpeed) == [12.0, 13.0, 13.8, 14.6, 15.3, 16.0])
+        #expect(rows.map(\.paddleWidth) == [2.1, 1.9, 1.75, 1.62, 1.52, 1.45])
+        #expect(rows.map(\.rows) == [4, 4, 5, 5, 6, 6])
         #expect(BricksGenerator.params(difficulty: 0) == rows[0])
         #expect(BricksGenerator.params(difficulty: 1) == rows[5])
         // Steadily harder: faster ball, narrower paddle, never a shorter round.

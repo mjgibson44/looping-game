@@ -80,22 +80,22 @@ enum BricksGenerator {
     /// ┌──────┬──────────┬────────────┬────────┬──────┐
     /// │ Tier │ Survive  │ Ball speed │ Paddle │ Rows │
     /// ├──────┼──────────┼────────────┼────────┼──────┤
-    /// │  1   │  6.0 s   │   10.0     │  2.5   │  3   │
-    /// │  2   │  6.5 s   │   11.2     │  2.2   │  4   │
-    /// │  3   │  7.0 s   │   12.4     │  1.95  │  4   │
-    /// │  4   │  7.5 s   │   13.6     │  1.75  │  5   │
-    /// │  5   │  8.0 s   │   14.8     │  1.6   │  5   │
+    /// │  1   │  6.5 s   │   12.0     │  2.1   │  4   │
+    /// │  2   │  7.0 s   │   13.0     │  1.9   │  4   │
+    /// │  3   │  7.5 s   │   13.8     │  1.75  │  5   │
+    /// │  4   │  7.5 s   │   14.6     │  1.62  │  5   │
+    /// │  5   │  8.0 s   │   15.3     │  1.52  │  6   │
     /// │  6   │  8.0 s   │   16.0     │  1.45  │  6   │
     /// └──────┴──────────┴────────────┴────────┴──────┘
-    /// The board is 10 units wide, so the paddle goes from 25% to 14.5% of it.
+    /// The board is 10 units wide, so the paddle goes from 21% to 14.5% of it.
     /// A round never lasts longer than `duration`, which must stay at most the reward minus 3 s.
     static func params(for tier: Tier) -> Params {
         tier.pick(
-            Params(duration: 6.0, ballSpeed: 10.0, paddleWidth: 2.5, rows: 3),
-            Params(duration: 6.5, ballSpeed: 11.2, paddleWidth: 2.2, rows: 4),
-            Params(duration: 7.0, ballSpeed: 12.4, paddleWidth: 1.95, rows: 4),
-            Params(duration: 7.5, ballSpeed: 13.6, paddleWidth: 1.75, rows: 5),
-            Params(duration: 8.0, ballSpeed: 14.8, paddleWidth: 1.6, rows: 5),
+            Params(duration: 6.5, ballSpeed: 12.0, paddleWidth: 2.1, rows: 4),
+            Params(duration: 7.0, ballSpeed: 13.0, paddleWidth: 1.9, rows: 4),
+            Params(duration: 7.5, ballSpeed: 13.8, paddleWidth: 1.75, rows: 5),
+            Params(duration: 7.5, ballSpeed: 14.6, paddleWidth: 1.62, rows: 5),
+            Params(duration: 8.0, ballSpeed: 15.3, paddleWidth: 1.52, rows: 6),
             Params(duration: 8.0, ballSpeed: 16.0, paddleWidth: 1.45, rows: 6)
         )
     }

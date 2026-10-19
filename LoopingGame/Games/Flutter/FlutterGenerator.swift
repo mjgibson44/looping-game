@@ -32,8 +32,8 @@ enum FlutterTuning {
     /// Reachability: between gates the course never asks the bird to climb faster than
     /// `climbRate` or drop faster than `dropRate` (units/s), leaving `settleTime` to line up.
     /// Steady flapping three to five times a second climbs at about 3–4 units/s.
-    static let climbRate = 2.6
-    static let dropRate = 3.2
+    static let climbRate = 2.8
+    static let dropRate = 3.5
     static let settleTime = 0.15
 
     /// A moving gap bobs up and down with this period (s).
@@ -118,12 +118,12 @@ enum FlutterGenerator {
     /// ┌──────┬───────┬───────┬──────┬─────────┬───────┬───────────┐
     /// │ Tier │ Speed │ Gates │ Gap  │ Spacing │ Swing │ Min swing │
     /// ├──────┼───────┼───────┼──────┼─────────┼───────┼───────────┤
-    /// │  1   │  3.0  │   4   │ 2.5  │   3.6   │  1.2  │   40%     │
-    /// │  2   │  3.2  │   5   │ 2.25 │   3.7   │  1.5  │   50%     │
-    /// │  3   │  3.4  │   5   │ 2.05 │   3.8   │  1.8  │   55%     │
-    /// │  4   │  3.6  │   5   │ 1.85 │   4.0   │  2.1  │   60%     │
-    /// │  5   │  3.8  │   5   │ 1.7  │   4.2   │  2.4  │   65%     │
-    /// │  6   │  4.0  │   6   │ 1.6  │   4.2   │  2.6  │   70%     │
+    /// │  1   │  3.3  │   5   │ 2.2  │   3.7   │  1.6  │   50%     │
+    /// │  2   │  3.5  │   5   │ 2.0  │   3.8   │  1.9  │   55%     │
+    /// │  3   │  3.7  │   5   │ 1.82 │   3.9   │  2.2  │   60%     │
+    /// │  4   │  3.9  │   6   │ 1.68 │   4.0   │  2.4  │   65%     │
+    /// │  5   │  4.1  │   6   │ 1.56 │   4.1   │  2.6  │   70%     │
+    /// │  6   │  4.3  │   6   │ 1.5  │   4.2   │  2.8  │   75%     │
     /// └──────┴───────┴───────┴──────┴─────────┴───────┴───────────┘
     /// Gaps never move. A swing is also capped by how far the bird can climb or drop between two
     /// gates, so wider spacing on high tiers leaves room for the bigger ones. The course scrolls
@@ -131,12 +131,12 @@ enum FlutterGenerator {
     /// spacing and speed.
     static func params(for tier: Tier) -> Params {
         tier.pick(
-            Params(speed: 3.0, gateCount: 4, gapHeight: 2.5, spacing: 3.6, swing: 1.2, minSwing: 0.4),
-            Params(speed: 3.2, gateCount: 5, gapHeight: 2.25, spacing: 3.7, swing: 1.5, minSwing: 0.5),
-            Params(speed: 3.4, gateCount: 5, gapHeight: 2.05, spacing: 3.8, swing: 1.8, minSwing: 0.55),
-            Params(speed: 3.6, gateCount: 5, gapHeight: 1.85, spacing: 4.0, swing: 2.1, minSwing: 0.6),
-            Params(speed: 3.8, gateCount: 5, gapHeight: 1.7, spacing: 4.2, swing: 2.4, minSwing: 0.65),
-            Params(speed: 4.0, gateCount: 6, gapHeight: 1.6, spacing: 4.2, swing: 2.6, minSwing: 0.7)
+            Params(speed: 3.3, gateCount: 5, gapHeight: 2.2, spacing: 3.7, swing: 1.6, minSwing: 0.5),
+            Params(speed: 3.5, gateCount: 5, gapHeight: 2.0, spacing: 3.8, swing: 1.9, minSwing: 0.55),
+            Params(speed: 3.7, gateCount: 5, gapHeight: 1.82, spacing: 3.9, swing: 2.2, minSwing: 0.6),
+            Params(speed: 3.9, gateCount: 6, gapHeight: 1.68, spacing: 4.0, swing: 2.4, minSwing: 0.65),
+            Params(speed: 4.1, gateCount: 6, gapHeight: 1.56, spacing: 4.1, swing: 2.6, minSwing: 0.7),
+            Params(speed: 4.3, gateCount: 6, gapHeight: 1.5, spacing: 4.2, swing: 2.8, minSwing: 0.75)
         )
     }
 

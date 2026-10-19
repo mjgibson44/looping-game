@@ -90,9 +90,9 @@ struct FlutterTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { FlutterGenerator.params(for: $0) }
-        #expect(rows.map(\.speed) == [3.0, 3.2, 3.4, 3.6, 3.8, 4.0])
-        #expect(rows.map(\.gateCount) == [4, 5, 5, 5, 5, 6])
-        #expect(rows.map(\.gapHeight) == [2.5, 2.25, 2.05, 1.85, 1.7, 1.6])
+        #expect(rows.map(\.speed) == [3.3, 3.5, 3.7, 3.9, 4.1, 4.3])
+        #expect(rows.map(\.gateCount) == [5, 5, 5, 6, 6, 6])
+        #expect(rows.map(\.gapHeight) == [2.2, 2.0, 1.82, 1.68, 1.56, 1.5])
         #expect(FlutterGenerator.params(difficulty: 0) == rows[0])
         #expect(FlutterGenerator.params(difficulty: 1) == rows[5])
         for (a, b) in zip(rows, rows.dropFirst()) {
