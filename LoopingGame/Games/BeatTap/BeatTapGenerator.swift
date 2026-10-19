@@ -6,8 +6,6 @@ struct BeatTapNote: Equatable {
     let time: Double
     /// Also the note it plays when hit: `BeatTapChart.laneNotes[lane]`.
     let lane: Int
-    /// The one bonus note, worth extra seconds when hit.
-    let isGold: Bool
 }
 
 /// A short song: notes sorted by time (then lane), plus how it plays.
@@ -95,7 +93,7 @@ enum BeatTapGenerator {
             lanes.contains(l) && time >= laneFreeAt[l]
         }
         func place(_ l: Int, at time: Double) {
-            notes.append(BeatTapNote(time: time, lane: l, isGold: false))
+            notes.append(BeatTapNote(time: time, lane: l))
             laneFreeAt[l] = time + minSameLaneGap
         }
 
@@ -124,17 +122,6 @@ enum BeatTapGenerator {
             }
         }
         notes.sort { ($0.time, $0.lane) < ($1.time, $1.lane) }
-
-        // One gold note: a lone note in the middle third of the song.
-        let middle = notes.indices.filter { index in
-            let note = notes[index]
-            let alone = !notes.contains { $0.time == note.time && $0.lane != note.lane }
-            return alone && index >= notes.count / 3 && index < notes.count * 2 / 3
-        }
-        if let gold = middle.randomElement(using: &rng) {
-            let note = notes[gold]
-            notes[gold] = BeatTapNote(time: note.time, lane: note.lane, isGold: true)
-        }
         return BeatTapChart(notes: notes, lookAhead: s.lookAhead, tileLength: tileLength, hearts: s.hearts,
                             beat: s.beat, firstBeat: firstTime)
     }
