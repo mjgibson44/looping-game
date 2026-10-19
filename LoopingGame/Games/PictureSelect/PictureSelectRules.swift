@@ -12,8 +12,10 @@ struct PictureSelectRule: Identifiable {
     let id: String
     let phrase: String
     let kind: Kind
-    /// Combines two attributes ("animals that can fly"). Only used at the top tier.
+    /// Combines two attributes ("animals that can fly").
     var isCombined = false
+    /// A combined rule whose second half is negated ("animals that can't fly"). Only from tier 3.
+    var isNegated = false
     /// For combined rules: one predicate per half. Tempting decoys are drawn alternately from each half,
     /// so a rare half (flying non-animals) still shows up next to a common one (non-flying animals).
     var decoyHalves: [(PictureSelectItem) -> Bool] = []
@@ -78,7 +80,8 @@ enum PictureSelectRules {
     /// satisfy one half but not the other (a plane, a dog).
     private static func combined(
         _ id: String, _ phrase: String,
-        _ first: @escaping (Item) -> Bool?, _ second: @escaping (Item) -> Bool?
+        _ first: @escaping (Item) -> Bool?, _ second: @escaping (Item) -> Bool?,
+        negated: Bool = false
     ) -> PictureSelectRule {
         PictureSelectRule(
             id: id, phrase: phrase,
@@ -92,14 +95,17 @@ enum PictureSelectRules {
                 tempting: { first($0) == true || second($0) == true }
             ),
             isCombined: true,
+            isNegated: negated,
             decoyHalves: [{ first($0) == true }, { second($0) == true }]
         )
     }
 
     private static func tag(_ tag: PictureSelectTag) -> (Item) -> Bool? { { $0.has(tag) } }
     private static func color(_ color: PictureSelectColor) -> (Item) -> Bool? { { $0.color.map { $0 == color } } }
+    /// The opposite of a clear-cut attribute; still nil when it's debatable.
+    private static func not(_ predicate: @escaping (Item) -> Bool?) -> (Item) -> Bool? { { predicate($0).map(!) } }
 
-    /// Two-attribute rules, used only at tier 4. Matches must be clear-cut on both attributes.
+    /// Two-attribute rules. Matches must be clear-cut on both attributes.
     static let combinedRules: [PictureSelectRule] = [
         combined("animals-fly", "Select the animals that can fly", tag(.animal), tag(.canFly)),
         combined("vehicles-fly", "Select the vehicles that can fly", tag(.vehicle), tag(.canFly)),
@@ -108,6 +114,13 @@ enum PictureSelectRules {
         combined("fruits-red", "Select the red fruits", tag(.fruit), color(.red)),
         combined("fruits-yellow", "Select the yellow fruits", tag(.fruit), color(.yellow)),
         combined("vegetables-green", "Select the green vegetables", tag(.vegetable), color(.green)),
+        // "Not" rules, from tier 3. The tempting decoys are the ones that have the attribute
+        // (a flying animal for "animals that can't fly").
+        combined("animals-noFly", "Select the animals that can't fly", tag(.animal), not(tag(.canFly)), negated: true),
+        combined("vehicles-noWheels", "Select the vehicles without wheels", tag(.vehicle), not(tag(.hasWheels)), negated: true),
+        combined("vehicles-noFly", "Select the vehicles that can't fly", tag(.vehicle), not(tag(.canFly)), negated: true),
+        combined("animals-land", "Select the animals that don't live in water", tag(.animal), not(tag(.livesInWater)), negated: true),
+        combined("fruits-notRed", "Select the fruits that aren't red", tag(.fruit), not(color(.red)), negated: true),
     ]
 
     static let all: [PictureSelectRule] = singleRules + combinedRules

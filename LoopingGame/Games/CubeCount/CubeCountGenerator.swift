@@ -26,7 +26,7 @@ struct CubeCountPuzzle: Equatable {
 
 enum CubeCountGenerator {
     /// Smallest and largest count any tier can produce (two digits on the pad).
-    static let absoluteCountRange = 12...38
+    static let absoluteCountRange = 12...36
 
     struct Parameters: Equatable {
         let size: Int
@@ -43,21 +43,27 @@ enum CubeCountGenerator {
     // | Tier | Cubes | Base | Max height | Tower bias | Min tower |
     // |------|-------|------|------------|------------|-----------|
     // | 1    | 12–18 | 4×4  | 4          | 0          | 2         |
-    // | 2    | 16–24 | 5×5  | 5          | 0          | 2         |
-    // | 3    | 22–32 | 6×6  | 5          | 0          | 2         |
-    // | 4    | 28–38 | 6×6  | 6          | 0.4        | 3         |
+    // | 2    | 15–22 | 5×5  | 4          | 0          | 2         |
+    // | 3    | 18–26 | 5×5  | 5          | 0          | 2         |
+    // | 4    | 22–30 | 6×6  | 5          | 0.2        | 3         |
+    // | 5    | 25–33 | 6×6  | 6          | 0.3        | 3         |
+    // | 6    | 28–36 | 6×6  | 6          | 0.4        | 3         |
+    //
+    // Counting is player-paced: the top tier's 36 cubes take a quick counter about 8s, inside the 11s reward.
     static func parameters(difficulty: Double) -> Parameters {
         let tier = Tier(difficulty: difficulty)
         return Parameters(
-            size: tier.pick(4, 5, 6, 6),
-            maxHeight: tier.pick(4, 5, 5, 6),
-            countRange: tier.pick(12...18, 16...24, 22...32, 28...38),
-            towerBias: tier.pick(0, 0, 0, 0.4),
-            minTowerHeight: tier.pick(2, 2, 2, 3)
+            size: tier.pick(4, 5, 5, 6, 6, 6),
+            maxHeight: tier.pick(4, 4, 5, 5, 6, 6),
+            countRange: tier.pick(12...18, 15...22, 18...26, 22...30, 25...33, 28...36),
+            towerBias: tier.pick(0, 0, 0, 0.2, 0.3, 0.4),
+            minTowerHeight: tier.pick(2, 2, 2, 3, 3, 3)
         )
     }
 
-    static let maxAttempts = 80
+    static let maxAttempts = 40
+    /// Swaps `repair` may make before an attempt is given up.
+    static let maxRepairs = 16
 
     static func generate(difficulty: Double, rng: inout SeededRNG) -> CubeCountPuzzle {
         let params = parameters(difficulty: difficulty)
@@ -68,10 +74,15 @@ enum CubeCountGenerator {
             build(style, into: &grid, target: target, params: params, rng: &rng)
             grid.adjust(toCount: target, rng: &rng)
             guard grid.count == target, grid.nonEmptyColumns >= 3 else { continue }
-            // Fairness depends on which way the pile faces, so try its four mirror images.
-            for flip in [0, 1, 2, 3].shuffled(using: &rng) {
+            // Fairness depends on which way the pile faces, so try its four mirror images, then
+            // repair the first one if none is fair as built.
+            let flips = [0, 1, 2, 3].shuffled(using: &rng)
+            for flip in flips {
                 let puzzle = CubeCountPuzzle(size: params.size, heights: grid.mirrored(flip), style: style)
                 if CubeCountFairness.isFair(puzzle) { return puzzle }
+            }
+            if let puzzle = repaired(CubeCountPuzzle(size: params.size, heights: grid.mirrored(flips[0]), style: style)) {
+                return puzzle
             }
         }
         // Fallback: always fair by construction.
@@ -81,9 +92,33 @@ enum CubeCountGenerator {
         return CubeCountPuzzle(size: params.size, heights: grid.heights, style: .staircase)
     }
 
+    /// Cells in front of a column (toward the viewer) that can hide it or its foot, nearest first.
+    private static let frontOffsets = [(1, 1), (1, 0), (0, 1), (2, 1), (1, 2), (2, 2), (2, 0), (0, 2)]
+
+    /// Moves tall columns away from the viewer until the picture has one reading. Each step finds
+    /// the first cell that breaks the fairness rule and swaps its height with the tallest taller
+    /// column just in front of it. Swaps keep the count and the set of column heights, and every
+    /// one moves cubes strictly backward, so the loop always ends. Nil if it gets stuck.
+    static func repaired(_ puzzle: CubeCountPuzzle) -> CubeCountPuzzle? {
+        let n = puzzle.size
+        var heights = puzzle.heights
+        for _ in 0...maxRepairs {
+            let current = CubeCountPuzzle(size: n, heights: heights, style: puzzle.style)
+            guard let cell = CubeCountFairness.problem(in: current) else { return current }
+            let x = cell % n, y = cell / n
+            let front = frontOffsets
+                .map { (x: x + $0.0, y: y + $0.1) }
+                .filter { $0.x < n && $0.y < n }
+                .map { $0.y * n + $0.x }
+            guard let taller = front.max(by: { heights[$0] < heights[$1] }), heights[taller] > heights[cell] else { return nil }
+            heights.swapAt(cell, taller)
+        }
+        return nil
+    }
+
     // MARK: - Styles
 
-    private static func build(
+    static func build(
         _ style: CubeCountStyle, into grid: inout CubeCountHeightGrid, target: Int, params: Parameters, rng: inout SeededRNG
     ) {
         switch style {

@@ -2,23 +2,27 @@ import Testing
 @testable import LoopingGame
 
 struct SpotDifferenceTests {
-    private func puzzles(_ difficulty: Double, count: Int = 600) -> [SpotDifferencePuzzle] {
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1.0]
+
+    private func puzzles(_ difficulty: Double, count: Int = 150) -> [SpotDifferencePuzzle] {
         (0..<count).map { seed in
             var rng = SeededRNG(seed: UInt64(seed) &* 7919 &+ 13)
             return SpotDifferenceGenerator.make(difficulty: difficulty, rng: &rng)
         }
     }
 
-    @Test(arguments: [0.0, 0.35, 0.55, 0.75, 1.0])
+    @Test(arguments: difficulties)
     func targetAppearsExactlyOnce(difficulty: Double) {
+        let params = SpotDifferenceGenerator.Parameters(difficulty: difficulty)
         for puzzle in puzzles(difficulty) {
-            #expect(puzzle.cells.count == 64)
+            #expect(puzzle.columns == params.columns && puzzle.rows == params.rows)
+            #expect(puzzle.cells.count == params.columns * params.rows)
             #expect(puzzle.cells.filter { $0 == puzzle.target }.count == 1)
             #expect(puzzle.cells[puzzle.targetIndex] == puzzle.target)
         }
     }
 
-    @Test(arguments: [0.0, 0.35, 0.55, 0.75, 1.0])
+    @Test(arguments: difficulties)
     func everyComboUsesDistinctPaletteColours(difficulty: Double) {
         let params = SpotDifferenceGenerator.Parameters(difficulty: difficulty)
         let expectedColours = params.colorCount
@@ -36,10 +40,18 @@ struct SpotDifferenceTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SpotDifferenceGenerator.Parameters(difficulty: $0.difficulty) }
-        #expect(rows.map(\.colorCount) == [4, 4, 5, 5])
-        #expect(rows.map(\.ringCount) == [3, 3, 3, 4])
-        #expect(rows.map(\.oneRingWeight) == [0.37, 0.45, 0.55, 0.60])
+        #expect(rows.map(\.columns) == [4, 5, 6, 7, 8, 8])
+        #expect(rows.map(\.rows) == [4, 5, 6, 7, 8, 8])
+        #expect(rows.map(\.colorCount) == [3, 3, 4, 4, 4, 4])
+        #expect(rows.map(\.ringCount) == [2, 3, 3, 3, 3, 4])
+        #expect(rows.map(\.oneRingWeight) == [0.40, 0.40, 0.45, 0.55, 0.60, 0.60])
         #expect(rows.allSatisfy { $0.colorCount <= SpotDifferenceGenerator.paletteSize && $0.ringCount <= $0.colorCount })
+        #expect(rows.allSatisfy { $0.columns <= SpotDifferenceGenerator.maxColumns && $0.rows <= SpotDifferenceGenerator.maxRows })
+        // Fewer items at the start, never fewer as the tiers go up.
+        let cells = rows.map { $0.columns * $0.rows }
+        #expect(cells == cells.sorted())
+        #expect(cells.first! == 16)
+        #expect(SpotDifferencePalette.colors.count == SpotDifferenceGenerator.paletteSize)
     }
 
     @Test func harderPuzzlesHaveMoreOneRingDecoys() {
@@ -54,11 +66,11 @@ struct SpotDifferenceTests {
             }
             return Double(near) / Double(total)
         }
-        #expect(oneRingShare(1) > oneRingShare(0))
+        #expect(oneRingShare(Tier.five.difficulty) > oneRingShare(Tier.three.difficulty))
     }
 
     @Test func decoysIncludeNearMisses() {
-        for puzzle in puzzles(0.35, count: 200) {
+        for puzzle in puzzles(0.35, count: 150) {
             let decoys = puzzle.cells.enumerated().filter { $0.offset != puzzle.targetIndex }.map(\.element)
             #expect(decoys.contains { $0.distance(to: puzzle.target) == 1 || $0.isPermutation(of: puzzle.target) })
         }

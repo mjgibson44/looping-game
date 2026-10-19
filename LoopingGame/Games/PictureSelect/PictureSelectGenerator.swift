@@ -16,11 +16,13 @@ struct PictureSelectPuzzle {
 
 enum PictureSelectGenerator {
     struct Parameters {
-        /// Filter rounds: 3 columns x 3 rows, or 3 columns x 4 rows at higher tiers.
+        /// Filter rounds: 3 columns x this many rows.
         let filterRows: Int
+        /// How many tiles match in a filter round (fewer when the rule has fewer matches).
+        let matches: ClosedRange<Int>
         /// Share of filter-round distractors drawn from the rule's "tempting" pool.
         let temptingShare: Double
-        /// Order rounds: 4 or 5 items.
+        /// Order rounds: this many items.
         let orderCount: Int
         /// Minimum ratio between consecutive values in an order round. Never below 3.
         let orderRatio: Double
@@ -28,30 +30,37 @@ enum PictureSelectGenerator {
         let orderChance: Double
         /// Share of filter rounds that use a two-attribute ("combined") rule.
         let combinedShare: Double
+        /// Share of combined rounds whose second half is negated ("animals that can't fly").
+        let negatedShare: Double
 
         // MARK: Tier table (tune here)
         //
-        // Grid is rows × columns (always 3 columns).
-        // | Tier | Grid | Tricky decoys | Order rounds           | Combined rules     |
-        // |------|------|---------------|------------------------|--------------------|
-        // | 1    | 3×3  | 0.33          | 4 items, ≥4× apart     | none               |
-        // | 2    | 3×3  | 0.5           | 4 items, ≥4× apart     | none               |
-        // | 3    | 4×3  | 0.6           | 5 items, ≥3.5× apart   | none               |
-        // | 4    | 4×3  | 0.75          | 5 items, ≥3× apart     | 40% of filter rounds |
+        // Tier 1 is the old top tier. Grid is rows × columns (always 3 columns).
+        // | Tier | Grid | Matches | Tricky decoys | Order rounds       | Combined rules | Of those, "not" rules |
+        // |------|------|---------|---------------|--------------------|----------------|-----------------------|
+        // | 1    | 4×3  | 2–4     | 0.75          | 5 items, ≥3× apart | 40%            | none                  |
+        // | 2    | 4×3  | 3–4     | 0.85          | 5 items, ≥3× apart | 50%            | none                  |
+        // | 3    | 5×3  | 3–5     | 0.85          | 6 items, ≥3× apart | 50%            | 30%                   |
+        // | 4    | 5×3  | 3–5     | 0.9           | 6 items, ≥3× apart | 60%            | 40%                   |
+        // | 5    | 6×3  | 4–6     | 0.95          | 6 items, ≥3× apart | 60%            | 50%                   |
+        // | 6    | 6×3  | 4–6     | 1.0           | 7 items, ≥3× apart | 70%            | 50%                   |
+        //
+        // Player-paced: the biggest round (read the rule, scan 18 tiles, tap 6) takes a quick
+        // player about 6s, inside the 8s reward.
         init(difficulty: Double) {
             let tier = Tier(difficulty: difficulty)
-            filterRows = tier.pick(3, 3, 4, 4)
-            temptingShare = tier.pick(0.33, 0.5, 0.6, 0.75)
-            orderCount = tier.pick(4, 4, 5, 5)
-            orderRatio = tier.pick(4, 4, 3.5, 3)
+            filterRows = tier.pick(4, 4, 5, 5, 6, 6)
+            matches = tier.pick(2...4, 3...4, 3...5, 3...5, 4...6, 4...6)
+            temptingShare = tier.pick(0.75, 0.85, 0.85, 0.9, 0.95, 1.0)
+            orderCount = tier.pick(5, 5, 6, 6, 6, 7)
+            orderRatio = 3
             orderChance = 0.3
-            combinedShare = tier.pick(0, 0, 0, 0.4)
+            combinedShare = tier.pick(0.4, 0.5, 0.5, 0.6, 0.6, 0.7)
+            negatedShare = tier.pick(0, 0, 0.3, 0.4, 0.5, 0.5)
         }
     }
 
     static let filterColumns = 3
-    static let minMatches = 2
-    static let maxMatches = 4
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> PictureSelectPuzzle {
         let params = Parameters(difficulty: difficulty)
@@ -60,7 +69,8 @@ enum PictureSelectGenerator {
             pool = PictureSelectRules.all.filter(\.isOrder)
         } else {
             let combined = rng.chance(params.combinedShare)
-            pool = PictureSelectRules.all.filter { !$0.isOrder && $0.isCombined == combined }
+            let negated = combined && rng.chance(params.negatedShare)
+            pool = PictureSelectRules.all.filter { !$0.isOrder && $0.isCombined == combined && $0.isNegated == negated }
         }
         let rule = pool[Int.random(in: 0..<pool.count, using: &rng)]
         return make(rule: rule, difficulty: difficulty, rng: &rng)
@@ -88,10 +98,10 @@ enum PictureSelectGenerator {
         let catalog = PictureSelectCatalog.all
         let matchPool = catalog.filter { matches($0) == true }
         let nonMatches = catalog.filter { matches($0) == false }
-        precondition(matchPool.count >= minMatches, "Rule \(rule.id) has too few matches")
+        precondition(matchPool.count >= 2, "Rule \(rule.id) has too few matches")
 
         let tileCount = filterColumns * params.filterRows
-        let matchCount = Int.random(in: minMatches...min(maxMatches, matchPool.count), using: &rng)
+        let matchCount = Int.random(in: matchRange(params.matches, poolSize: matchPool.count), using: &rng)
         let distractorCount = tileCount - matchCount
 
         let chosenMatches = Array(matchPool.shuffled(using: &rng).prefix(matchCount))
@@ -114,6 +124,11 @@ enum PictureSelectGenerator {
         let matchNames = Set(chosenMatches.map(\.name))
         let matchIndices = Set(tiles.indices.filter { matchNames.contains(tiles[$0].name) })
         return PictureSelectPuzzle(rule: rule, tiles: tiles, columns: filterColumns, goal: .filter(matches: matchIndices))
+    }
+
+    /// The tier's match range, clamped to how many items match the rule (at least 2).
+    static func matchRange(_ range: ClosedRange<Int>, poolSize: Int) -> ClosedRange<Int> {
+        min(range.lowerBound, poolSize)...min(range.upperBound, poolSize)
     }
 
     /// Reorders a shuffled pool so it alternates between groups (first group's first item, second
