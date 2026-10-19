@@ -6,7 +6,8 @@ struct JumperModel {
         case playing, won, lost
     }
 
-    /// The player's path through the air from take-off (or from stepping off an edge).
+    /// The player's path through the air from take-off (or from stepping off an edge), until the
+    /// next change (a boost, a cut or a fast fall starts a new one).
     struct Flight: Equatable {
         let start: Double
         let height: Double
@@ -14,6 +15,12 @@ struct JumperModel {
         let velocity: Double
         /// A fast fall drops at a fixed speed instead of under gravity.
         let isFastFall: Bool
+        /// A jump still in its hop: when it took off. Held until `holdThreshold`, it becomes a full jump.
+        var hopTakeoff: Double? = nil
+        /// Jump is still held for this flight.
+        var isHeld = false
+        /// A full jump that letting go can still cut short.
+        var canCut = false
 
         func height(at t: Double) -> Double {
             let dt = t - start
@@ -21,9 +28,11 @@ struct JumperModel {
                               : height + velocity * dt - JumperTuning.gravity * dt * dt / 2
         }
 
-        func isRising(at t: Double) -> Bool {
-            !isFastFall && velocity - JumperTuning.gravity * (t - start) > 0
+        func velocity(at t: Double) -> Double {
+            isFastFall ? -JumperTuning.fastFallSpeed : velocity - JumperTuning.gravity * (t - start)
         }
+
+        func isRising(at t: Double) -> Bool { velocity(at: t) > 0 }
     }
 
     let puzzle: JumperPuzzle
@@ -36,6 +45,8 @@ struct JumperModel {
     private(set) var duckEndTime: Double?
     private(set) var outcome: Outcome = .playing
     private(set) var hitObstacleIndex: Int?
+    /// The current (or last) jump turned into a full jump.
+    private(set) var isFullJump = false
 
     init(puzzle: JumperPuzzle) {
         self.puzzle = puzzle
@@ -52,10 +63,32 @@ struct JumperModel {
     var playerVisualHeight: Double { isDucking ? JumperTuning.duckHeight : JumperTuning.standHeight }
     var playerHitHeight: Double { isDucking ? JumperTuning.duckHitHeight : JumperTuning.standHitHeight }
 
-    mutating func jump() {
+    /// Jump pressed: take off into a hop (ignored in mid-air). Keep holding for a full jump.
+    mutating func pressJump() {
         guard outcome == .playing, !isAirborne else { return }
-        flight = Flight(start: time, height: playerBottom, velocity: JumperTuning.jumpSpeed, isFastFall: false)
+        flight = Flight(start: time, height: playerBottom, velocity: JumperTuning.hopSpeed, isFastFall: false,
+                        hopTakeoff: time, isHeld: true)
+        isFullJump = false
         duckEndTime = nil  // jumping cancels a duck
+    }
+
+    /// Jump let go: before `holdThreshold` the jump stays a hop; while a full jump still rises, it's cut short.
+    mutating func releaseJump() {
+        guard outcome == .playing, var flight, flight.isHeld else { return }
+        flight.isHeld = false
+        if flight.canCut, flight.isRising(at: time) {
+            flight = Flight(start: time, height: flight.height(at: time),
+                            velocity: flight.velocity(at: time) * JumperTuning.releaseCut, isFastFall: false)
+        }
+        self.flight = flight
+    }
+
+    /// Presses Jump (held until `releaseJump`).
+    mutating func jump() { pressJump() }
+
+    /// Button-style input for Jump.
+    mutating func setJump(_ pressed: Bool) {
+        if pressed { pressJump() } else { releaseJump() }
     }
 
     /// The duck timer is running (the player may still be fast-falling into it).
@@ -80,6 +113,17 @@ struct JumperModel {
         guard outcome == .playing else { return }
         let t = JumperTuning.self
         time += dt
+        if var hop = flight, let takeoff = hop.hopTakeoff, time >= takeoff + t.holdThreshold {
+            // The hop's deciding moment: still held, it's boosted into a full jump.
+            hop.hopTakeoff = nil
+            if hop.isHeld {
+                let boost = takeoff + t.holdThreshold
+                hop = Flight(start: boost, height: hop.height(at: boost), velocity: t.boostSpeed, isFastFall: false,
+                             isHeld: true, canCut: true)
+                isFullJump = true
+            }
+            flight = hop
+        }
         let previous = playerBottom
         if let flight {
             playerBottom = flight.height(at: time)
@@ -152,11 +196,15 @@ struct JumperModel {
             if obstacle.x + t.hitInset > right { break }  // obstacles are sorted by x
             switch obstacle.kind {
             case .wall:
-                if overlaps(obstacle, inset: t.hitInset), bottom < obstacle.height - t.wallForgiveness { return index }
+                if overlaps(obstacle, inset: t.hitInset), bottom < obstacle.height(at: time) - t.wallForgiveness {
+                    return index
+                }
             case .platform:
                 if overlaps(obstacle, inset: t.hitInset), bottom < obstacle.height - t.snapTolerance { return index }
             case .high, .ceiling:
-                if overlaps(obstacle, inset: t.hitInset), top > obstacle.height + t.hangingForgiveness { return index }
+                if overlaps(obstacle, inset: t.hitInset), top > obstacle.height(at: time) + t.hangingForgiveness {
+                    return index
+                }
             case .pit:
                 // Down in the pit and reaching its far side.
                 if bottom < -t.snapTolerance, overlaps(obstacle, inset: 0), !isOverPit(obstacle) { return index }
