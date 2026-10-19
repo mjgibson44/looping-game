@@ -48,7 +48,6 @@ extension MiniGameID {
         case .picturePuzzle: "puzzlepiece.fill"
         case .echo: "square.grid.2x2.fill"
         case .beatTap: "music.note"
-        case .marbleMaze: "point.topleft.down.to.point.bottomright.curvepath.fill"
         }
     }
 
