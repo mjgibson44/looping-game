@@ -268,7 +268,7 @@ private struct PracticeGameView: View {
         ZStack {
             if let result {
                 VStack(spacing: 24) {
-                    ResultCard(result: result, delta: result == .success ? descriptor.reward : -3,
+                    ResultCard(result: result, delta: result == .success ? descriptor.reward : -RunConfig().failurePenalty,
                                summary: .init(gameBonus: bonuses))
                     Text("Seed \(String(seed, radix: 16))")
                         .font(.caption.monospaced())

@@ -3,7 +3,9 @@ import Observation
 
 struct RunConfig {
     var startingTime: TimeInterval = 60
-    var failurePenalty: TimeInterval = 3
+    /// A loss costs more than an honest attempt at a game you're weak at usually does, so failing
+    /// on purpose to skip a game never pays.
+    var failurePenalty: TimeInterval = 8
     var interstitialDuration: TimeInterval = 0.6
     /// The next game is shown frozen for this long before it starts. The clock is paused.
     var readyDuration: TimeInterval = 0.8
