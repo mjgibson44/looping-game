@@ -25,6 +25,8 @@ struct SkiModel {
     private(set) var missedGate: Int?
     private(set) var hitObstacle: Int?
     private(set) var outcome: Outcome = .playing
+    /// Indices of the diamonds picked up so far, in pick-up order. A picked-up diamond is gone.
+    private(set) var collectedDiamonds: [Int] = []
     /// Recent positions for the ski tracks, oldest first. Only the stretch still on screen is kept.
     private(set) var trail: [SkiPoint]
 
@@ -83,6 +85,10 @@ struct SkiModel {
             hitObstacle = index
             outcome = .lost
             return
+        }
+        for (index, diamond) in puzzle.diamonds.enumerated() where !collectedDiamonds.contains(index)
+            && hypot(diamond.x - skierX, diamond.y - skierY) < tune.diamondRadius + hitRadius {
+            collectedDiamonds.append(index)
         }
 
         recordTrail()

@@ -24,9 +24,9 @@ enum SkiTuning {
     static let passInset = 0.1
 
     /// Seconds from the start to the first gate.
-    static let leadIn = 1.7
+    static let leadIn = 1.1
     /// Seconds from the last gate to the finish line.
-    static let finishTail = 0.9
+    static let finishTail = 0.6
     /// No obstacles in the first stretch of course.
     static let startClear = 2.5
     /// Obstacles keep at least this far (edge to centre) from a gate's poles and the line between them,
@@ -34,6 +34,14 @@ enum SkiTuning {
     static let gateClearance = 0.3
     /// Minimum gap between two obstacles' edges.
     static let obstacleSpacing = 0.12
+
+    /// Bonus diamonds: pick-up radius, seconds each one adds, and the clearance obstacles keep from
+    /// the line that collects them.
+    static let diamondRadius = 0.18
+    static let diamondSeconds = 2.0
+    static let diamondMargin = 0.1
+    /// Reaching a diamond and then the gate takes this fraction of `maxLateralSpeed`: possible, but only just.
+    static let diamondReach = 0.85
 
     /// A trail point is recorded every this many units of course (for the ski tracks).
     static let trailSpacing = 0.06
@@ -89,54 +97,70 @@ struct SkiPuzzle: Equatable {
     /// Sorted by y.
     let gates: [SkiGate]
     let obstacles: [SkiObstacle]
+    /// Points between gates where the racing line swings round a boulder sitting on the straight line.
+    let detours: [SkiPoint]
+    /// Bonus diamonds just outside some gates. Optional and risky.
+    let diamonds: [SkiPoint]
     /// Forest edge trees beyond the slider's reach. Drawn only, never hit.
     let decor: [SkiObstacle]
     let bumps: [SkiBump]
     let finishY: Double
-    /// The racing line: start, every gate centre, then straight down to the finish.
+    /// The racing line: start, every gate centre (and detour), then straight down to the finish.
     let waypoints: [SkiPoint]
+    /// The racing line with a swerve out to every diamond.
+    let bonusWaypoints: [SkiPoint]
 
-    init(speed: Double, gates: [SkiGate], obstacles: [SkiObstacle], decor: [SkiObstacle] = [],
-         bumps: [SkiBump] = [], finishY: Double) {
+    init(speed: Double, gates: [SkiGate], obstacles: [SkiObstacle], detours: [SkiPoint] = [],
+         diamonds: [SkiPoint] = [], decor: [SkiObstacle] = [], bumps: [SkiBump] = [], finishY: Double) {
         self.speed = speed
         self.gates = gates
         self.obstacles = obstacles
+        self.detours = detours
+        self.diamonds = diamonds
         self.decor = decor
         self.bumps = bumps
         self.finishY = finishY
-        var points = [SkiPoint(x: SkiTuning.width / 2, y: 0)]
-        points += gates.map { SkiPoint(x: $0.x, y: $0.y) }
-        points.append(SkiPoint(x: gates.last?.x ?? SkiTuning.width / 2, y: finishY))
-        waypoints = points
+        let line = (gates.map { SkiPoint(x: $0.x, y: $0.y) } + detours).sorted { $0.y < $1.y }
+        let start = SkiPoint(x: SkiTuning.width / 2, y: 0)
+        let finish = SkiPoint(x: gates.last?.x ?? SkiTuning.width / 2, y: finishY)
+        waypoints = [start] + line + [finish]
+        bonusWaypoints = [start] + (line + diamonds).sorted { $0.y < $1.y } + [finish]
     }
 
     /// Seconds from the start to the finish line.
     var duration: Double { finishY / speed }
 
     /// The racing line's x at course y (piecewise linear between waypoints).
-    func pathX(at y: Double) -> Double {
-        guard let first = waypoints.first else { return SkiTuning.width / 2 }
-        guard y > first.y else { return first.x }
-        for (a, b) in zip(waypoints, waypoints.dropFirst()) where y <= b.y {
-            guard b.y > a.y else { return b.x }
-            return a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
-        }
-        return waypoints.last?.x ?? first.x
-    }
+    func pathX(at y: Double) -> Double { Self.x(at: y, along: waypoints) }
 
     /// Shortest distance from a point to the racing line.
-    func distanceToPath(x: Double, y: Double) -> Double {
-        var best = Double.infinity
-        for (a, b) in zip(waypoints, waypoints.dropFirst()) {
-            best = min(best, Self.segmentDistance(x: x, y: y, from: a, to: b))
-        }
-        return best
-    }
+    func distanceToPath(x: Double, y: Double) -> Double { Self.distance(x: x, y: y, to: waypoints) }
 
     /// Lateral speed (units/s) the racing line needs between waypoints `index - 1` and `index`.
     func lateralSpeed(intoWaypoint index: Int) -> Double {
-        let a = waypoints[index - 1], b = waypoints[index]
-        return abs(b.x - a.x) / ((b.y - a.y) / speed)
+        lateralSpeed(from: waypoints[index - 1], to: waypoints[index])
+    }
+
+    func lateralSpeed(from a: SkiPoint, to b: SkiPoint) -> Double {
+        abs(b.x - a.x) / ((b.y - a.y) / speed)
+    }
+
+    static func x(at y: Double, along points: [SkiPoint]) -> Double {
+        guard let first = points.first else { return SkiTuning.width / 2 }
+        guard y > first.y else { return first.x }
+        for (a, b) in zip(points, points.dropFirst()) where y <= b.y {
+            guard b.y > a.y else { return b.x }
+            return a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+        }
+        return points.last?.x ?? first.x
+    }
+
+    static func distance(x: Double, y: Double, to points: [SkiPoint]) -> Double {
+        var best = Double.infinity
+        for (a, b) in zip(points, points.dropFirst()) {
+            best = min(best, segmentDistance(x: x, y: y, from: a, to: b))
+        }
+        return best
     }
 
     static func segmentDistance(x: Double, y: Double, from a: SkiPoint, to b: SkiPoint) -> Double {
@@ -163,6 +187,10 @@ enum SkiGenerator {
         var corridorMargin: Double
         /// Chance a gate sits on the same side as the previous one instead of alternating.
         var sameSideChance: Double
+        /// Chance of a boulder right on the straight line between two gates (the racing line swings round it).
+        var lineRockChance: Double
+        /// Most bonus diamonds on a course.
+        var diamonds: Int
     }
 
     // MARK: - Tuning table (one row per difficulty tier)
@@ -177,17 +205,24 @@ enum SkiGenerator {
     /// - obst: trees and rocks on the course
     /// - corridor: clearance between obstacles and the racing line, beyond both radii (units)
     /// - same: chance two gates in a row sit on the same side
+    /// - line: chance of a boulder on the straight line between two gates
+    /// - gems: most bonus diamonds
+    /// Every course is over within `maxDuration`.
     static func params(for tier: Tier) -> Params {
-        //               speed  gates  open  gap         offset      obst  corridor  same
+        //               speed  gates  open  gap           offset       obst  corridor  same  line  gems
         tier.pick(
-            /* tier 1 */ Params(speed: 4.2, gateCount: 8, opening: 1.25, gapTime: 1.0...1.25, offset: 0.8...1.3,
-                                obstacleCount: 24, corridorMargin: 0.32, sameSideChance: 0.1),
-            /* tier 2 */ Params(speed: 4.8, gateCount: 9, opening: 1.1, gapTime: 0.95...1.15, offset: 0.75...1.4,
-                                obstacleCount: 32, corridorMargin: 0.34, sameSideChance: 0.15),
-            /* tier 3 */ Params(speed: 5.4, gateCount: 10, opening: 1.05, gapTime: 0.9...1.1, offset: 0.7...1.3,
-                                obstacleCount: 40, corridorMargin: 0.34, sameSideChance: 0.2),
-            /* tier 4 */ Params(speed: 6.0, gateCount: 11, opening: 1.0, gapTime: 0.85...1.0, offset: 0.65...1.2,
-                                obstacleCount: 46, corridorMargin: 0.34, sameSideChance: 0.25)
+            /* tier 1 */ Params(speed: 5.2, gateCount: 5, opening: 1.25, gapTime: 0.95...1.05, offset: 0.8...1.3,
+                                obstacleCount: 20, corridorMargin: 0.32, sameSideChance: 0.1, lineRockChance: 0.5, diamonds: 1),
+            /* tier 2 */ Params(speed: 5.6, gateCount: 5, opening: 1.15, gapTime: 0.9...1.0, offset: 0.75...1.3,
+                                obstacleCount: 24, corridorMargin: 0.3, sameSideChance: 0.1, lineRockChance: 0.6, diamonds: 1),
+            /* tier 3 */ Params(speed: 6.0, gateCount: 6, opening: 1.1, gapTime: 0.8...0.86, offset: 0.7...1.2,
+                                obstacleCount: 28, corridorMargin: 0.3, sameSideChance: 0.15, lineRockChance: 0.65, diamonds: 2),
+            /* tier 4 */ Params(speed: 6.4, gateCount: 6, opening: 1.05, gapTime: 0.78...0.85, offset: 0.65...1.2,
+                                obstacleCount: 32, corridorMargin: 0.28, sameSideChance: 0.15, lineRockChance: 0.7, diamonds: 2),
+            /* tier 5 */ Params(speed: 6.8, gateCount: 6, opening: 1.0, gapTime: 0.76...0.84, offset: 0.6...1.2,
+                                obstacleCount: 36, corridorMargin: 0.27, sameSideChance: 0.2, lineRockChance: 0.75, diamonds: 2),
+            /* tier 6 */ Params(speed: 7.2, gateCount: 6, opening: 0.95, gapTime: 0.74...0.82, offset: 0.6...1.15,
+                                obstacleCount: 40, corridorMargin: 0.26, sameSideChance: 0.2, lineRockChance: 0.8, diamonds: 2)
         )
     }
 
@@ -195,12 +230,15 @@ enum SkiGenerator {
         params(for: Tier(difficulty: difficulty))
     }
 
+    /// Every course is skied within this many seconds (the reward minus 3).
+    static let maxDuration = 6.0
     static let placementAttempts = 60
     static let treeShare = 0.6
     /// Share of the non-blocker obstacles placed just outside the racing line's clear corridor.
     static let lineHuggingShare = 0.5
     static let treeRadius = 0.3...0.42
     static let rockRadius = 0.2...0.3
+    static let boulderRadius = 0.28...0.36
 
     static func generate(difficulty: Double, rng: inout SeededRNG) -> SkiPuzzle {
         let p = params(difficulty: difficulty)
@@ -214,6 +252,9 @@ enum SkiGenerator {
         var side: Double = rng.chance(0.5) ? 1 : -1
         var previousOffset = 0.0
         var y = p.speed * tune.leadIn
+        /// Per gap: whether to try a boulder on the straight line. Half of those gaps keep the same
+        /// side, where the swing round a boulder always fits; on an alternating swing it only sometimes does.
+        var rockGaps: [Bool] = []
         for index in 0..<p.gateCount {
             let upper: Double
             if index == 0 {
@@ -221,7 +262,9 @@ enum SkiGenerator {
             } else {
                 let gap = Double.lerp(p.gapTime.lowerBound, p.gapTime.upperBound, rng.unit())
                 y += p.speed * gap
-                if rng.chance(p.sameSideChance) {
+                let rock = rng.chance(p.lineRockChance)
+                rockGaps.append(rock)
+                if rng.chance(p.sameSideChance) || (rock && rng.chance(0.5)) {
                     // Same side: the line moves at most offset.upperBound - offset.lowerBound sideways.
                     upper = p.offset.upperBound
                 } else {
@@ -234,10 +277,46 @@ enum SkiGenerator {
             previousOffset = offset
         }
         let finishY = y + p.speed * tune.finishTail
-        let course = SkiPuzzle(speed: p.speed, gates: gates, obstacles: [], finishY: finishY)
 
-        // Obstacles: rejection sampling, keeping clear of the racing line, gates and each other.
+        // Boulders right on the straight line between gates, with the racing line swinging round them.
+        var rocks: [(detour: SkiPoint, boulder: SkiObstacle)] = []
+        for (index, (a, b)) in zip(gates, gates.dropFirst()).enumerated() where rockGaps[index] {
+            if let rock = lineRock(from: a, to: b, p, rng: &rng) { rocks.append(rock) }
+        }
+        var course = SkiPuzzle(speed: p.speed, gates: gates, obstacles: [], detours: rocks.map(\.detour), finishY: finishY)
         var obstacles: [SkiObstacle] = []
+        rocks = rocks.filter { rock in
+            let boulder = rock.boulder
+            guard fits(x: boulder.x, y: boulder.y, radius: boulder.radius, course: course, margin: p.corridorMargin,
+                       others: obstacles) else { return false }
+            obstacles.append(boulder)
+            return true
+        }
+        let detours = rocks.map(\.detour)
+        course = SkiPuzzle(speed: p.speed, gates: gates, obstacles: [], detours: detours, finishY: finishY)
+
+        // Diamonds: just outside the far pole of a gate, a little before it. Grabbing one means swinging
+        // wide and cutting back into the gate at nearly full speed.
+        var diamonds: [SkiPoint] = []
+        for gate in gates.dropFirst() where diamonds.count < p.diamonds && rng.chance(0.5) {
+            guard let previous = course.waypoints.last(where: { $0.y < gate.y - 1e-9 }) else { continue }
+            let away: Double = gate.x == previous.x ? (rng.chance(0.5) ? 1 : -1) : (gate.x > previous.x ? 1 : -1)
+            let out = gate.opening / 2 + Double.lerp(0.25, 0.4, rng.unit())
+            let diamond = SkiPoint(x: gate.x + away * out,
+                                   y: gate.y - p.speed * out / (tune.diamondReach * tune.maxLateralSpeed))
+            let into = [previous, diamond, SkiPoint(x: gate.x, y: gate.y)]
+            guard diamond.x >= tune.minX + 0.05, diamond.x <= tune.maxX - 0.05, diamond.y - previous.y > 0.5,
+                  course.lateralSpeed(from: previous, to: diamond) <= 0.9 * tune.maxLateralSpeed,
+                  course.distanceToPath(x: diamond.x, y: diamond.y) >= 0.5,
+                  obstacles.allSatisfy({ SkiPuzzle.distance(x: $0.x, y: $0.y, to: into)
+                                         >= $0.radius + tune.skierHitRadius + tune.diamondMargin })
+            else { continue }
+            diamonds.append(diamond)
+        }
+        course = SkiPuzzle(speed: p.speed, gates: gates, obstacles: [], detours: detours, diamonds: diamonds,
+                           finishY: finishY)
+
+        // Other obstacles: rejection sampling, keeping clear of the racing line, gates and each other.
         func place(_ candidate: (inout SeededRNG, Double) -> (x: Double, y: Double)) {
             for _ in 0..<placementAttempts {
                 let isTree = rng.chance(treeShare)
@@ -247,7 +326,7 @@ enum SkiGenerator {
                 guard x > 0.2, x < tune.width - 0.2, oy >= tune.startClear, oy <= finishY - 0.4,
                       fits(x: x, y: oy, radius: radius, course: course, margin: p.corridorMargin, others: obstacles)
                 else { continue }
-                let shape: [Double] = isTree ? [] : (0..<7).map { _ in Double.lerp(0.78, 1.08, rng.unit()) }
+                let shape: [Double] = isTree ? [] : rockShape(&rng)
                 obstacles.append(SkiObstacle(kind: isTree ? .tree : .rock, x: x, y: oy, radius: radius, shape: shape))
                 return
             }
@@ -304,16 +383,61 @@ enum SkiGenerator {
             by += Double.lerp(0.6, 1.4, rng.unit())
         }
 
-        return SkiPuzzle(speed: p.speed, gates: gates, obstacles: obstacles, decor: decor, bumps: bumps,
-                         finishY: finishY)
+        return SkiPuzzle(speed: p.speed, gates: gates, obstacles: obstacles, detours: detours, diamonds: diamonds,
+                         decor: decor, bumps: bumps, finishY: finishY)
+    }
+
+    private static func rockShape(_ rng: inout SeededRNG) -> [Double] {
+        (0..<7).map { _ in Double.lerp(0.78, 1.08, rng.unit()) }
+    }
+
+    /// A boulder on the straight line from gate `a` to gate `b`, and the point beside it the racing line
+    /// swings through instead. Nil when no swing fits within the lateral speed limit.
+    private static func lineRock(from a: SkiGate, to b: SkiGate, _ p: Params,
+                                 rng: inout SeededRNG) -> (detour: SkiPoint, boulder: SkiObstacle)? {
+        let tune = SkiTuning.self
+        let maxLateral = tune.reachFraction * tune.maxLateralSpeed
+        let radius = Double.lerp(boulderRadius.lowerBound, boulderRadius.upperBound, rng.unit())
+        let shape = rockShape(&rng)
+        var fractions = [0.4, 0.5, 0.6, 0.35, 0.65]
+        let shift = Int(rng.unit() * Double(fractions.count))
+        fractions = Array(fractions[shift...] + fractions[..<shift])
+        let sides: [Double] = rng.chance(0.5) ? [1, -1] : [-1, 1]
+        let from = SkiPoint(x: a.x, y: a.y), to = SkiPoint(x: b.x, y: b.y)
+        for f in fractions {
+            let bx = a.x + (b.x - a.x) * f, by = a.y + (b.y - a.y) * f
+            guard by >= tune.startClear else { continue }
+            for side in sides {
+                var d = radius + tune.skierHitRadius + p.corridorMargin
+                while d < 1.8 {
+                    let detour = SkiPoint(x: bx + side * d, y: by)
+                    guard detour.x >= tune.minX + 0.2, detour.x <= tune.maxX - 0.2 else { break }
+                    let clearance = SkiPuzzle.distance(x: bx, y: by, to: [from, detour, to]) - radius - tune.skierHitRadius
+                    if clearance >= p.corridorMargin {
+                        let speedIn = abs(detour.x - a.x) / ((by - a.y) / p.speed)
+                        let speedOut = abs(b.x - detour.x) / ((b.y - by) / p.speed)
+                        if speedIn <= maxLateral, speedOut <= maxLateral {
+                            return (detour, SkiObstacle(kind: .rock, x: bx, y: by, radius: radius, shape: shape))
+                        }
+                        break  // swinging wider only needs more speed
+                    }
+                    d += 0.05
+                }
+            }
+        }
+        return nil
     }
 
     /// Whether an obstacle at (x, y) keeps clear of the racing line (by both radii plus `margin`),
-    /// every gate, the finish line and the obstacles already placed.
+    /// the swerves out to the diamonds, every gate, the finish line and the obstacles already placed.
     static func fits(x: Double, y: Double, radius: Double, course: SkiPuzzle, margin: Double,
                      others: [SkiObstacle]) -> Bool {
         let tune = SkiTuning.self
         if course.distanceToPath(x: x, y: y) < radius + tune.skierHitRadius + margin { return false }
+        if !course.diamonds.isEmpty,
+           SkiPuzzle.distance(x: x, y: y, to: course.bonusWaypoints) < radius + tune.skierHitRadius + tune.diamondMargin {
+            return false
+        }
         for gate in course.gates {
             let left = SkiPoint(x: gate.leftPole, y: gate.y)
             let right = SkiPoint(x: gate.rightPole, y: gate.y)

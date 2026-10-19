@@ -26,6 +26,9 @@ struct SkiView: View {
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
         .onChange(of: model.passedGates) { _, _ in Sound.play(.tick) }
+        .onChange(of: model.collectedDiamonds.count) { old, new in
+            for _ in old..<max(old, new) { ctx.bonus(SkiTuning.diamondSeconds) }
+        }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
@@ -61,16 +64,25 @@ struct SkiView: View {
 
     // MARK: Drawing
 
-    /// Snow: near-white in light mode, a cool grey-blue at night in dark mode.
+    /// Snow: near-white in light mode, a dark blue-grey night slope in dark mode, so the gates, skier
+    /// and obstacles (which brighten in dark mode) stand out as much as they do by day.
     private static let snow = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.62, green: 0.68, blue: 0.76, alpha: 1)
+            ? UIColor(red: 0.19, green: 0.22, blue: 0.28, alpha: 1)
             : UIColor(red: 0.95, green: 0.97, blue: 1.0, alpha: 1)
     })
     /// Shading on the snow: mounds and ski tracks.
     private static let snowShade = Color(red: 0.55, green: 0.65, blue: 0.8).opacity(0.25)
-    private static let pine = Color(red: 0.13, green: 0.45, blue: 0.27)
-    private static let rock = Color.gray
+    /// Pines: dark green on white snow, a lighter green on the night slope.
+    private static let pine = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.32, green: 0.62, blue: 0.42, alpha: 1)
+            : UIColor(red: 0.13, green: 0.45, blue: 0.27, alpha: 1)
+    })
+    /// Rocks: mid grey by day, a lighter grey at night.
+    private static let rock = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 0.66, alpha: 1) : UIColor(white: 0.55, alpha: 1)
+    })
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let tune = SkiTuning.self
@@ -124,8 +136,8 @@ struct SkiView: View {
             var line = Path()
             line.move(to: left)
             line.addLine(to: right)
-            context.stroke(line, with: .color(color.opacity(0.4 * opacity)), lineWidth: max(1.5, 0.04 * s))
-            let pole = 0.09 * s
+            context.stroke(line, with: .color(color.opacity(0.6 * opacity)), lineWidth: max(1.5, 0.04 * s))
+            let pole = 0.11 * s
             context.fill(disc(left, pole), with: .color(color.opacity(opacity)))
             context.fill(disc(right, pole), with: .color(color.opacity(opacity)))
         }
@@ -136,6 +148,20 @@ struct SkiView: View {
         }
         for (index, obstacle) in model.puzzle.obstacles.enumerated() where isVisible(obstacle.y) {
             drawObstacle(obstacle, at: screen(obstacle.x, obstacle.y), s: s, hit: model.hitObstacle == index, in: &context)
+        }
+
+        // Bonus diamonds, until picked up.
+        for (index, diamond) in model.puzzle.diamonds.enumerated()
+        where isVisible(diamond.y) && !model.collectedDiamonds.contains(index) {
+            let c = screen(diamond.x, diamond.y)
+            let w = CGFloat(SkiTuning.diamondRadius) * s, h = w * 1.35
+            var shape = Path()
+            shape.move(to: CGPoint(x: c.x, y: c.y - h))
+            shape.addLine(to: CGPoint(x: c.x + w, y: c.y))
+            shape.addLine(to: CGPoint(x: c.x, y: c.y + h))
+            shape.addLine(to: CGPoint(x: c.x - w, y: c.y))
+            shape.closeSubpath()
+            context.fill(shape, with: .color(Theme.warning))
         }
 
         drawSkier(at: screen(model.x, distance), s: s, in: &context)

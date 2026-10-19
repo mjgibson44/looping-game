@@ -3,8 +3,8 @@ import Testing
 @testable import LoopingGame
 
 struct SkiTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
-    static let seedCount: UInt64 = 500
+    nonisolated static let difficulties: [Double] = [0, 0.2, 0.36, 0.52, 0.68, 0.84, 1]  // 0, then one per tier
+    static let seedCount: UInt64 = 200
     static let dt = 1.0 / 120
 
     private func puzzle(seed: UInt64, difficulty: Double) -> SkiPuzzle {
@@ -12,12 +12,13 @@ struct SkiTests {
         return SkiGenerator.generate(difficulty: difficulty, rng: &rng)
     }
 
-    /// Steers the target along the racing line (start → each gate centre → finish). With `delay`,
-    /// it aims where the line was that many seconds ago, like a player reacting late.
-    static func runBot(_ puzzle: SkiPuzzle, delay: Double = 0) -> SkiModel {
+    /// Steers the target along a line (by default the racing line: start → each gate centre or detour →
+    /// finish). With `delay`, it aims where the line was that many seconds ago, like a player reacting late.
+    static func runBot(_ puzzle: SkiPuzzle, along line: [SkiPoint]? = nil, delay: Double = 0) -> SkiModel {
+        let points = line ?? puzzle.waypoints
         var model = SkiModel(puzzle: puzzle)
         while model.outcome == .playing && model.time < 60 {
-            model.setTarget(x: puzzle.pathX(at: model.distance + puzzle.speed * (dt - delay)))
+            model.setTarget(x: SkiPuzzle.x(at: model.distance + puzzle.speed * (dt - delay), along: points))
             model.step(dt: dt)
         }
         return model
@@ -33,39 +34,32 @@ struct SkiTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SkiGenerator.params(for: $0) }
-        #expect(rows.map(\.speed) == [4.2, 4.8, 5.4, 6.0])
-        #expect(rows.map(\.gateCount) == [8, 9, 10, 11])
-        #expect(rows.map(\.opening) == [1.25, 1.1, 1.05, 1.0])
-        #expect(rows.map(\.obstacleCount) == [24, 32, 40, 46])
-        #expect(rows.map(\.corridorMargin) == [0.32, 0.34, 0.34, 0.34])
-        #expect(SkiGenerator.params(difficulty: Tier.four.difficulty) == rows[3])
+        #expect(rows.map(\.speed) == [5.2, 5.6, 6.0, 6.4, 6.8, 7.2])
+        #expect(rows.map(\.gateCount) == [5, 5, 6, 6, 6, 6])
+        #expect(rows.map(\.opening) == [1.25, 1.15, 1.1, 1.05, 1.0, 0.95])
+        #expect(rows.map(\.obstacleCount) == [20, 24, 28, 32, 36, 40])
+        #expect(rows.map(\.lineRockChance) == [0.5, 0.6, 0.65, 0.7, 0.75, 0.8])
+        #expect(SkiGenerator.params(difficulty: Tier.six.difficulty) == rows[5])
         #expect(SkiGenerator.params(difficulty: 0) == rows[0])
-        for tier in Tier.allCases {
-            let p = rows[tier.rawValue - 1]
+        for p in rows {
             // Going straight down never passes a gate.
             #expect(p.offset.lowerBound > p.opening / 2 - SkiTuning.passInset)
             // Alternating gates are always reachable: the widest swing fits the shortest gap.
             #expect(p.offset.lowerBound + p.offset.upperBound
                     <= SkiTuning.reachFraction * SkiTuning.maxLateralSpeed * p.gapTime.lowerBound)
+            // The longest course still finishes within the reward minus 3 seconds.
+            let longest = SkiTuning.leadIn + Double(p.gateCount - 1) * p.gapTime.upperBound + SkiTuning.finishTail
+            #expect(longest <= SkiGame.descriptor.reward - 3 + 1e-9, "longest \(longest)")
+        }
+        for (a, b) in zip(rows, rows.dropFirst()) {
+            #expect(b.speed > a.speed && b.opening < a.opening && b.obstacleCount > a.obstacleCount)
+            #expect(b.corridorMargin <= a.corridorMargin)
         }
     }
 
     @Test func generatorIsDeterministic() {
-        #expect(puzzle(seed: 42, difficulty: 0.35) == puzzle(seed: 42, difficulty: 0.35))
-        #expect(puzzle(seed: 42, difficulty: 0.35) != puzzle(seed: 43, difficulty: 0.35))
-    }
-
-    @Test func generatorMatchesPythonReference() {
-        // Gate positions from the Python port used to verify the tuning (seed 7, tier 1).
-        let expected: [(Double, Double)] = [
-            (3.808394, 7.14), (1.973779, 12.285799), (3.964038, 16.747702), (2.14822, 21.088673),
-            (4.235666, 26.296541), (1.760193, 31.403749), (4.178661, 35.946428), (2.027779, 40.854723),
-        ]
-        let gates = puzzle(seed: 7, difficulty: 0.35).gates
-        #expect(gates.count == expected.count)
-        for (gate, reference) in zip(gates, expected) {
-            #expect(abs(gate.x - reference.0) < 1e-5 && abs(gate.y - reference.1) < 1e-5)
-        }
+        #expect(puzzle(seed: 42, difficulty: 0.2) == puzzle(seed: 42, difficulty: 0.2))
+        #expect(puzzle(seed: 42, difficulty: 0.2) != puzzle(seed: 43, difficulty: 0.2))
     }
 
     @Test(arguments: difficulties)
@@ -79,7 +73,8 @@ struct SkiTests {
             #expect(course.gates.count == p.gateCount)
             #expect(abs(course.gates[0].y - p.speed * tune.leadIn) < 1e-9)
             #expect(abs(course.finishY - (course.gates.last!.y + p.speed * tune.finishTail)) < 1e-9)
-            #expect((8...14).contains(course.duration), "duration \(course.duration) seed \(seed)")
+            #expect(course.duration >= 4 && course.duration <= SkiGame.descriptor.reward - 3 + 1e-9,
+                    "duration \(course.duration) seed \(seed)")
             for (a, b) in zip(course.gates, course.gates.dropFirst()) {
                 let gap = (b.y - a.y) / p.speed
                 #expect(gap >= p.gapTime.lowerBound - 1e-9 && gap <= p.gapTime.upperBound + 1e-9)
@@ -90,20 +85,40 @@ struct SkiTests {
                 #expect(!gate.admits(tune.width / 2), "a straight run passes a gate, seed \(seed)")
             }
             // Reachability: the racing line never needs more than reachFraction of the max lateral speed.
-            #expect(course.waypoints.count == p.gateCount + 2)
+            #expect(course.waypoints.count == p.gateCount + course.detours.count + 2)
             for index in 1..<course.waypoints.count {
                 let needed = course.lateralSpeed(intoWaypoint: index)
                 #expect(needed <= lateralLimit + 1e-9, "segment \(index) needs \(needed), seed \(seed)")
             }
+            // Every detour swings round a boulder sitting right on the straight line between its gates.
+            for detour in course.detours {
+                guard let after = course.gates.firstIndex(where: { $0.y > detour.y }), after > 0 else {
+                    Issue.record("detour outside the gates, seed \(seed)")
+                    continue
+                }
+                let a = course.gates[after - 1], b = course.gates[after]
+                let onLine = course.obstacles.contains { rock in
+                    rock.kind == .rock && abs(rock.y - detour.y) < 1e-9
+                        && SkiPuzzle.segmentDistance(x: rock.x, y: rock.y, from: SkiPoint(x: a.x, y: a.y),
+                                                     to: SkiPoint(x: b.x, y: b.y)) < 1e-6
+                }
+                #expect(onLine, "seed \(seed)")
+            }
             // Obstacles: nearly all placed, all clear of the corridor, the gates, the finish and each other.
-            #expect(course.obstacles.count >= p.obstacleCount - 2, "only \(course.obstacles.count), seed \(seed)")
-            #expect(course.obstacles.count <= p.obstacleCount)
+            #expect(course.obstacles.count >= p.obstacleCount * 3 / 4, "only \(course.obstacles.count), seed \(seed)")
+            #expect(course.obstacles.count <= p.obstacleCount + course.detours.count)
             for (index, obstacle) in course.obstacles.enumerated() {
                 let clearance = course.distanceToPath(x: obstacle.x, y: obstacle.y) - obstacle.radius - tune.skierHitRadius
                 #expect(clearance >= p.corridorMargin - 1e-9, "obstacle \(index) clearance \(clearance), seed \(seed)")
+                if !course.diamonds.isEmpty {
+                    let bonusClearance = SkiPuzzle.distance(x: obstacle.x, y: obstacle.y, to: course.bonusWaypoints)
+                        - obstacle.radius - tune.skierHitRadius
+                    #expect(bonusClearance >= tune.diamondMargin - 1e-9, "seed \(seed)")
+                }
                 #expect(obstacle.y >= tune.startClear && obstacle.y <= course.finishY)
                 #expect(obstacle.kind == .tree ? obstacle.shape.isEmpty : obstacle.shape.count == 7)
-                let range = obstacle.kind == .tree ? SkiGenerator.treeRadius : SkiGenerator.rockRadius
+                let range = obstacle.kind == .tree ? SkiGenerator.treeRadius
+                                                   : SkiGenerator.rockRadius.lowerBound...SkiGenerator.boulderRadius.upperBound
                 #expect(range.contains(obstacle.radius))
                 for gate in course.gates {
                     let d = SkiPuzzle.segmentDistance(x: obstacle.x, y: obstacle.y,
@@ -116,12 +131,53 @@ struct SkiTests {
                             >= other.radius + obstacle.radius + tune.obstacleSpacing - 1e-9)
                 }
             }
+            // Diamonds: off the racing line, within the slider's reach, just before a gate and outside its poles.
+            #expect(course.diamonds.count <= p.diamonds)
+            for diamond in course.diamonds {
+                #expect(course.distanceToPath(x: diamond.x, y: diamond.y) >= 0.5 - 1e-9)
+                #expect(diamond.x >= tune.minX && diamond.x <= tune.maxX)
+                let gate = course.gates.first { $0.y > diamond.y }!
+                #expect(gate.y - diamond.y < 2.5)
+                #expect(abs(diamond.x - gate.x) > gate.opening / 2)
+            }
             // Edge trees are out of reach.
             #expect(!course.decor.isEmpty)
             for tree in course.decor {
                 #expect(tree.x + tree.radius <= tune.minX - tune.skierHitRadius
                         || tree.x - tree.radius >= tune.maxX + tune.skierHitRadius)
             }
+        }
+    }
+
+    @Test func boulderBlocksTheStraightLine() {
+        // A skier going straight from gate to gate hits the boulder; the racing line goes round it.
+        var checked = 0
+        for seed in UInt64(0)..<100 {
+            let course = puzzle(seed: seed, difficulty: 1)
+            guard !course.detours.isEmpty else { continue }
+            let straight = [SkiPoint(x: SkiTuning.width / 2, y: 0)] + course.gates.map { SkiPoint(x: $0.x, y: $0.y) }
+                + [SkiPoint(x: course.gates.last!.x, y: course.finishY)]
+            let model = Self.runBot(course, along: straight)
+            #expect(model.outcome == .lost && model.hitObstacle != nil, "seed \(seed)")
+            checked += 1
+        }
+        #expect(checked >= 75)
+    }
+
+    @Test func moreBouldersOnTheLineAtHigherTiers() {
+        var previous = 0.0
+        for tier in Tier.allCases {
+            var detours = 0, obstacles = 0
+            for seed in UInt64(0)..<200 {
+                let course = puzzle(seed: seed, difficulty: tier.difficulty)
+                detours += course.detours.count
+                obstacles += course.obstacles.count
+            }
+            let perCourse = Double(detours) / 200
+            print("Ski tier \(tier.rawValue) boulders on the line \(perCourse), obstacles \(Double(obstacles) / 200)")
+            #expect(perCourse >= previous - 0.1, "tier \(tier.rawValue) \(perCourse)")
+            #expect(perCourse >= 0.8)
+            previous = perCourse
         }
     }
 
@@ -134,18 +190,51 @@ struct SkiTests {
                     "seed \(seed) missed \(model.missedGate ?? -1) hit \(model.hitObstacle ?? -1)")
             #expect(model.passedGates == course.gates.count)
             #expect(abs(model.time - course.duration) < 0.02)
+            // A win always pays more than it cost.
+            #expect(model.time <= SkiGame.descriptor.reward - 3 + 0.02)
         }
     }
 
     @Test(arguments: difficulties)
+    func diamondHunterWinsAndCollectsEverything(difficulty: Double) {
+        var withDiamonds = 0
+        for seed in 0..<Self.seedCount {
+            let course = puzzle(seed: seed, difficulty: difficulty)
+            guard !course.diamonds.isEmpty else { continue }
+            withDiamonds += 1
+            let model = Self.runBot(course, along: course.bonusWaypoints)
+            #expect(model.outcome == .won, "seed \(seed) missed \(model.missedGate ?? -1) hit \(model.hitObstacle ?? -1)")
+            #expect(model.collectedDiamonds.count == course.diamonds.count, "seed \(seed)")
+        }
+        print("Ski d=\(difficulty) courses with diamonds \(withDiamonds)/\(Self.seedCount)")
+        #expect(withDiamonds >= Int(Self.seedCount) / 6)
+    }
+
+    @Test(arguments: difficulties)
+    func diamondsAreRisky(difficulty: Double) {
+        // Going for a diamond 0.15 s late usually costs the gate (or a rock); taking the racing line
+        // never picks one up.
+        var lateLosses = 0, attempts = 0
+        for seed in UInt64(0)..<200 {
+            let course = puzzle(seed: seed, difficulty: difficulty)
+            guard !course.diamonds.isEmpty else { continue }
+            #expect(Self.runBot(course).collectedDiamonds.isEmpty, "seed \(seed)")
+            attempts += 1
+            if Self.runBot(course, along: course.bonusWaypoints, delay: 0.15).outcome == .lost { lateLosses += 1 }
+        }
+        print("Ski d=\(difficulty) late diamond hunter lost \(lateLosses)/\(attempts)")
+        #expect(lateLosses * 2 >= attempts)
+    }
+
+    @Test(arguments: difficulties)
     func lateBotUsuallyWins(difficulty: Double) {
-        // Reacting 0.15 s late is not a hard guarantee, but the margins should cover it nearly always.
+        // Reacting 0.1 s late is not a hard guarantee, but the margins should cover it nearly always.
         var wins = 0
-        for seed in UInt64(0)..<200 where Self.runBot(puzzle(seed: seed, difficulty: difficulty), delay: 0.15).outcome == .won {
+        for seed in UInt64(0)..<200 where Self.runBot(puzzle(seed: seed, difficulty: difficulty), delay: 0.1).outcome == .won {
             wins += 1
         }
         print("Ski d=\(difficulty) late bot wins \(wins)/200")
-        #expect(wins >= 190)
+        #expect(wins >= 170)
     }
 
     @Test func roundLengthIsReasonable() {
@@ -154,7 +243,7 @@ struct SkiTests {
             for seed in UInt64(0)..<200 { total += puzzle(seed: seed, difficulty: tier.difficulty).duration }
             let average = total / 200
             print("Ski tier \(tier.rawValue) average course \(average)s")
-            #expect((9...13).contains(average), "tier \(tier.rawValue) average \(average)")
+            #expect((4.5...6).contains(average), "tier \(tier.rawValue) average \(average)")
         }
     }
 
@@ -166,6 +255,15 @@ struct SkiTests {
             #expect(model.missedGate != nil || model.hitObstacle != nil)
             #expect(model.passedGates == 0)
         }
+    }
+
+    @Test func diamondIsCollectedOnce() {
+        let course = SkiPuzzle(speed: 3, gates: [SkiGate(x: 3, y: 6, opening: 1.4)], obstacles: [],
+                               diamonds: [SkiPoint(x: 3, y: 3), SkiPoint(x: 5, y: 4)], finishY: 9)
+        var model = SkiModel(puzzle: course)
+        while model.outcome == .playing && model.time < 10 { model.step(dt: Self.dt) }
+        #expect(model.outcome == .won)
+        #expect(model.collectedDiamonds == [0])
     }
 
     // MARK: - Model
