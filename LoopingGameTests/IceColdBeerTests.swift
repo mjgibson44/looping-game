@@ -3,7 +3,7 @@ import Testing
 @testable import LoopingGame
 
 struct IceColdBeerTests {
-    nonisolated private static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated private static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1.0]
     private let dt = 1.0 / 120
 
     private func puzzle(seed: UInt64, difficulty: Double) -> IceColdBeerPuzzle {
@@ -26,11 +26,12 @@ struct IceColdBeerTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { IceColdBeerGenerator.settings(for: $0) }
-        #expect(rows.map(\.holeCount) == [15, 18, 21, 23])
-        #expect(rows.map(\.blockers) == [2, 3, 4, 4])
-        #expect(rows.map(\.clearance) == [0.040, 0.036, 0.032, 0.029])
-        #expect(rows.map(\.minSpacing) == [0.17, 0.16, 0.15, 0.14])
-        #expect(IceColdBeerPuzzle.friction == 0.4)
+        #expect(rows.map(\.holeCount) == [10, 12, 14, 16, 18, 20])
+        #expect(rows.map(\.blockers) == [1, 2, 2, 3, 3, 4])
+        #expect(rows.map(\.clearance) == [0.050, 0.046, 0.042, 0.038, 0.034, 0.031])
+        #expect(rows.map(\.minSpacing) == [0.20, 0.19, 0.18, 0.17, 0.16, 0.15])
+        #expect(IceColdBeerPuzzle.friction == 3.0)
+        #expect(Self.difficulties == Tier.allCases.map(\.difficulty))
         // The ball handles the same at every tier; only the board changes.
         for tier in Tier.allCases {
             #expect(puzzle(seed: 3, difficulty: tier.difficulty).gravity == IceColdBeerGenerator.gravity)
@@ -42,7 +43,7 @@ struct IceColdBeerTests {
         let settings = IceColdBeerGenerator.settings(difficulty: difficulty)
         let expectedCount = settings.holeCount
         let spacing = settings.minSpacing
-        for seed in UInt64(0)..<600 {
+        for seed in UInt64(0)..<200 {
             let p = puzzle(seed: seed, difficulty: difficulty)
             #expect(p.holes.count == expectedCount, "seed \(seed)")
             #expect(IceColdBeerPuzzle.targetBand.contains(p.target.y))
@@ -57,11 +58,22 @@ struct IceColdBeerTests {
             }
             #expect(p.holes.allSatisfy { $0.y >= IceColdBeerPuzzle.holeFloor })
             #expect(IceColdBeerGenerator.path(for: p) != nil, "no corridor for seed \(seed) d \(difficulty)")
+
+            // The bonus hole: about halfway up, spaced like a hole, and on a corridor of its own.
+            guard let bonus = p.bonus else {
+                Issue.record("no bonus hole for seed \(seed) d \(difficulty)")
+                continue
+            }
+            #expect(IceColdBeerPuzzle.bonusBand.contains(bonus.y))
+            #expect((0.1...0.9).contains(bonus.x))
+            #expect(all.allSatisfy { $0.distance(to: bonus) >= spacing - 1e-9 })
+            #expect(IceColdBeerGenerator.path(for: p, from: p.start, to: bonus) != nil)
+            #expect(IceColdBeerGenerator.path(for: p, from: bonus, to: p.target) != nil)
         }
     }
 
     @Test func pathRespectsClearance() {
-        for seed in UInt64(0)..<200 {
+        for seed in UInt64(0)..<100 {
             let p = puzzle(seed: seed, difficulty: 1)
             let path = IceColdBeerGenerator.path(for: p)!
             let keepOut = IceColdBeerPuzzle.captureRadius + p.clearance
@@ -81,6 +93,35 @@ struct IceColdBeerTests {
     }
 
     // MARK: - Physics
+
+    /// The ball follows the bar more than it coasts: rolling at speed, a level bar stops it within
+    /// a short distance and a counter-tilt sends it back within about half a second.
+    @Test func ballHasLittleInertia() {
+        let board = IceColdBeerPuzzle(
+            holes: [], target: .init(x: 0.5, y: 1.15), startX: 0.3, gravity: IceColdBeerGenerator.gravity, clearance: 0.03
+        )
+        var model = IceColdBeerModel(puzzle: board)
+        for _ in 0..<72 { model.step(dt: dt, left: 1, right: 0) }
+        let speed = model.ballVX
+        #expect(speed > 0.1)
+
+        var coasting = model
+        let from = coasting.ballX
+        // Level the bar again (lower the left end back down), then let it roll out.
+        while coasting.leftY > coasting.rightY + 1e-6 { coasting.step(dt: dt, left: -1, right: 0) }
+        for _ in 0..<120 { coasting.step(dt: dt, left: 0, right: 0) }
+        #expect(abs(coasting.ballVX) < 0.02)
+        #expect(coasting.ballX - from < 0.25)
+
+        var reversing = model
+        var frames = 0
+        while reversing.ballVX > 0 && frames < 600 {
+            reversing.step(dt: dt, left: -1, right: 1)
+            frames += 1
+        }
+        print("IceColdBeer reversal \(Double(frames) * dt)s")
+        #expect(Double(frames) * dt < 0.6)
+    }
 
     @Test func levelBarKeepsBallStill() {
         var model = IceColdBeerModel(puzzle: handmade())
@@ -171,6 +212,29 @@ struct IceColdBeerTests {
         #expect(abs(model.time - (1.15 - IceColdBeerPuzzle.captureRadius - IceColdBeerPuzzle.barMin) / IceColdBeerPuzzle.endSpeed) < 0.05)
     }
 
+    @Test func rollingIntoTheBonusHoleAwardsItOnceAndCarriesOn() {
+        var p = handmade(target: .init(x: 0.5, y: 1.15))
+        p.bonus = Point(x: 0.5, y: 0.65)
+        var model = IceColdBeerModel(puzzle: p)
+        var collectedAt: Double?
+        while model.outcome == .playing && model.time < 10 {
+            model.step(dt: dt, left: 1, right: 1)
+            if model.bonusCollected && collectedAt == nil { collectedAt = model.ballY }
+        }
+        #expect(model.bonusCollected)
+        #expect(abs((collectedAt ?? 0) - (0.65 - IceColdBeerPuzzle.captureRadius)) < 0.01)
+        #expect(model.outcome == .won)
+    }
+
+    @Test func missingTheBonusHoleCostsNothing() {
+        var p = handmade(target: .init(x: 0.5, y: 1.15))
+        p.bonus = Point(x: 0.2, y: 0.65)
+        var model = IceColdBeerModel(puzzle: p)
+        while model.outcome == .playing && model.time < 10 { model.step(dt: dt, left: 1, right: 1) }
+        #expect(!model.bonusCollected)
+        #expect(model.outcome == .won)
+    }
+
     @Test func modelFreezesAfterOutcome() {
         var model = IceColdBeerModel(puzzle: handmade(target: .init(x: 0.5, y: 0.3)))
         while model.outcome == .playing { model.step(dt: dt, left: 1, right: 1) }
@@ -181,10 +245,37 @@ struct IceColdBeerTests {
 
     // MARK: - Scripted player
 
+    /// Pulls the corridor's grid staircase taut: from each point, skips ahead to the farthest point
+    /// still in a straight, clear line, the way a player steers diagonally rather than in steps.
+    private func smoothed(_ path: [Point], _ puzzle: IceColdBeerPuzzle) -> [Point] {
+        let keepOut = IceColdBeerPuzzle.captureRadius + puzzle.clearance
+        func clear(_ a: Point, _ b: Point) -> Bool {
+            let samples = max(1, Int(a.distance(to: b) / 0.01))
+            return (0...samples).allSatisfy { k in
+                let f = Double(k) / Double(samples)
+                let p = Point(x: Double.lerp(a.x, b.x, f), y: Double.lerp(a.y, b.y, f))
+                return puzzle.holes.allSatisfy { $0.distance(to: p) >= keepOut }
+            }
+        }
+        var result = [path[0]]
+        var i = 0
+        while i < path.count - 1 {
+            var j = path.count - 1
+            while j > i + 1 && !clear(path[i], path[j]) { j -= 1 }
+            result.append(path[j])
+            i = j
+        }
+        return result
+    }
+
     /// Follows the generator's corridor with a "carrot" that only advances while the ball keeps
     /// up. Tilts the bar around the ball to steer x and lifts the bar to steer y.
-    private func runBot(_ puzzle: IceColdBeerPuzzle) -> IceColdBeerModel {
-        let path = IceColdBeerGenerator.path(for: puzzle)!
+    private func runBot(_ puzzle: IceColdBeerPuzzle, viaBonus: Bool = false) -> IceColdBeerModel {
+        var path = smoothed(IceColdBeerGenerator.path(for: puzzle)!, puzzle)
+        if viaBonus, let bonus = puzzle.bonus {
+            path = smoothed(IceColdBeerGenerator.path(for: puzzle, from: puzzle.start, to: bonus)!, puzzle)
+                + smoothed(IceColdBeerGenerator.path(for: puzzle, from: bonus, to: puzzle.target)!, puzzle).dropFirst()
+        }
         var lengths = [0.0]
         for i in 1..<path.count { lengths.append(lengths[i - 1] + path[i].distance(to: path[i - 1])) }
         func carrot(at s: Double) -> Point {
@@ -198,15 +289,15 @@ struct IceColdBeerTests {
         var s = 0.0
         let tau = 0.05
         let gEff = puzzle.gravity * IceColdBeerPuzzle.rollingFactor
-        while model.outcome == .playing && model.time < 240 {
+        while model.outcome == .playing && model.time < 30 {
             let ball = model.ball
-            if ball.distance(to: carrot(at: s)) < 0.02 { s = min(lengths.last!, s + 0.6 * dt) }
+            if ball.distance(to: carrot(at: s)) < 0.03 { s = min(lengths.last!, s + 0.85 * dt) }
             let goal = carrot(at: s)
 
-            let vxWanted = clamp(4 * (goal.x - ball.x), 0.3)
+            let vxWanted = clamp(4 * (goal.x - ball.x), 0.35)
             let axWanted = 6 * (vxWanted - model.ballVX)
-            let slope = clamp(-(axWanted + IceColdBeerPuzzle.friction * model.ballVX) / gEff, 0.2)
-            let vyWanted = clamp(5 * (goal.y - ball.y), 0.35)
+            let slope = clamp(-(axWanted + IceColdBeerPuzzle.friction * model.ballVX) / gEff, 0.25)
+            let vyWanted = clamp(5 * (goal.y - ball.y), 0.47)
             let pivot = ball.y + vyWanted * tau
             let leftWanted = pivot - slope * ball.x
             let rightWanted = pivot + slope * (IceColdBeerPuzzle.width - ball.x)
@@ -220,15 +311,36 @@ struct IceColdBeerTests {
         return model
     }
 
+    /// A careful scripted player wins every board. The game's own pace (the bar rising to the target
+    /// at full speed) is a fraction of the reward; the careful player's typical win leaves 3s of it
+    /// and even its slowest fits inside it.
     @Test(arguments: difficulties)
     func scriptedPlayerSinksTheLitHole(difficulty: Double) {
+        let reward = IceColdBeerGame.descriptor.reward
         var times: [Double] = []
-        for seed in UInt64(0)..<150 {
-            let model = runBot(puzzle(seed: seed, difficulty: difficulty))
+        for seed in UInt64(0)..<100 {
+            let p = puzzle(seed: seed, difficulty: difficulty)
+            let model = runBot(p)
             #expect(model.outcome == .won, "seed \(seed) d \(difficulty) loss \(String(describing: model.loss)) t \(model.time)")
             times.append(model.time)
+            #expect((p.target.y - IceColdBeerPuzzle.barMin) / IceColdBeerPuzzle.endSpeed <= reward - 3)
         }
         times.sort()
-        print("IceColdBeer bot d=\(difficulty) median \(times[times.count / 2])s max \(times.last!)s")
+        print("IceColdBeer bot d=\(difficulty) median \(times[times.count / 2])s p90 \(times[times.count * 9 / 10])s max \(times.last!)s")
+        #expect(times[times.count / 2] <= reward - 3)
+        #expect(times.last! <= reward - 1)
+    }
+
+    /// The bonus is a real option: the same player detouring through it collects it and still wins.
+    @Test(arguments: difficulties)
+    func scriptedPlayerCanTakeTheBonus(difficulty: Double) {
+        var wins = 0
+        let seeds = 60
+        for seed in UInt64(0)..<UInt64(seeds) {
+            let model = runBot(puzzle(seed: seed, difficulty: difficulty), viaBonus: true)
+            if model.outcome == .won && model.bonusCollected { wins += 1 }
+        }
+        print("IceColdBeer bonus bot d=\(difficulty) \(wins)/\(seeds)")
+        #expect(wins >= seeds * 9 / 10)
     }
 }

@@ -48,7 +48,7 @@ struct StackerTests {
             for row in 0..<StackerPuzzle.rows {
                 let interval = p.stepInterval(row: row)
                 #expect(interval >= p.minStepInterval)
-                #expect(interval <= 0.2)
+                #expect(interval <= 0.21)
                 if row > 0 { #expect(interval <= p.stepInterval(row: row - 1)) }
             }
         }
@@ -67,24 +67,108 @@ struct StackerTests {
     }
 
     @Test func schedulePerTier() {
-        #expect(puzzle(difficulty: Tier.one.difficulty).widthSchedule == [3, 3, 3, 2, 2, 2, 1, 1, 1, 1])
-        #expect(puzzle(difficulty: Tier.two.difficulty).widthSchedule == [2, 2, 2, 1, 1, 1, 1, 1, 1, 1])
-        #expect(puzzle(difficulty: Tier.three.difficulty).widthSchedule == Array(repeating: 1, count: 10))
-        #expect(puzzle(difficulty: Tier.four.difficulty).widthSchedule == Array(repeating: 1, count: 10))
-        for tier in Tier.allCases {
-            #expect(puzzle(difficulty: tier.difficulty).widthSchedule.count == StackerPuzzle.rows)
-        }
+        let ones = Array(repeating: 1, count: 10)
+        let expected: [[Int]] = [
+            [3, 3, 3, 2, 2, 2, 1, 1, 1, 1], [3, 3, 2, 2, 2, 1, 1, 1, 1, 1], [2, 2, 2, 1, 1, 1, 1, 1, 1, 1],
+            ones, ones, ones,
+        ]
+        #expect(Tier.allCases.map { puzzle(difficulty: $0.difficulty).widthSchedule } == expected)
     }
 
     @Test func speedPerTier() {
         let expected: [(Tier, Double, Double)] = [
-            (.one, 0.155, 0.963), (.two, 0.145, 0.963), (.three, 0.145, 0.963), (.four, 0.12, 0.955),
+            (.one, 0.21, 0.965), (.two, 0.18, 0.965), (.three, 0.16, 0.963),
+            (.four, 0.145, 0.963), (.five, 0.13, 0.96), (.six, 0.115, 0.955),
         ]
+        #expect(expected.map(\.0) == Tier.allCases)
         for (tier, base, speedup) in expected {
             let p = puzzle(difficulty: tier.difficulty)
             #expect(p.baseStepInterval == base)
             #expect(p.rowSpeedup == speedup)
         }
+    }
+
+    @Test func everyRowGetsFasterTierByTier() {
+        let puzzles = Tier.allCases.map { puzzle(difficulty: $0.difficulty) }
+        for (easier, harder) in zip(puzzles, puzzles.dropFirst()) {
+            for row in 0..<StackerPuzzle.rows {
+                #expect(harder.stepInterval(row: row) < easier.stepInterval(row: row))
+                #expect(harder.scheduledWidth(row: row) <= easier.scheduledWidth(row: row))
+            }
+        }
+    }
+
+    /// A perfect stack at the best column, each row dropped the moment it lines up. That's the game's
+    /// own pace (the block has to travel there), so even the slowest seed must leave 3s of the reward.
+    @Test(arguments: Tier.allCases)
+    func scriptedPerfectWinFitsInTheReward(tier: Tier) {
+        let dt = 1.0 / 120
+        var slowest = 0.0
+        for seed in UInt64(0)..<150 {
+            let p = puzzle(difficulty: tier.difficulty, seed: seed)
+            var best = Double.infinity
+            for left in 0...(StackerPuzzle.columns - 3) {
+                var model = StackerModel(puzzle: p)
+                var time = 0.0
+                var steps = 0
+                while model.outcome == .playing && steps < 20_000 {
+                    if model.current.left == left {
+                        model.drop()
+                    } else {
+                        model.step(dt: dt)
+                        time += dt
+                    }
+                    steps += 1
+                }
+                #expect(model.outcome == .won)
+                #expect(model.earnedBonus == StackerModel.perfectBonus)
+                best = min(best, time)
+            }
+            slowest = max(slowest, best)
+        }
+        print("Stacker tier \(tier.rawValue) slowest perfect win \(slowest)s")
+        #expect(slowest <= StackerGame.descriptor.reward - 3)
+    }
+
+    // MARK: - Perfect bonus
+
+    @Test func perfectRunEarnsTheBonus() {
+        var model = StackerModel(puzzle: puzzle())
+        for _ in 0..<StackerPuzzle.rows {
+            #expect(model.isPerfect)
+            #expect(model.earnedBonus == 0)
+            move(&model, toLeft: 4)
+            model.drop()
+        }
+        #expect(model.outcome == .won)
+        #expect(model.isPerfect)
+        #expect(model.earnedBonus == StackerModel.perfectBonus)
+    }
+
+    @Test func anyTrimLosesTheBonusButCanStillWin() {
+        var model = StackerModel(puzzle: puzzle())
+        move(&model, toLeft: 3)
+        model.drop()
+        move(&model, toLeft: 4)
+        model.drop()  // trims one cell
+        #expect(!model.isPerfect)
+        for _ in 2..<StackerPuzzle.rows {
+            move(&model, toLeft: 4)
+            model.drop()
+        }
+        #expect(model.outcome == .won)
+        #expect(model.earnedBonus == 0)
+    }
+
+    @Test func narrowingByScheduleIsStillPerfect() {
+        // The schedule shrinking the block is not a trim.
+        var model = StackerModel(puzzle: puzzle())
+        for _ in 0..<4 {
+            move(&model, toLeft: 0)
+            model.drop()
+        }
+        #expect(model.current.width == 2)
+        #expect(model.isPerfect)
     }
 
     @Test func perfectStackWinsOnEveryTier() {

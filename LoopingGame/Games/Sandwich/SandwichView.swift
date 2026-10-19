@@ -106,13 +106,14 @@ struct SandwichView: View {
                 } label: {
                     VStack(spacing: 4) {
                         Canvas { context, size in
-                            let h = min(size.height, size.width * 0.16) * SandwichArt.thickness(.filling(ingredient)) / 1.15
+                            // Chunkier than in the stack, so the details read at tile size.
+                            let h = min(size.height / 1.25, size.width * 0.2) * SandwichArt.thickness(.filling(ingredient))
                             let w = size.width * 0.82
                             SandwichArt.draw(.filling(ingredient),
                                              in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h),
                                              context: &context)
                         }
-                        .frame(height: 30)
+                        .frame(height: 34)
                         Text(ingredient.name)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Theme.ink)

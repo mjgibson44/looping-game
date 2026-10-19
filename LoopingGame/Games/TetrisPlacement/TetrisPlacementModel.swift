@@ -13,7 +13,7 @@ struct TetrisPlacementModel {
     }
 
     /// Rows per second during the hard-drop animation.
-    static let fallSpeed = 80.0
+    static let fallSpeed = 50.0
     /// A drop this soon after a sweep step uses the column before the step: one 60 Hz frame,
     /// so a tap that arrives before the new column could have reached the screen still lands
     /// where the player saw it. Any longer and a tap on a piece that is visibly in its new column

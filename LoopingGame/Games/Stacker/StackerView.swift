@@ -7,6 +7,7 @@ struct StackerView: View {
 
     /// Space between the play field and the edge of the play area.
     private static let bezel: CGFloat = 6
+    private static let hintHeight: CGFloat = 22
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
@@ -22,13 +23,17 @@ struct StackerView: View {
                     let bezel = Self.bezel
                     let cell = floor(min(
                         (proxy.size.width - bezel * 2) / CGFloat(StackerPuzzle.columns),
-                        (proxy.size.height - bezel * 2) / CGFloat(StackerPuzzle.rows)
+                        (proxy.size.height - bezel * 2 - Self.hintHeight - 8) / CGFloat(StackerPuzzle.rows)
                     ))
-                    board(cell: cell)
-                        .frame(width: cell * CGFloat(StackerPuzzle.columns), height: cell * CGFloat(StackerPuzzle.rows))
-                        .padding(bezel)
-                        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
-                        .frame(width: proxy.size.width, height: proxy.size.height)
+                    VStack(spacing: 8) {
+                        board(cell: cell)
+                            .frame(width: cell * CGFloat(StackerPuzzle.columns), height: cell * CGFloat(StackerPuzzle.rows))
+                            .padding(bezel)
+                            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
+                            .miniGamePlayArea()
+                        perfectHint
+                    }
+                    .frame(width: proxy.size.width, height: proxy.size.height)
                 }
                 PressButton(title: "Drop", isEnabled: model.outcome == .playing) {
                     drop()
@@ -39,6 +44,16 @@ struct StackerView: View {
             model.step(dt: dt)
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
+    }
+
+    /// The perfect-run bonus on offer: shown until a drop trims a cell.
+    private var perfectHint: some View {
+        Label("+\(Int(StackerModel.perfectBonus))", systemImage: "star.fill")
+            .font(.system(.subheadline, design: .rounded).weight(.heavy))
+            .foregroundStyle(Theme.warning)
+            .frame(height: Self.hintHeight)
+            .opacity(model.isPerfect ? 1 : 0)
+            .animation(.easeOut(duration: 0.25), value: model.isPerfect)
     }
 
     private func board(cell: CGFloat) -> some View {
@@ -124,6 +139,8 @@ struct StackerView: View {
         guard !reported, outcome != .playing else { return }
         reported = true
         let result: MiniGameResult = outcome == .won ? .success : .failure
+        // A perfect stack's bonus lands the moment the last row does.
+        if model.earnedBonus > 0 { ctx.bonus(model.earnedBonus) }
         // A short beat so the final drop is visible before the result card.
         Task {
             try? await Task.sleep(for: .seconds(0.4))

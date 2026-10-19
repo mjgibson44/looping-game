@@ -8,6 +8,7 @@ struct TetrisPlacementView: View {
     /// Queue column width, in board cells.
     private static let queueColumns: CGFloat = 2.6
     private static let queueSpacing: CGFloat = 8
+    private static let progressHeight: CGFloat = 8
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
@@ -19,17 +20,20 @@ struct TetrisPlacementView: View {
     var body: some View {
         MiniGameScaffold(headline: "Clear \(model.puzzle.requiredLines) lines") {
             VStack(spacing: 12) {
-                linesProgress
                 GeometryReader { proxy in
                     let cell = floor(min(
                         (proxy.size.width - Self.queueSpacing) / (CGFloat(TetrisPuzzle.width) + Self.queueColumns),
-                        proxy.size.height / CGFloat(TetrisPuzzle.height)
+                        (proxy.size.height - Self.progressHeight - 12) / CGFloat(TetrisPuzzle.height)
                     ))
-                    HStack(alignment: .top, spacing: Self.queueSpacing) {
-                        board(cell: cell)
-                            .frame(width: cell * CGFloat(TetrisPuzzle.width), height: cell * CGFloat(TetrisPuzzle.height))
-                        queue(cell: cell)
-                            .frame(width: cell * Self.queueColumns, height: cell * CGFloat(TetrisPuzzle.height))
+                    VStack(spacing: 12) {
+                        linesProgress
+                            .miniGamePlayArea()
+                        HStack(alignment: .top, spacing: Self.queueSpacing) {
+                            board(cell: cell)
+                                .frame(width: cell * CGFloat(TetrisPuzzle.width), height: cell * CGFloat(TetrisPuzzle.height))
+                            queue(cell: cell)
+                                .frame(width: cell * Self.queueColumns, height: cell * CGFloat(TetrisPuzzle.height))
+                        }
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height)
                 }
@@ -52,7 +56,7 @@ struct TetrisPlacementView: View {
             ForEach(0..<model.puzzle.requiredLines, id: \.self) { index in
                 Capsule()
                     .fill(index < model.linesCleared ? Theme.success : Theme.surfaceStrong)
-                    .frame(width: 28, height: 8)
+                    .frame(width: 28, height: Self.progressHeight)
             }
         }
         .animation(.easeOut(duration: 0.2), value: model.linesCleared)
@@ -97,6 +101,26 @@ struct TetrisPlacementView: View {
         context.stroke(line, with: .color(Theme.failure), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
 
         guard let piece = model.current, model.outcome == .playing else { return }
+
+        // Ghost: where the piece lands if dropped now, with a faint guide down to it.
+        if let ghostY = model.ghostY {
+            var ghost = Path()
+            for cellOffset in piece.cells {
+                ghost.addPath(block(rect(model.x + cellOffset.x, Double(ghostY + cellOffset.y))))
+            }
+            var guide = Path()
+            for dx in 0..<piece.width {
+                let span = piece.columnSpan(dx)
+                let x = (CGFloat(model.x + dx) + 0.5) * cell
+                guide.move(to: CGPoint(x: x, y: rect(0, model.pieceY + Double(span.bottom)).maxY + inset))
+                guide.addLine(to: CGPoint(x: x, y: rect(0, Double(ghostY + span.top)).minY - inset))
+            }
+            context.stroke(guide, with: .color(Theme.mutedInk.opacity(0.5)), style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
+            context.fill(ghost, with: .color(Theme.accent.opacity(0.28)))
+            // A hairline edge keeps it as clear on a dark well as on a light one.
+            context.stroke(ghost, with: .color(Theme.accent.opacity(0.7)), lineWidth: 1.5)
+        }
+
         var active = Path()
         for cellOffset in piece.cells {
             active.addPath(block(rect(model.x + cellOffset.x, model.pieceY + Double(cellOffset.y))))

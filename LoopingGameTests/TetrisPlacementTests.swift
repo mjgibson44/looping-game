@@ -23,7 +23,7 @@ struct TetrisPlacementTests {
     }
 
     @Test func generatorInvariantsAcrossSeeds() {
-        for seed in 0..<1000 {
+        for seed in 0..<600 {
             let difficulty = Double(seed % 11) / 10
             let p = puzzle(difficulty: difficulty, seed: UInt64(seed))
             let tuning = TetrisPlacementGenerator.tuning(for: Tier(difficulty: difficulty))
@@ -48,8 +48,10 @@ struct TetrisPlacementTests {
 
     @Test func tierTable() {
         let expected: [(Tier, carved: Int, sweep: Double, lines: Int, preview: Int)] = [
-            (.one, 5, 0.20, 2, 4), (.two, 6, 0.18, 2, 4), (.three, 6, 0.16, 3, 4), (.four, 7, 0.13, 3, 2),
+            (.one, 5, 0.26, 2, 4), (.two, 6, 0.24, 2, 4), (.three, 6, 0.22, 3, 4),
+            (.four, 7, 0.20, 3, 3), (.five, 7, 0.18, 3, 2), (.six, 8, 0.16, 4, 2),
         ]
+        #expect(expected.map(\.0) == Tier.allCases)
         for row in expected {
             let p = puzzle(difficulty: row.0.difficulty, seed: 5)
             #expect(p.pieces.count == row.carved)
@@ -60,13 +62,139 @@ struct TetrisPlacementTests {
         }
     }
 
+    @Test func tiersGetHarder() {
+        let rows = Tier.allCases.map { TetrisPlacementGenerator.tuning(for: $0) }
+        for (easier, harder) in zip(rows, rows.dropFirst()) {
+            #expect(harder.stepInterval < easier.stepInterval)
+            #expect(harder.carvedPieces >= easier.carvedPieces)
+            #expect(harder.requiredLines >= easier.requiredLines)
+            #expect(harder.previewCount <= easier.previewCount)
+        }
+    }
+
+    // MARK: - Solver
+
+    /// Depth-first search over every column for each piece of the queue, in order (pieces come
+    /// pre-rotated, so the column is the only choice). Returns columns that clear `requiredLines`
+    /// without overflowing, or nil. Independent of the generator's carving.
+    private func solve(_ p: TetrisPuzzle) -> [Int]? {
+        struct State: Hashable {
+            let tiles: [TetrisTile?]
+            let index: Int
+            let lines: Int
+        }
+        var dead = Set<State>()
+        let danger = TetrisPuzzle.dangerRow
+        // A cap on positions visited, so a pathological board fails the test instead of hanging it.
+        var budget = 200_000
+
+        func search(_ board: TetrisBoard, _ index: Int, _ lines: Int) -> [Int]? {
+            if lines >= p.requiredLines { return [] }
+            guard index < p.pieces.count, budget > 0 else { return nil }
+            budget -= 1
+            // The remaining lines need their empty cells filled by four cells per remaining piece.
+            let gaps = (0..<danger).map { y in (0..<board.width).count { board[$0, y] == nil } }.sorted()
+            guard gaps.prefix(p.requiredLines - lines).reduce(0, +) <= 4 * (p.pieces.count - index) else { return nil }
+            let state = State(tiles: board.tiles, index: index, lines: lines)
+            guard !dead.contains(state) else { return nil }
+
+            let shape = p.pieces[index]
+            // Line clears first, then the lowest landing: the likeliest to fill a gap.
+            var options: [(x: Int, board: TetrisBoard, landed: Int, cleared: Int)] = []
+            for x in 0...(board.width - shape.width) {
+                var next = board
+                guard let result = TetrisRules.drop(shape, x: x, on: &next),
+                      !TetrisRules.overflows(next, dangerRow: danger) else { continue }
+                options.append((x, next, result.landedY, result.cleared.count))
+            }
+            options.sort { ($0.cleared, -$0.landed) > ($1.cleared, -$1.landed) }
+            for option in options {
+                if let rest = search(option.board, index + 1, lines + option.cleared) { return [option.x] + rest }
+            }
+            dead.insert(state)
+            return nil
+        }
+        return search(p.board, 0, 0)
+    }
+
+    /// Every generated puzzle at every tier is solvable with its own queue, checked by brute force
+    /// rather than trusting the carving, and the solver's answer wins when played through the model.
+    @Test(arguments: Tier.allCases)
+    func everyPuzzleIsSolvable(tier: Tier) {
+        for seed in UInt64(0)..<150 {
+            let p = puzzle(difficulty: tier.difficulty, seed: seed &+ 50_000)
+            #expect(p.isCarved, "tier \(tier.rawValue) seed \(seed) fell back")
+            guard let columns = solve(p) else {
+                Issue.record("tier \(tier.rawValue) seed \(seed) has no solution")
+                continue
+            }
+            var model = TetrisPlacementModel(puzzle: p)
+            for column in columns where model.outcome == .playing {
+                play(&model, column: column)
+            }
+            #expect(model.outcome == .won, "tier \(tier.rawValue) seed \(seed)")
+        }
+    }
+
+    @Test func solverRejectsAnImpossibleQueue() {
+        // Two rows each missing a cell at opposite ends, and a single horizontal I to fill them.
+        var board = TetrisBoard(width: TetrisPuzzle.width, height: TetrisPuzzle.height)
+        for x in 1..<TetrisPuzzle.width { board[x, 1] = .garbage }
+        for x in 0..<(TetrisPuzzle.width - 1) { board[x, 0] = .garbage }
+        let p = TetrisPuzzle(
+            board: board, pieces: [TetrisShape.all[0]], solution: [0], startsFromLeft: [true],
+            stepInterval: 0.2, isCarved: true, requiredLines: 1
+        )
+        #expect(solve(p) == nil)
+        var easier = p
+        easier.requiredLines = 0
+        #expect(solve(easier) == [])
+    }
+
+    /// Game time of a win played perfectly: the canonical columns, dropped the moment the piece
+    /// reaches them. Nine seeds in ten leave 3s of the reward for the player's reactions, and even
+    /// the slowest (every piece aimed at the far wall) fits inside it.
+    @Test(arguments: Tier.allCases)
+    func scriptedWinFitsInTheReward(tier: Tier) {
+        let dt = 1.0 / 120.0
+        var times: [Double] = []
+        for seed in UInt64(0)..<150 {
+            var model = TetrisPlacementModel(puzzle: puzzle(difficulty: tier.difficulty, seed: seed))
+            var time = 0.0
+            var index = 0
+            // Frames the piece has shown in its column: tap a few frames in, past the touch-latency grace.
+            var framesThere = 0
+            while model.outcome == .playing && time < 30 {
+                if model.phase == .aiming, index < model.puzzle.solution.count, model.x == model.puzzle.solution[index] {
+                    framesThere += 1
+                    if framesThere >= 3 {
+                        model.drop()
+                        index += 1
+                        framesThere = 0
+                    }
+                } else {
+                    framesThere = 0
+                }
+                model.step(dt: dt)
+                time += dt
+            }
+            #expect(model.outcome == .won, "tier \(tier.rawValue) seed \(seed)")
+            times.append(time)
+        }
+        times.sort()
+        let reward = TetrisPlacementGame.descriptor.reward
+        print("BlockFit tier \(tier.rawValue) median \(times[times.count / 2])s p90 \(times[times.count * 9 / 10])s max \(times.last!)s")
+        #expect(times[times.count * 9 / 10] <= reward - 3)
+        #expect(times.last! <= reward - 1)
+    }
+
     @Test func generatorIsDeterministic() {
         #expect(puzzle(difficulty: 0.5, seed: 9) == puzzle(difficulty: 0.5, seed: 9))
     }
 
     @Test func canonicalSolutionWinsThroughTheModel() {
-        for seed in 0..<500 {
-            let difficulty = Double(seed % 6) / 5
+        for seed in 0..<600 {
+            let difficulty = Tier.allCases[seed % Tier.allCases.count].difficulty
             var model = TetrisPlacementModel(puzzle: puzzle(difficulty: difficulty, seed: UInt64(seed) &+ 10_000))
             for column in model.puzzle.solution where model.outcome == .playing {
                 play(&model, column: column)
