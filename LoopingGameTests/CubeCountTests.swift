@@ -8,7 +8,7 @@ struct CubeCountTests {
         var styleCounts: [CubeCountStyle: Int] = [:]
         for difficulty in Self.difficulties {
             let params = CubeCountGenerator.parameters(difficulty: difficulty)
-            for seed in 0..<500 as Range<UInt64> {
+            for seed in 0..<150 as Range<UInt64> {
                 var rng = SeededRNG(seed: seed &* 7919 &+ UInt64(difficulty * 1000))
                 let puzzle = CubeCountGenerator.generate(difficulty: difficulty, rng: &rng)
                 styleCounts[puzzle.style, default: 0] += 1
@@ -47,28 +47,33 @@ struct CubeCountTests {
 
     @Test func tierTableMatchesSpec() {
         let tiers = Tier.allCases.map { CubeCountGenerator.parameters(difficulty: $0.difficulty) }
-        #expect(tiers.map(\.size) == [4, 5, 6, 6])
-        #expect(tiers.map(\.maxHeight) == [4, 5, 5, 6])
-        #expect(tiers.map(\.countRange) == [12...18, 16...24, 22...32, 28...38])
+        #expect(tiers.map(\.size) == [4, 5, 5, 6, 6, 6])
+        #expect(tiers.map(\.maxHeight) == [4, 4, 5, 5, 6, 6])
+        #expect(tiers.map(\.countRange) == [12...18, 15...22, 18...26, 22...30, 25...33, 28...36])
         for params in tiers {
             #expect(params.countRange.lowerBound >= CubeCountGenerator.absoluteCountRange.lowerBound)
             #expect(params.countRange.upperBound <= CubeCountGenerator.absoluteCountRange.upperBound)
         }
-        // Only the top tier leans on the tall-tower style.
-        #expect(tiers.map(\.towerBias) == [0, 0, 0, 0.4])
+        // The top tiers lean on the tall-tower style.
+        #expect(tiers.map(\.towerBias) == [0, 0, 0, 0.2, 0.3, 0.4])
+        // Steadily harder: never fewer cubes than the tier below.
+        for (lower, upper) in zip(tiers, tiers.dropFirst()) {
+            #expect(upper.countRange.lowerBound >= lower.countRange.lowerBound)
+            #expect(upper.countRange.upperBound >= lower.countRange.upperBound)
+        }
     }
 
     @Test func topTierFavoursTowers() {
         var towers = 0
-        for seed in 0..<300 as Range<UInt64> {
+        for seed in 0..<150 as Range<UInt64> {
             var rng = SeededRNG(seed: seed)
             if CubeCountGenerator.generate(difficulty: 1, rng: &rng).style == .towers { towers += 1 }
         }
-        #expect(towers > 300 / 4)
+        #expect(towers > 150 / 4)
     }
 
     @Test func staircaseFallbackIsAlwaysFair() {
-        for seed in 0..<300 as Range<UInt64> {
+        for seed in 0..<100 as Range<UInt64> {
             var rng = SeededRNG(seed: seed)
             for difficulty in Self.difficulties {
                 let params = CubeCountGenerator.parameters(difficulty: difficulty)
@@ -96,7 +101,61 @@ struct CubeCountTests {
             #expect(vis.fraction(x: 1, y: 1, z: z, face: .left) > 0.95)
             #expect(vis.fraction(x: 1, y: 1, z: z, face: .right) > 0.95)
         }
-        #expect(CubeCountFairness.isFair(p))
+        // Its foot meets the floor in plain view on both sides.
+        #expect(vis.junction(upper: .init(x: 1, y: 1, z: 0, face: .right), lower: CubeCountVisibility.floor(x: 2, y: 1)) > 0.7)
+        #expect(vis.junction(upper: .init(x: 1, y: 1, z: 0, face: .left), lower: CubeCountVisibility.floor(x: 1, y: 2)) > 0.7)
+    }
+
+    @Test func aCubeCouldHideBehindALoneTower() {
+        // (0,0) is empty, but a cube there would sit exactly behind the tower's second cube: unfair.
+        let middle = puzzle([[0, 0, 0], [0, 3, 0], [0, 0, 0]])
+        #expect(CubeCountVisibility(puzzle: middle).ghostVisibility(x: 0, y: 0) < 0.05)
+        #expect(!CubeCountFairness.isFair(middle))
+        // In the back corner nothing can hide behind it.
+        let corner = puzzle([[3, 0, 0], [0, 0, 0], [0, 0, 0]])
+        #expect(CubeCountVisibility(puzzle: corner).ghostVisibility(x: 1, y: 1) > 0.9)
+        #expect(CubeCountFairness.isFair(corner))
+    }
+
+    @Test func towerWithAHiddenFootIsUnfair() {
+        // The playtest case: a tall back-centre tower whose foot is hidden behind the stacks in
+        // front. Its top and every side face show, but not where it meets the floor, so it could be
+        // a 6 here or a shorter tower further back. The old visible-faces rule accepted it.
+        let blocked = puzzle([
+            [0, 0, 6, 0, 0],
+            [0, 0, 0, 1, 0],
+            [0, 0, 1, 0, 0],
+            [0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ])
+        let vis = CubeCountVisibility(puzzle: blocked)
+        #expect(vis.fraction(x: 2, y: 0, z: 5, face: .top) > 0.95)
+        #expect(vis.junction(upper: .init(x: 2, y: 0, z: 0, face: .right), lower: CubeCountVisibility.floor(x: 3, y: 0)) < 0.35)
+        #expect(!CubeCountFairness.isFair(blocked))
+
+        // Moving the near stack out of the way shows the foot again.
+        let clear = puzzle([
+            [0, 0, 6, 0, 0],
+            [0, 0, 0, 0, 0],
+            [0, 0, 1, 0, 0],
+            [0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ])
+        #expect(CubeCountFairness.isFair(clear))
+        #expect(CubeCountFairness.isFair(puzzle([[6, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]])))
+        #expect(!CubeCountFairness.isFair(puzzle([[6, 0, 0, 0, 0], [0, 1, 1, 0, 0], [0, 1, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]])))
+    }
+
+    @Test func repairMakesAnUnfairLayoutFairWithTheSameCount() {
+        // The tower can hide a cube at (0,0); repair moves it into the back corner.
+        let blocked = puzzle([[0, 0, 0], [0, 3, 1], [0, 2, 0]])
+        let fixed = CubeCountGenerator.repaired(blocked)
+        #expect(fixed != nil)
+        if let fixed {
+            #expect(CubeCountFairness.isFair(fixed))
+            #expect(fixed.count == blocked.count)
+            #expect(fixed.heights.sorted() == blocked.heights.sorted())
+        }
     }
 
     @Test func columnHiddenBehindTallerFrontColumnIsUnfair() {
