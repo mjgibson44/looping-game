@@ -89,15 +89,20 @@ enum FlashCountGenerator {
     // | 2    | 6–10    | none             | 1.0s  | 0.065–0.095 | mixed                       |
     // | 3    | 6–10    | 3–5 of 2 kinds   | 0.9s  | 0.055–0.085 | targets one colour, reserved |
     // | 4    | 7–11    | 4–6 of 3 kinds   | 0.8s  | 0.050–0.075 | targets one colour, shared   |
+    // | 5    | 7–11    | 5–7 of 3 kinds   | 0.75s | 0.050–0.070 | targets one colour, shared   |
+    // | 6    | 7–11    | 6–8 of 4 kinds   | 0.7s  | 0.050–0.065 | targets one colour, shared   |
+    //
+    // Tiers 5 and 6 keep tier 4's target count (more than 11 can't be counted in a flash) and get
+    // harder through more distractors, smaller shapes and a shorter flash.
     static func parameters(difficulty: Double) -> Parameters {
         let tier = Tier(difficulty: difficulty)
         return Parameters(
-            targets: tier.pick(4...8, 6...10, 6...10, 7...11),
-            distractors: tier.pick(0...0, 0...0, 3...5, 4...6),
-            distractorKinds: tier.pick(0, 0, 2, 3),
-            flashDuration: tier.pick(1.3, 1.0, 0.9, 0.8),
-            radius: tier.pick(0.075...0.105, 0.065...0.095, 0.055...0.085, 0.05...0.075),
-            colorRule: tier.pick(.mixed, .mixed, .targetColorReserved, .targetColorShared)
+            targets: tier.pick(4...8, 6...10, 6...10, 7...11, 7...11, 7...11),
+            distractors: tier.pick(0...0, 0...0, 3...5, 4...6, 5...7, 6...8),
+            distractorKinds: tier.pick(0, 0, 2, 3, 3, 4),
+            flashDuration: tier.pick(1.3, 1.0, 0.9, 0.8, 0.75, 0.7),
+            radius: tier.pick(0.075...0.105, 0.065...0.095, 0.055...0.085, 0.05...0.075, 0.05...0.07, 0.05...0.065),
+            colorRule: tier.pick(.mixed, .mixed, .targetColorReserved, .targetColorShared, .targetColorShared, .targetColorShared)
         )
     }
 

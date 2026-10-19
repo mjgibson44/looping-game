@@ -30,6 +30,8 @@ struct TargetPracticeShot: Equatable {
     let arc: TargetPracticeArc
     var trace: [TargetPracticePoint]
     var hit: Bool
+    /// The arrow struck the bullseye strip across the middle of the target.
+    var bullseye = false
     /// The arrow stuck in the barrier.
     var blocked = false
 }
@@ -63,6 +65,9 @@ struct TargetPracticeModel {
 
     /// Where the target centre is right now.
     var targetY: Double { puzzle.targetY(at: targetTime) }
+
+    /// The arrow that won the round hit the bullseye strip. The view awards the bonus once.
+    var bonusEarned: Bool { shots.last?.bullseye == true }
 
     init(puzzle: TargetPracticePuzzle) {
         self.puzzle = puzzle
@@ -150,12 +155,20 @@ struct TargetPracticeModel {
         let next = shot.arc.position(at: flightTime)
         shot.trace.append(next)
 
-        let hit = Self.segment(previous, next, passesWithin: puzzle.targetRadius + tune.hitForgiveness,
-                               of: TargetPracticePoint(x: puzzle.targetX, y: targetY))
+        let pad = tune.hitForgiveness
+        let entry = Self.segment(
+            previous, next,
+            entersRectFromX: puzzle.targetX - tune.targetHalfWidth - pad, toX: puzzle.targetX + tune.targetHalfWidth + pad,
+            fromY: targetY - puzzle.targetHalfHeight - pad, toY: targetY + puzzle.targetHalfHeight + pad
+        )
+        let hit = entry != nil
         let blocked = puzzle.barrier?.contains(next, pad: 0.03) ?? false
         let landed = next.y <= 0 || next.x >= tune.fieldWidth + 0.5 || flightTime >= tune.maxFlightTime
-        if hit {
+        if let entry {
             shot.hit = true
+            // Where the tip struck decides the bullseye; the arrow stays stuck there.
+            shot.bullseye = abs(entry.y - targetY) <= puzzle.stripHalfHeight + tune.stripForgiveness
+            shot.trace[shot.trace.count - 1] = entry
         } else if blocked {
             shot.blocked = true
         }
@@ -169,16 +182,22 @@ struct TargetPracticeModel {
         }
     }
 
-    /// Whether segment a→b comes within `radius` of `c`.
+    /// Where segment a→b first touches the rectangle `minX...maxX` × `minY...maxY`, or nil if it
+    /// misses (Liang–Barsky clipping). A segment that starts inside touches at `a`.
     static func segment(_ a: TargetPracticePoint, _ b: TargetPracticePoint,
-                        passesWithin radius: Double, of c: TargetPracticePoint) -> Bool {
+                        entersRectFromX minX: Double, toX maxX: Double,
+                        fromY minY: Double, toY maxY: Double) -> TargetPracticePoint? {
         let dx = b.x - a.x, dy = b.y - a.y
-        let lengthSquared = dx * dx + dy * dy
-        var u = 0.0
-        if lengthSquared > 0 {
-            u = min(1, max(0, ((c.x - a.x) * dx + (c.y - a.y) * dy) / lengthSquared))
+        var enter = 0.0, exit = 1.0
+        for (p, q) in [(-dx, a.x - minX), (dx, maxX - a.x), (-dy, a.y - minY), (dy, maxY - a.y)] {
+            if p == 0 {
+                if q < 0 { return nil }
+                continue
+            }
+            let u = q / p
+            if p < 0 { enter = max(enter, u) } else { exit = min(exit, u) }
+            if enter > exit { return nil }
         }
-        let px = a.x + u * dx - c.x, py = a.y + u * dy - c.y
-        return px * px + py * py <= radius * radius
+        return TargetPracticePoint(x: a.x + enter * dx, y: a.y + enter * dy)
     }
 }

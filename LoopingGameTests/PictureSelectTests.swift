@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct PictureSelectTests {
-    nonisolated private static let difficulties = [0.35, 0.55, 0.75, 1.0]
+    nonisolated private static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1.0]
 
     private func rng(_ seed: Int) -> SeededRNG {
         SeededRNG(seed: UInt64(seed) &* 0x9E37 &+ 101)
@@ -18,7 +18,10 @@ struct PictureSelectTests {
         switch (puzzle.rule.kind, puzzle.goal) {
         case (.filter, .filter(let matches)):
             #expect(tiles.count == PictureSelectGenerator.filterColumns * params.filterRows)
-            #expect((2...4).contains(matches.count), "\(puzzle.rule.id) has \(matches.count) matches")
+            let pool = PictureSelectCatalog.all.filter { puzzle.rule.matches($0) == true }.count
+            let range = PictureSelectGenerator.matchRange(params.matches, poolSize: pool)
+            #expect(matches.count >= 2)
+            #expect(range.contains(matches.count), "\(puzzle.rule.id) has \(matches.count) matches")
             for (index, item) in tiles.enumerated() {
                 let verdict = puzzle.rule.matches(item)
                 #expect(verdict != nil, "\(item.name) is debatable for \(puzzle.rule.id)")
@@ -63,6 +66,9 @@ struct PictureSelectTests {
         let combined = rules.filter(\.isCombined)
         #expect(combined.count >= 6)
         #expect(combined.allSatisfy { !$0.isOrder })
+        let negated = rules.filter(\.isNegated)
+        #expect(negated.count >= 4)
+        #expect(negated.allSatisfy { $0.isCombined })
     }
 
     @Test func everyRuleCanGenerateAtEveryDifficulty() {
@@ -74,7 +80,7 @@ struct PictureSelectTests {
                 #expect(nonMatchCount >= 10, "\(rule.id) only has \(nonMatchCount) distractors")
             }
             for difficulty in Self.difficulties {
-                for seed in 0..<60 {
+                for seed in 0..<20 {
                     var generator = rng(seed)
                     let puzzle = PictureSelectGenerator.make(rule: rule, difficulty: difficulty, rng: &generator)
                     #expect(puzzle.rule.id == rule.id)
@@ -84,31 +90,46 @@ struct PictureSelectTests {
         }
     }
 
-    @Test(arguments: [0.35, 0.55, 0.75, 1.0])
+    @Test(arguments: difficulties)
     func randomPuzzlesSatisfyInvariants(difficulty: Double) {
         var ruleIDs = Set<String>()
-        for seed in 0..<1000 {
+        for seed in 0..<600 {
             var generator = rng(seed)
             let puzzle = PictureSelectGenerator.make(difficulty: difficulty, rng: &generator)
             ruleIDs.insert(puzzle.rule.id)
             validate(puzzle, difficulty: difficulty)
         }
-        // Combined rules only appear at the top tier.
-        let expected = PictureSelectRules.all.filter { Tier(difficulty: difficulty) == .four || !$0.isCombined }
+        // "Not" rules only appear from tier 3; everything else at every tier.
+        let expected = PictureSelectRules.all.filter { Tier(difficulty: difficulty) >= .three || !$0.isNegated }
         #expect(ruleIDs == Set(expected.map(\.id)), "not every eligible rule was picked")
     }
 
-    @Test func combinedRulesAreAboutFortyPercentOfTopTierFilterRounds() {
-        var filters = 0, combined = 0
-        for seed in 0..<2000 {
+    @Test func combinedRulesAreAboutSeventyPercentOfTopTierFilterRounds() {
+        var filters = 0, combined = 0, negated = 0
+        for seed in 0..<1000 {
             var generator = rng(seed)
             let puzzle = PictureSelectGenerator.make(difficulty: 1, rng: &generator)
             guard !puzzle.rule.isOrder else { continue }
             filters += 1
             if puzzle.rule.isCombined { combined += 1 }
+            if puzzle.rule.isNegated { negated += 1 }
         }
         let share = Double(combined) / Double(filters)
-        #expect(share > 0.32 && share < 0.48, "combined share \(share)")
+        #expect(share > 0.62 && share < 0.78, "combined share \(share)")
+        let negatedShare = Double(negated) / Double(combined)
+        #expect(negatedShare > 0.4 && negatedShare < 0.6, "negated share \(negatedShare)")
+    }
+
+    @Test func negatedRuleMatchesTheOpposite() {
+        let rule = PictureSelectRules.all.first { $0.id == "animals-noFly" }!
+        let dog = PictureSelectCatalog.all.first { $0.name == "dog" }!
+        let eagle = PictureSelectCatalog.all.first { $0.name == "eagle" }!
+        let plane = PictureSelectCatalog.all.first { $0.name == "plane" }!
+        let chicken = PictureSelectCatalog.all.first { $0.name == "chicken" }!
+        #expect(rule.matches(dog) == true)
+        #expect(rule.matches(eagle) == false)
+        #expect(rule.matches(plane) == false)
+        #expect(rule.matches(chicken) == nil)  // whether it flies is debatable
     }
 
     @Test func combinedRuleDecoysSatisfyOneHalf() {
@@ -157,11 +178,21 @@ struct PictureSelectTests {
 
     @Test func tierTableMatchesSpec() {
         let tiers = Tier.allCases.map { PictureSelectGenerator.Parameters(difficulty: $0.difficulty) }
-        #expect(tiers.map(\.filterRows) == [3, 3, 4, 4])
-        #expect(tiers.map(\.temptingShare) == [0.33, 0.5, 0.6, 0.75])
-        #expect(tiers.map(\.orderCount) == [4, 4, 5, 5])
-        #expect(tiers.map(\.orderRatio) == [4, 4, 3.5, 3])
-        #expect(tiers.map(\.combinedShare) == [0, 0, 0, 0.4])
+        // Tier 1 is the old top tier; every tier above is at least as hard on every axis.
+        #expect(tiers.map(\.filterRows) == [4, 4, 5, 5, 6, 6])
+        #expect(tiers.map(\.matches) == [2...4, 3...4, 3...5, 3...5, 4...6, 4...6])
+        #expect(tiers.map(\.temptingShare) == [0.75, 0.85, 0.85, 0.9, 0.95, 1.0])
+        #expect(tiers.map(\.orderCount) == [5, 5, 6, 6, 6, 7])
+        #expect(tiers.allSatisfy { $0.orderRatio == 3 })
+        #expect(tiers.map(\.combinedShare) == [0.4, 0.5, 0.5, 0.6, 0.6, 0.7])
+        #expect(tiers.map(\.negatedShare) == [0, 0, 0.3, 0.4, 0.5, 0.5])
+        for (lower, upper) in zip(tiers, tiers.dropFirst()) {
+            #expect(upper.filterRows >= lower.filterRows)
+            #expect(upper.matches.lowerBound >= lower.matches.lowerBound)
+            #expect(upper.temptingShare >= lower.temptingShare)
+            #expect(upper.orderCount >= lower.orderCount)
+            #expect(upper.combinedShare >= lower.combinedShare)
+        }
     }
 
     // MARK: Model

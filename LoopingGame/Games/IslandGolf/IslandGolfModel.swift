@@ -5,6 +5,7 @@ import Foundation
 /// 2. **Set**: locks the power; the marker heads back right.
 /// 3. **Hit**: commits. Where the marker sits against the sweet spot sets the curve.
 /// Running off the right edge of the meter is a mishit. The ball must come to rest on the green.
+/// Stopping in the bullseye around the pin earns a bonus, and holing it a bigger one.
 struct IslandGolfModel {
     enum Outcome: Equatable { case playing, won, lost }
     enum Phase: Equatable { case aiming, backswing, downswing, flying, rolling, done }
@@ -23,7 +24,14 @@ struct IslandGolfModel {
         let landsOnGreen: Bool
         let restsOnGreen: Bool
         let whiff: Bool
+        /// Dropped in the cup: a hole in one. `rest` is then the pin.
+        var holed = false
+        /// Came to rest in the bullseye (and wasn't holed).
+        var bullseye = false
     }
+
+    static let bullseyeBonus: TimeInterval = 2
+    static let holeInOneBonus: TimeInterval = 5
 
     // MARK: Swing meter (retro-golf's feel)
 
@@ -75,6 +83,13 @@ struct IslandGolfModel {
     }
 
     var canAim: Bool { phase == .aiming && outcome == .playing }
+
+    /// Seconds earned once the ball has stopped: the hole in one or the bullseye, else nil.
+    var bonusSeconds: TimeInterval? {
+        guard phase == .done, let shot else { return nil }
+        if shot.holed { return Self.holeInOneBonus }
+        return shot.bullseye ? Self.bullseyeBonus : nil
+    }
 
     /// A mishit only dribbles, so it doesn't hang in the air as long.
     var flightDuration: Double { shot?.whiff == true ? 0.5 : Self.flightDuration }
@@ -224,16 +239,32 @@ struct IslandGolfModel {
                             y: dir.y * carry * 0.55 + perp.y * lateral * 0.15)
         let landsOnGreen = puzzle.isOnGreen(end)
         var rest = end
+        var holed = false
         if landsOnGreen {
             let roll = carry * rollFraction(carry: carry)
             let hx = end.x - control.x, hy = end.y - control.y
             let length = max(1e-9, hypot(hx, hy))
             rest = Point(x: end.x + hx / length * roll, y: end.y + hy / length * roll)
+            // The ball drops if it lands in the cup or rolls over it.
+            if distance(from: puzzle.pin, toSegment: end, rest) <= IslandGolfPuzzle.cupRadius {
+                holed = true
+                rest = puzzle.pin
+            }
         }
+        let restsOnGreen = landsOnGreen && puzzle.isOnGreen(rest)
         return Shot(
             control: control, end: end, rest: rest, carry: carry, peak: min(carry * 0.18, 26),
-            landsOnGreen: landsOnGreen, restsOnGreen: landsOnGreen && puzzle.isOnGreen(rest), whiff: false
+            landsOnGreen: landsOnGreen, restsOnGreen: restsOnGreen, whiff: false,
+            holed: holed, bullseye: restsOnGreen && !holed && puzzle.isInBullseye(rest)
         )
+    }
+
+    /// Shortest distance from `p` to the segment a→b.
+    static func distance(from p: Point, toSegment a: Point, _ b: Point) -> Double {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let lengthSquared = dx * dx + dy * dy
+        let u = lengthSquared > 0 ? min(1, max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared)) : 0
+        return hypot(a.x + u * dx - p.x, a.y + u * dy - p.y)
     }
 
     /// A topped shot that dribbles off the tee into the water.

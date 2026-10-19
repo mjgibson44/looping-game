@@ -23,6 +23,13 @@ enum MiniGameRegistry {
         FlashCountGame.descriptor,
         GridMemoryGame.descriptor,
         SkiGame.descriptor,
+        BricksGame.descriptor,
+        UnscrambleGame.descriptor,
+        ReactionGame.descriptor,
+        FlutterGame.descriptor,
+        EchoGame.descriptor,
+        BeatTapGame.descriptor,
+        LedgesGame.descriptor,
     ]
 
     static func descriptor(for id: MiniGameID) -> MiniGameDescriptor {

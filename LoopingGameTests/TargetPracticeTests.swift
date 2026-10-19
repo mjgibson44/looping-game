@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct TargetPracticeTests {
-    nonisolated static let difficulties: [Double] = [0.35, 0.55, 0.75, 1]  // one per tier
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1]  // one per tier
     static let seedCount: UInt64 = 500
     static let dt = 1.0 / 120
 
@@ -10,14 +10,20 @@ struct TargetPracticeTests {
     static func shoot(_ model: inout TargetPracticeModel, angle: Double, power: Double) -> Bool {
         let before = model.shots.count
         model.fire(angleDegrees: angle, power: power)
-        while model.shots.count == before && model.outcome == .playing {
+        var steps = 0
+        while model.shots.count == before && model.outcome == .playing && steps < 10_000 {
             model.step(dt: dt)
+            steps += 1
         }
         return model.shots.last?.hit == true
     }
 
     static func settle(_ model: inout TargetPracticeModel) {
-        while model.phase == .settling && model.outcome == .playing { model.step(dt: dt) }
+        var steps = 0
+        while model.phase == .settling && model.outcome == .playing && steps < 10_000 {
+            model.step(dt: dt)
+            steps += 1
+        }
     }
 
     @Test(arguments: difficulties)
@@ -27,16 +33,18 @@ struct TargetPracticeTests {
         for seed in 0..<Self.seedCount {
             var rng = SeededRNG(seed: seed)
             let puzzle = TargetPracticeGenerator.generate(difficulty: difficulty, rng: &rng)
-            #expect(puzzle.targetRadius == p.targetRadius)
+            #expect(puzzle.targetHalfHeight == p.targetHalfHeight)
+            #expect(puzzle.stripHalfHeight == p.stripHalfHeight)
+            #expect(puzzle.stripHalfHeight < puzzle.targetHalfHeight / 3, "the strip is a narrow part of the board")
             #expect(puzzle.shots == p.shots)
             #expect(p.targetX.contains(puzzle.targetX) && p.targetY.contains(puzzle.targetY))
-            #expect(puzzle.targetX - puzzle.targetRadius > 4.5)
-            #expect(puzzle.targetX + puzzle.targetRadius < tune.fieldWidth)
-            #expect(puzzle.targetY - puzzle.targetRadius > 0.3)
-            #expect(puzzle.targetY + puzzle.targetRadius < tune.fieldHeight)
+            #expect(puzzle.targetX - tune.targetHalfWidth > 4.5)
+            #expect(puzzle.targetX + tune.targetHalfWidth < tune.fieldWidth)
+            #expect(puzzle.targetY - puzzle.targetAmplitude - puzzle.targetHalfHeight > 0.3)
+            #expect(puzzle.targetY + puzzle.targetAmplitude + puzzle.targetHalfHeight < tune.fieldHeight)
             #expect(TargetPracticeGenerator.feasibleAngleSpan(targetX: puzzle.targetX, targetY: puzzle.targetY) >= p.minAngleSpan)
             let barrier = try! #require(puzzle.barrier)
-            #expect(barrier.x > tune.bowX + 1 && barrier.x + barrier.width < puzzle.targetX - puzzle.targetRadius - 0.5)
+            #expect(barrier.x > tune.bowX + 1 && barrier.x + barrier.width < puzzle.targetX - tune.targetHalfWidth - 0.5)
             #expect(barrier.top < tune.fieldHeight - 1)
             #expect(TargetPracticeGenerator.clearAngleSpan(targetX: puzzle.targetX, targetY: puzzle.targetY, barrier: barrier) >= p.minClearSpan)
         }
@@ -61,21 +69,27 @@ struct TargetPracticeTests {
     }
 
     @Test func targetShrinksWithDifficulty() {
-        let radii = Self.difficulties.map { TargetPracticeGenerator.params(difficulty: $0).targetRadius }
-        #expect(radii == radii.sorted(by: >))
-        #expect(radii.first! > radii.last!)
+        let rows = Self.difficulties.map { TargetPracticeGenerator.params(difficulty: $0) }
+        let heights = rows.map(\.targetHalfHeight)
+        #expect(heights == heights.sorted(by: >=))
+        #expect(heights.first! > heights.last!)
+        let strips = rows.map(\.stripHalfHeight)
+        #expect(strips == strips.sorted(by: >))
     }
 
     @Test func tierTable() {
-        let expected: [(Tier, radius: Double, clearance: ClosedRange<Double>, amplitude: Double)] = [
-            (.one, 0.60, 0.9...1.3, 0),
-            (.two, 0.50, 1.2...1.6, 0),
-            (.three, 0.42, 1.4...1.9, 0),
-            (.four, 0.42, 1.4...1.8, 0.9),
+        let expected: [(Tier, height: Double, strip: Double, clearance: ClosedRange<Double>, amplitude: Double)] = [
+            (.one, 0.60, 0.12, 0.9...1.3, 0),
+            (.two, 0.50, 0.11, 1.2...1.6, 0),
+            (.three, 0.42, 0.10, 1.4...1.9, 0),
+            (.four, 0.42, 0.09, 1.4...1.8, 0.9),
+            (.five, 0.38, 0.085, 1.4...1.9, 1.0),
+            (.six, 0.34, 0.08, 1.5...1.9, 1.0),
         ]
         for row in expected {
             let p = TargetPracticeGenerator.params(difficulty: row.0.difficulty)
-            #expect(p.targetRadius == row.radius)
+            #expect(p.targetHalfHeight == row.height)
+            #expect(p.stripHalfHeight == row.strip)
             #expect(p.barrierClearance == row.clearance)
             #expect(p.targetAmplitude == row.amplitude)
             // Sweeps don't change between tiers.
@@ -84,7 +98,7 @@ struct TargetPracticeTests {
         }
     }
 
-    @Test func tierFourTargetMovesUntilHit() {
+    @Test func topTierTargetMoves() {
         var rng = SeededRNG(seed: 3)
         let puzzle = TargetPracticeGenerator.generate(difficulty: 1, rng: &rng)
         var model = TargetPracticeModel(puzzle: puzzle)
@@ -153,7 +167,7 @@ struct TargetPracticeTests {
     }
 
     @Test func tapLocksAngleThenFires() {
-        let puzzle = TargetPracticePuzzle(targetX: 7, targetY: 2.5, targetRadius: 0.5, aimPeriod: 2, powerPeriod: 2)
+        let puzzle = TargetPracticePuzzle(targetX: 7, targetY: 2.5, targetHalfHeight: 0.5, stripHalfHeight: 0.1, aimPeriod: 2, powerPeriod: 2)
         var model = TargetPracticeModel(puzzle: puzzle)
         #expect(model.displayAngle == TargetPracticeTuning.minAngle)
         for _ in 0..<60 { model.step(dt: Self.dt) }  // quarter period: halfway up the sweep
@@ -180,10 +194,87 @@ struct TargetPracticeTests {
         #expect(abs(TargetPracticeModel.triangle(3.5, period: 2) - 0.5) < 1e-9)
     }
 
-    @Test func segmentCircleTest() {
-        let c = TargetPracticePoint(x: 0, y: 0)
-        #expect(TargetPracticeModel.segment(.init(x: -1, y: 0.2), .init(x: 1, y: 0.2), passesWithin: 0.3, of: c))
-        #expect(!TargetPracticeModel.segment(.init(x: -1, y: 0.4), .init(x: 1, y: 0.4), passesWithin: 0.3, of: c))
-        #expect(!TargetPracticeModel.segment(.init(x: 1, y: 0), .init(x: 2, y: 0), passesWithin: 0.3, of: c))
+    @Test func segmentRectTest() {
+        func entry(_ a: TargetPracticePoint, _ b: TargetPracticePoint) -> TargetPracticePoint? {
+            TargetPracticeModel.segment(a, b, entersRectFromX: 0, toX: 0.4, fromY: -1, toY: 1)
+        }
+        // Through the left face: enters at x = 0, at the height the line has there.
+        let hit = entry(.init(x: -1, y: 0.5), .init(x: 1, y: 0.1))
+        #expect(abs(hit!.x) < 1e-9 && abs(hit!.y - 0.3) < 1e-9)
+        // Down through the top.
+        let top = entry(.init(x: 0.2, y: 2), .init(x: 0.2, y: 0))
+        #expect(abs(top!.y - 1) < 1e-9)
+        #expect(entry(.init(x: -1, y: 1.5), .init(x: 1, y: 1.5)) == nil, "passes over")
+        #expect(entry(.init(x: -1, y: 0), .init(x: -0.1, y: 0)) == nil, "stops short")
+        let inside = entry(.init(x: 0.1, y: 0), .init(x: 0.3, y: 0))
+        #expect(inside == TargetPracticePoint(x: 0.1, y: 0))
+    }
+
+    /// A still target with no barrier, and the power whose arc crosses the board's front face at `height`.
+    private static func stillTarget() -> TargetPracticePuzzle {
+        TargetPracticePuzzle(targetX: 7, targetY: 2.5, targetHalfHeight: 0.5, stripHalfHeight: 0.1, aimPeriod: 2.6, powerPeriod: 2.2)
+    }
+
+    private static func power(toHit height: Double, angle: Double, on puzzle: TargetPracticePuzzle) -> Double? {
+        let face = puzzle.targetX - TargetPracticeTuning.targetHalfWidth - TargetPracticeTuning.hitForgiveness
+        return TargetPracticeGenerator.exactPower(angleDegrees: angle, targetX: face, targetY: height)
+    }
+
+    /// The lowest whole-degree angle from which every height can be reached with power in 0...1.
+    private static func angle(reaching heights: [Double], on puzzle: TargetPracticePuzzle) -> Double? {
+        stride(from: 20.0, through: 70, by: 1).first { angle in
+            heights.allSatisfy { power(toHit: $0, angle: angle, on: puzzle) != nil }
+        }
+    }
+
+    @Test func hittingTheStripIsABullseye() throws {
+        let puzzle = Self.stillTarget()
+        var model = TargetPracticeModel(puzzle: puzzle)
+        let angle = try #require(Self.angle(reaching: [puzzle.targetY], on: puzzle))
+        let power = try #require(Self.power(toHit: puzzle.targetY, angle: angle, on: puzzle))
+        #expect(Self.shoot(&model, angle: angle, power: power))
+        #expect(model.shots.last?.bullseye == true)
+        #expect(model.bonusEarned)
+        Self.settle(&model)
+        #expect(model.outcome == .won)
+    }
+
+    @Test func hittingTheBoardOffTheStripWinsWithoutABonus() throws {
+        let puzzle = Self.stillTarget()
+        let heights = [puzzle.targetY + 0.35, puzzle.targetY - 0.35, puzzle.targetY + 0.75]
+        let angle = try #require(Self.angle(reaching: heights, on: puzzle))
+        for height in heights.prefix(2) {
+            var model = TargetPracticeModel(puzzle: puzzle)
+            let power = try #require(Self.power(toHit: height, angle: angle, on: puzzle))
+            #expect(Self.shoot(&model, angle: angle, power: power))
+            #expect(model.shots.last?.bullseye == false)
+            #expect(!model.bonusEarned)
+            Self.settle(&model)
+            #expect(model.outcome == .won)
+        }
+        // Just over the top of the board misses.
+        var over = TargetPracticeModel(puzzle: puzzle)
+        let overPower = try #require(Self.power(toHit: puzzle.targetY + 0.75, angle: angle, on: puzzle))
+        #expect(!Self.shoot(&over, angle: angle, power: overPower))
+    }
+
+    @Test(arguments: difficulties)
+    func everyTierHasAReachableBullseye(difficulty: Double) {
+        // Sweep the real model: some aim and power on the meters hits the strip.
+        for seed in 0..<UInt64(4) {
+            var rng = SeededRNG(seed: seed)
+            let puzzle = TargetPracticeGenerator.generate(difficulty: difficulty, rng: &rng)
+            var found = false
+            search: for angle in stride(from: 5.0, through: 80.0, by: 1.5) {
+                for power in stride(from: 0.0, through: 1.0, by: 0.004) {
+                    var model = TargetPracticeModel(puzzle: puzzle)
+                    if Self.shoot(&model, angle: angle, power: power), model.bonusEarned {
+                        found = true
+                        break search
+                    }
+                }
+            }
+            #expect(found, "seed \(seed) d \(difficulty)")
+        }
     }
 }

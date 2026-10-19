@@ -18,16 +18,25 @@ struct GridMemoryView: View {
     private var spacingFraction: CGFloat { size <= 4 ? 0.028 : 0.024 }
 
     var body: some View {
-        MiniGameScaffold(headline: isStudying ? "Memorize the tiles" : "Tap them all") {
+        MiniGameScaffold(headline: headline) {
             VStack(spacing: 16) {
-                studyBar
                 GeometryReader { proxy in
-                    let side = min(proxy.size.width, proxy.size.height)
-                    board(side: side)
-                        .frame(width: side, height: side)
-                        .frame(width: proxy.size.width, height: proxy.size.height)
+                    // The study bar sits on top of the board, and the headline right above both.
+                    let barGap: CGFloat = 16
+                    let side = max(0, min(proxy.size.width, proxy.size.height - 6 - barGap))
+                    VStack(spacing: barGap) {
+                        studyBar
+                            .frame(width: side)
+                            .miniGamePlayArea()
+                        board(side: side)
+                            .frame(width: side, height: side)
+                    }
+                    .frame(width: proxy.size.width, height: proxy.size.height)
                 }
-                progressPips
+                ZStack {
+                    progressPips
+                    startButton
+                }
             }
         }
         .gameLoop(running: isStudying) { dt in model.step(dt: dt) }
@@ -36,6 +45,11 @@ struct GridMemoryView: View {
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
         .sensoryFeedback(.impact(weight: .light), trigger: model.found.count)
+    }
+
+    private var headline: String {
+        if model.hasDecoys { return isStudying ? "Memorize the blue ones" : "Tap the blue ones" }
+        return isStudying ? "Memorize the tiles" : "Tap them all"
     }
 
     // MARK: - Board
@@ -101,6 +115,24 @@ struct GridMemoryView: View {
         .animation(.easeOut(duration: 0.25), value: isStudying)
     }
 
+    /// Ends the study time early, like Memory Sequence's "Start typing". Shown in the pips' place
+    /// while studying.
+    private var startButton: some View {
+        Button {
+            Haptics.tap()
+            model.startEarly()
+        } label: {
+            Label("Start tapping", systemImage: "hand.tap")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 40)
+        }
+        .buttonStyle(.bordered)
+        .tint(Theme.accent)
+        .opacity(isStudying ? 1 : 0)
+        .disabled(!model.isPatternVisible)
+        .animation(.easeOut(duration: 0.2), value: isStudying)
+    }
+
     /// One pip per lit tile, filling as they're found.
     private var progressPips: some View {
         HStack(spacing: 8) {
@@ -112,7 +144,7 @@ struct GridMemoryView: View {
             }
         }
         .frame(height: 14)
-        .opacity(isStudying ? 0.45 : 1)
+        .opacity(isStudying ? 0 : 1)
         .animation(.easeOut(duration: 0.25), value: isStudying)
         .accessibilityElement()
         .accessibilityLabel("\(model.found.count) of \(model.puzzle.lit.count) found")
@@ -134,6 +166,8 @@ struct GridMemoryView: View {
 
 /// A flat tile. Empty while hidden, accent while lit or found (with a tick once found), green when
 /// the board is cleared, red with a cross when tapped wrongly, and a faint accent when missed.
+/// A decoy is a warning-coloured circle: a different colour, brightness and shape from the lit
+/// tiles, so it reads apart from them with any colour vision.
 private struct GridMemoryTile: View {
     let state: GridMemoryModel.TileState
     let celebrating: Bool
@@ -143,6 +177,7 @@ private struct GridMemoryTile: View {
         switch state {
         case .hidden: Theme.surfaceStrong
         case .lit: Theme.accent
+        case .decoy: Theme.warning
         case .found: celebrating ? Theme.success : Theme.accent
         case .wrong: Theme.failure
         case .missed: Theme.accent.opacity(0.3)
@@ -153,13 +188,18 @@ private struct GridMemoryTile: View {
         switch state {
         case .found: "checkmark"
         case .wrong: "xmark"
-        case .hidden, .lit, .missed: nil
+        case .hidden, .lit, .decoy, .missed: nil
         }
     }
 
     var body: some View {
         RoundedRectangle(cornerRadius: min(Theme.cornerRadius, side * 0.2), style: .continuous)
-            .fill(fill)
+            .fill(state == .decoy ? Theme.surfaceStrong : fill)
+            .overlay {
+                if state == .decoy {
+                    Circle().fill(fill).padding(side * 0.1)
+                }
+            }
             .overlay {
                 if let symbol {
                     Image(systemName: symbol)

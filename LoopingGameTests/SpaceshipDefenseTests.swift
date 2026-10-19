@@ -3,7 +3,7 @@ import Testing
 @testable import LoopingGame
 
 struct SpaceshipDefenseTests {
-    nonisolated private static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated private static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1]  // one per tier
 
     private func puzzle(seed: UInt64, difficulty: Double) -> SpaceshipDefensePuzzle {
         var rng = SeededRNG(seed: seed)
@@ -19,10 +19,10 @@ struct SpaceshipDefenseTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SpaceshipDefenseGenerator.settings(for: $0) }
-        #expect(rows.map(\.count) == [8, 10, 12, 14])
-        #expect(rows.map(\.speed) == [0.45, 0.52, 0.6, 0.68])
-        #expect(rows.map(\.baseGap) == [0.5, 0.45, 0.4, 0.35])
-        #expect(rows.map(\.radius) == [0.078, 0.072, 0.066, 0.06])
+        #expect(rows.map(\.count) == [7, 8, 9, 10, 10, 10])
+        #expect(rows.map(\.speed) == [0.45, 0.52, 0.6, 0.68, 0.75, 0.82])
+        #expect(rows.map(\.baseGap) == [0.5, 0.45, 0.4, 0.35, 0.32, 0.3])
+        #expect(rows.map(\.radius) == [0.078, 0.072, 0.066, 0.06, 0.056, 0.052])
         for tier in Tier.allCases {
             let p = puzzle(seed: 1, difficulty: tier.difficulty)
             #expect(p.count == rows[tier.rawValue - 1].count)
@@ -34,7 +34,7 @@ struct SpaceshipDefenseTests {
     func spawnScheduleIsSurvivable(difficulty: Double) {
         for seed in UInt64(0)..<600 {
             let p = puzzle(seed: seed, difficulty: difficulty)
-            #expect((8...14).contains(p.count))
+            #expect((7...10).contains(p.count))
             #expect(p.spawns.first!.time >= SpaceshipDefenseGenerator.leadIn)
             for spawn in p.spawns {
                 #expect(spawn.aim >= 0 && spawn.aim < 1)
@@ -60,7 +60,7 @@ struct SpaceshipDefenseTests {
 
     @Test func roundLengthIsReasonable() {
         for seed in UInt64(0)..<200 {
-            let p = puzzle(seed: seed, difficulty: 0.35)
+            let p = puzzle(seed: seed, difficulty: Tier.one.difficulty)
             let lastSpawn = p.spawns.last!.time
             #expect(lastSpawn > 2 && lastSpawn < 10, "last spawn at \(lastSpawn)")
         }
@@ -193,16 +193,83 @@ struct SpaceshipDefenseTests {
         }
     }
 
-    @Test func botFinishesQuickly() {
+    @Test func botFinishesInsideTheReward() {
+        // The asteroids set the pace, so a competent defence must take at most the reward less 3s.
+        let budget = SpaceshipDefenseGame.descriptor.reward - 3
         for tier in Tier.allCases {
-            var total = 0.0
-            for seed in UInt64(0)..<100 {
-                total += playWithBot(puzzle(seed: seed, difficulty: tier.difficulty)).time
+            var total = 0.0, longest = 0.0
+            for seed in UInt64(0)..<200 {
+                let time = playWithBot(puzzle(seed: seed, difficulty: tier.difficulty)).time
+                total += time
+                longest = max(longest, time)
             }
-            let average = total / 100
-            print("Spaceship Defense tier \(tier.rawValue) bot average \(average)s")
-            if tier == .one { #expect(average < 8) }
+            print("Spaceship Defense tier \(tier.rawValue) bot average \(total / 200)s, longest \(longest)s")
+            #expect(longest <= budget, "tier \(tier.rawValue) longest \(longest)s")
         }
+    }
+
+    // MARK: - Bonus rock
+
+    @Test(arguments: difficulties)
+    func everyRoundHasAnEarlyBonusRockThatNeverThreatensTheShip(difficulty: Double) {
+        for seed in UInt64(0)..<300 {
+            let p = puzzle(seed: seed, difficulty: difficulty)
+            let bonus = try! #require(p.bonus)
+            #expect((1...p.count / 2).contains(bonus.appearsWith))
+            let corner = SpaceshipDefensePuzzle.circularDistance(bonus.aim, 0.125) <= 0.03 + 1e-9
+                || SpaceshipDefensePuzzle.circularDistance(bonus.aim, 0.875) <= 0.03 + 1e-9
+            #expect(corner, "seed \(seed)")
+            for age in stride(from: 0.0, through: SpaceshipDefensePuzzle.bonusDuration, by: 0.05) {
+                let pos = try! #require(p.bonusPosition(age: age))
+                #expect(hypot(pos.x, pos.y) >= SpaceshipDefensePuzzle.bonusDistance - 1e-9)
+                #expect(pos.y < 0.2, "stays up in the corner")
+            }
+            // It starts and ends just outside the rim, so it floats in and out.
+            let start = p.bonusPosition(age: 0)!
+            #expect(hypot(start.x, start.y) > SpaceshipDefensePuzzle.playRadius)
+        }
+    }
+
+    /// One slow asteroid from below, so there's plenty of time, and a bonus rock top right.
+    private func bonusOnly() -> SpaceshipDefensePuzzle {
+        SpaceshipDefensePuzzle(
+            spawns: [.init(time: 0, aim: 0.5, speed: 0.05, radius: 0.08, shape: [1], spin: 0)],
+            bonus: .init(appearsWith: 0, aim: 0.125, direction: 1, shape: [1, 1, 1]),
+            fireInterval: SpaceshipDefenseGenerator.fireInterval,
+            bulletSpeed: SpaceshipDefenseGenerator.bulletSpeed,
+            bulletRange: SpaceshipDefenseGenerator.bulletRange
+        )
+    }
+
+    @Test func shootingTheBonusRockEarnsTheBonusOnce() {
+        var model = SpaceshipDefenseModel(puzzle: bonusOnly())
+        let flight = SpaceshipDefensePuzzle.bonusDistance / model.puzzle.bulletSpeed
+        for _ in 0..<(120 * 3) {
+            // Lead the rock: aim where it will be when a bullet gets there.
+            if let age = model.bonusAge, let lead = model.puzzle.bonusPosition(age: age + flight) {
+                model.setAim(atan2(lead.x, -lead.y) / (2 * Double.pi))
+            }
+            model.step(dt: 1.0 / 120)
+            if model.bonusEarned { break }
+        }
+        #expect(model.bonusEarned)
+        #expect(model.bonusPosition == nil, "a hit rock is gone")
+        #expect(model.destroyed == 0, "the bonus rock isn't one of the asteroids")
+        #expect(model.outcome == .playing)
+    }
+
+    @Test func missedBonusRockLeavesWithoutCost() {
+        var model = SpaceshipDefenseModel(puzzle: bonusOnly())
+        model.setAim(0.3)  // away from both the rock and the slow asteroid
+        model.step(dt: 1.0 / 120)
+        #expect(model.bonusPosition != nil)
+        while model.time < SpaceshipDefensePuzzle.bonusDuration + 0.1 { model.step(dt: 1.0 / 120) }
+        #expect(model.bonusPosition == nil)
+        #expect(!model.bonusEarned)
+        #expect(model.outcome == .playing)
+        // It never comes back.
+        for _ in 0..<(120 * 3) { model.step(dt: 1.0 / 120) }
+        #expect(model.bonusPosition == nil)
     }
 
     @Test func idleShipLoses() {

@@ -13,7 +13,7 @@ struct TetrisPlacementModel {
     }
 
     /// Rows per second during the hard-drop animation.
-    static let fallSpeed = 80.0
+    static let fallSpeed = 50.0
     /// A drop this soon after a sweep step uses the column before the step: one 60 Hz frame,
     /// so a tap that arrives before the new column could have reached the screen still lands
     /// where the player saw it. Any longer and a tap on a piece that is visibly in its new column
@@ -59,7 +59,7 @@ struct TetrisPlacementModel {
     var spawnY: Int { TetrisPuzzle.height - (current?.height ?? 0) }
 
     /// Row the current piece would land on if dropped now.
-    var ghostY: Int? {
+    var landingY: Int? {
         guard let current, phase == .aiming else { return nil }
         return board.landingY(current, x: x, fromY: spawnY)
     }
@@ -126,8 +126,8 @@ struct TetrisPlacementModel {
         if let previousX, timeSinceAdvance < Self.dropGraceWindow {
             x = previousX
         }
-        guard let ghostY else { return false }
-        phase = .falling(y: Double(spawnY), targetY: ghostY)
+        guard let landingY else { return false }
+        phase = .falling(y: Double(spawnY), targetY: landingY)
         return true
     }
 

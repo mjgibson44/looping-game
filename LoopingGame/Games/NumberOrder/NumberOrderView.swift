@@ -16,6 +16,7 @@ struct NumberOrderView: View {
         MiniGameScaffold(headline: model.puzzle.ascending ? "Smallest to largest" : "Largest to smallest") {
             VStack(spacing: 12) {
                 progress
+                    .miniGamePlayArea()
                 GeometryReader { proxy in
                     let field = fieldRect(in: proxy.size)
                     Canvas { context, _ in draw(in: &context, field: field) }
@@ -26,6 +27,7 @@ struct NumberOrderView: View {
                             model.tap(atX: (location.x - field.minX) / scale, y: (location.y - field.minY) / scale)
                         }
                 }
+                .aspectRatio(NumberOrderPuzzle.width / NumberOrderPuzzle.height, contentMode: .fit)
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }

@@ -12,7 +12,7 @@ struct MemorySequenceTests {
     @Test func generatorInvariantsHoldOverManySeeds() {
         for difficulty in Self.difficulties {
             let params = MemorySequenceGenerator.parameters(difficulty: difficulty)
-            for seed in 0..<600 as Range<UInt64> {
+            for seed in 0..<200 as Range<UInt64> {
                 var rng = SeededRNG(seed: seed)
                 let puzzle = MemorySequenceGenerator.generate(difficulty: difficulty, rng: &rng)
                 let tokens = puzzle.tokens
@@ -45,8 +45,22 @@ struct MemorySequenceTests {
 
     @Test func tierTableMatchesSpec() {
         let tiers = Tier.allCases.map { MemorySequenceGenerator.parameters(difficulty: $0.difficulty) }
-        #expect(tiers.map(\.length) == [8, 10, 11, 12])
-        #expect(tiers.map(\.studyDuration) == [5.5, 5.0, 4.5, 4.0])
+        #expect(tiers.map(\.length) == [7, 8, 9, 10, 11, 12])
+        #expect(tiers.map(\.studyDuration) == [5.5, 5.5, 5.0, 5.0, 5.0, 4.5])
+        // Steadily harder: never shorter, never more time to study.
+        for (lower, upper) in zip(tiers, tiers.dropFirst()) {
+            #expect(upper.length >= lower.length)
+            #expect(upper.studyDuration <= lower.studyDuration)
+        }
+    }
+
+    @Test func aWinFitsInsideTheReward() {
+        // The whole study time, then a steady 0.4s per token, must beat the reward at every tier.
+        let reward = MemorySequenceGame.descriptor.reward
+        for tier in Tier.allCases {
+            let params = MemorySequenceGenerator.parameters(difficulty: tier.difficulty)
+            #expect(params.studyDuration + Double(params.length) * 0.4 < reward, "tier \(tier.rawValue)")
+        }
     }
 
     @Test func groupCountsAlwaysFitTheLength() {

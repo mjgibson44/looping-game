@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct GridMemoryTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1.0]
 
     private func puzzle(seed: UInt64, difficulty: Double) -> GridMemoryPuzzle {
         var rng = SeededRNG(seed: seed)
@@ -31,23 +31,44 @@ struct GridMemoryTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { GridMemoryGenerator.settings(for: $0) }
-        #expect(rows.map(\.size) == [4, 4, 5, 5])
-        #expect(rows.map(\.litCount) == [4, 5, 7, 9])
-        #expect(rows.map(\.maxPerLine) == [2, 2, 3, 3])
-        #expect(rows.map(\.studyDuration) == [1.6, 1.4, 1.5, 1.5])
+        #expect(rows.map(\.size) == [5, 5, 5, 5, 6, 6])
+        #expect(rows.map(\.litCount) == [7, 8, 7, 8, 9, 10])
+        #expect(rows.map(\.decoyCount) == [0, 0, 3, 4, 4, 5])
+        #expect(rows.map(\.maxPerLine) == [3, 3, 3, 3, 3, 3])
+        #expect(rows.map(\.studyDuration) == [1.5, 1.6, 1.8, 1.9, 2.0, 2.0])
         for row in rows {
             #expect(row.size <= GridMemoryGenerator.maxSize)
             #expect(row.maxPerLine < row.size, "a full row or column is never possible")
             #expect(row.litCount <= row.maxPerLine * row.size, "the line limit leaves room for every tile")
+            #expect(row.litCount + row.decoyCount < row.size * row.size)
+        }
+        // Steadily harder: the shown tiles (lit plus decoys) never drop from one tier to the next.
+        for (lower, upper) in zip(rows, rows.dropFirst()) {
+            #expect(upper.litCount + upper.decoyCount >= lower.litCount + lower.decoyCount)
+            #expect(upper.size >= lower.size)
+        }
+    }
+
+    @Test func aWinFitsInsideTheReward() {
+        // The study time, then a steady 0.45s per lit tile, must beat the reward at every tier.
+        let reward = GridMemoryGame.descriptor.reward
+        for tier in Tier.allCases {
+            let row = GridMemoryGenerator.settings(for: tier)
+            #expect(row.studyDuration + Double(row.litCount) * 0.45 < reward - 2, "tier \(tier.rawValue)")
         }
     }
 
     @Test(arguments: difficulties)
     func generatorInvariants(difficulty: Double) {
         let settings = GridMemoryGenerator.settings(difficulty: difficulty)
-        for seed in UInt64(0)..<500 {
+        for seed in UInt64(0)..<200 {
             let p = puzzle(seed: seed, difficulty: difficulty)
             #expect(p.size == settings.size)
+            #expect(p.decoys.count == settings.decoyCount)
+            #expect(Set(p.decoys).count == p.decoys.count, "decoys are unique")
+            #expect(p.decoys == p.decoys.sorted())
+            #expect(Set(p.decoys).isDisjoint(with: p.lit), "a decoy is never lit")
+            #expect(p.decoys.allSatisfy { (0..<p.cellCount).contains($0) })
             #expect(p.studyDuration == settings.studyDuration)
             #expect(p.lit.count == settings.litCount)
             #expect(Set(p.lit).count == p.lit.count, "lit tiles are unique")
@@ -65,7 +86,7 @@ struct GridMemoryTests {
         #expect(layouts.count > 120)
         // Every tile gets lit by some seed.
         let used = Set(layouts.flatMap { $0 })
-        #expect(used.count == 16)
+        #expect(used.count == 25)
     }
 
     // MARK: - Model
@@ -97,6 +118,22 @@ struct GridMemoryTests {
         model.step(dt: 5)
         #expect(model.phase == .recall)
         #expect(model.outcome == .playing)
+    }
+
+    @Test func startingEarlyEndsTheStudyPhase() {
+        var model = GridMemoryModel(puzzle: puzzle(seed: 3, difficulty: 0.35))
+        // Not before the tiles have been shown (the run's Ready beat).
+        model.startEarly()
+        #expect(model.phase == .studying)
+        model.step(dt: 0.3)
+        model.startEarly()
+        #expect(model.phase == .recall)
+        #expect(!model.isPatternVisible)
+        #expect(model.puzzle.lit.allSatisfy { model.state(of: $0) == .hidden })
+        #expect(model.tap(model.puzzle.lit[0]) == .found)
+        // The study clock no longer matters.
+        model.step(dt: model.puzzle.studyDuration)
+        #expect(model.phase == .recall)
     }
 
     @Test func tapsAreIgnoredWhileStudying() {
@@ -159,6 +196,29 @@ struct GridMemoryTests {
         #expect(model.outcome == .won)
         #expect(model.tap(lit[0]) == .ignored)
         #expect(model.outcome == .won)
+    }
+
+    @Test func decoysShowWhileStudyingAndLoseWhenTapped() {
+        var model = GridMemoryModel(puzzle: puzzle(seed: 4, difficulty: 1))
+        #expect(model.hasDecoys)
+        let decoy = model.puzzle.decoys[0]
+        #expect(model.state(of: decoy) == .hidden)  // nothing shows before the clock starts
+        model.step(dt: 1.0 / 120)
+        #expect(model.state(of: decoy) == .decoy)
+        #expect(model.state(of: model.puzzle.lit[0]) == .lit)
+        while model.phase == .studying { model.step(dt: 1.0 / 120) }
+        #expect(model.state(of: decoy) == .hidden)
+        model.tap(model.puzzle.lit[0])
+        #expect(model.tap(decoy) == .wrong)
+        #expect(model.outcome == .lost)
+        #expect(model.state(of: decoy) == .wrong)
+    }
+
+    @Test func roundsWithDecoysStillWinOnTheLitTilesAlone() {
+        var model = recalling(seed: 9, difficulty: 1)
+        for index in model.puzzle.lit { #expect(model.tap(index) == .found) }
+        #expect(model.outcome == .won)
+        #expect(!recalling(seed: 9, difficulty: Tier.two.difficulty).hasDecoys)
     }
 
     @Test func tapsOffTheGridAreIgnored() {

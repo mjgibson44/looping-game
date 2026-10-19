@@ -3,14 +3,20 @@ import Observation
 
 struct RunConfig {
     var startingTime: TimeInterval = 60
-    var failurePenalty: TimeInterval = 3
+    /// A loss costs more than an honest attempt at a game you're weak at usually does, so failing
+    /// on purpose to skip a game never pays.
+    var failurePenalty: TimeInterval = 8
     var interstitialDuration: TimeInterval = 0.6
     /// The next game is shown frozen for this long before it starts. The clock is paused.
     var readyDuration: TimeInterval = 0.8
     /// "Getting harder" splash shown when the tier goes up. The clock is paused.
     var tierUpDuration: TimeInterval = 2
     var pool: [MiniGameID] = MiniGameID.allCases
-    /// Save per-game results to `GameStatsStore` (off in tests).
+    /// Every `streakBonusEvery` wins in a row adds a bonus. It stacks: the 10th win in a row adds
+    /// twice `streakBonusSeconds`, the 15th three times, and so on.
+    var streakBonusEvery = 5
+    var streakBonusSeconds: TimeInterval = 3
+    /// Save per-game results, the run log and the game rotation between runs (off in tests).
     var recordsStats = true
 }
 
@@ -30,7 +36,17 @@ final class RunSession {
 
     struct TimeFlash: Equatable {
         let id: Int
+        /// Negative for a penalty, positive for a bonus.
         let delta: TimeInterval
+    }
+
+    /// What the last finished game added, for the result card.
+    struct RoundSummary: Equatable {
+        /// Bonus seconds earned while the game was played. Paid with the win; a loss forfeits them.
+        var gameBonus: TimeInterval = 0
+        /// Wins in a row, when this win completed a streak step (5, 10, 15...).
+        var streakStep: Int?
+        var streakBonus: TimeInterval = 0
     }
 
     let config: RunConfig
@@ -48,6 +64,10 @@ final class RunSession {
     private(set) var isPaused = false
     /// Every game played and the time bank over time, for the game over summary.
     private(set) var history: RunHistory
+    /// Wins in a row (a loss resets it). Different from `score`, which counts every win in the run.
+    private(set) var winsInARow = 0
+    /// Bonuses from the game that just finished.
+    private(set) var lastRound = RoundSummary()
 
     private var selector: GameSelector
     private var rng: SeededRNG
@@ -61,14 +81,18 @@ final class RunSession {
     /// `history.playTime` when the current game became playable.
     private var currentGameStartedAt: TimeInterval = 0
     private var flashCounter = 0
+    /// Bonus seconds the current game has earned so far. They're held until the game is won.
+    private var currentGameBonus: TimeInterval = 0
     private var tickTask: Task<Void, Never>?
 
     init(config: RunConfig = RunConfig(), seed: UInt64 = UInt64.random(in: .min ... .max)) {
         self.config = config
         var rng = SeededRNG(seed: seed)
-        var selector = GameSelector(pool: config.pool)
+        var selector = config.recordsStats ? RotationStore.load(pool: config.pool) : GameSelector(pool: config.pool)
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
         roundSeed = rng.next()
+        // The cycle is saved only when a game actually starts (see `advance`), so a session that's
+        // created and thrown away (SwiftUI can build views more than once) never uses up a game.
         self.selector = selector
         self.rng = rng
         timeRemaining = config.startingTime
@@ -86,7 +110,8 @@ final class RunSession {
             difficulty: difficulty,
             seed: roundSeed,
             finish: { [weak self] result in self?.finish(round: round, result: result) },
-            penalize: { [weak self] seconds in self?.penalize(round: round, seconds: seconds) }
+            penalize: { [weak self] seconds in self?.penalize(round: round, seconds: seconds) },
+            bonus: { [weak self] seconds in self?.bonus(round: round, seconds: seconds) }
         )
     }
 
@@ -131,7 +156,11 @@ final class RunSession {
         switch phase {
         case .ready:
             readyRemaining -= dt
-            if readyRemaining <= 0 { phase = .playing }
+            if readyRemaining <= 0 {
+                phase = .playing
+                // This game now counts as played in the cycle.
+                if config.recordsStats { RotationStore.save(selector) }
+            }
         case .playing:
             // Don't count time past zero, so the history ends exactly when the bank ran out.
             let used = min(dt, timeRemaining)
@@ -166,17 +195,26 @@ final class RunSession {
         recordStats(outcome)
         let tierPlayed = tier
         let delta: TimeInterval
+        var summary = RoundSummary()
         switch result {
         case .success:
             let before = tier
             score += 1
+            winsInARow += 1
             if tier > before { pendingTierUp = tier }
             delta = current.reward
+            summary.gameBonus = currentGameBonus
+            if config.streakBonusEvery > 0, winsInARow % config.streakBonusEvery == 0 {
+                summary.streakStep = winsInARow
+                summary.streakBonus = config.streakBonusSeconds * Double(winsInARow / config.streakBonusEvery)
+            }
         case .failure:
+            winsInARow = 0
             delta = -config.failurePenalty
         }
+        lastRound = summary
         let bankBefore = timeRemaining
-        timeRemaining += delta
+        timeRemaining += delta + summary.gameBonus + summary.streakBonus
         history.recordJump(from: bankBefore, to: max(0, timeRemaining))
         recordRound(outcome, tier: tierPlayed)
         if timeRemaining <= 0 {
@@ -197,6 +235,13 @@ final class RunSession {
         if timeRemaining <= 0 { endRun() }
     }
 
+    /// Holds the bonus until the game is won (`finish` pays it with the reward); a loss forfeits it.
+    func bonus(round: Int, seconds: TimeInterval) {
+        guard round == self.round, phase == .playing, seconds > 0 else { return }
+        currentGameBonus += seconds
+        Sound.play(.bonus)
+    }
+
     private func recordStats(_ outcome: GameStats.Outcome) {
         guard config.recordsStats else { return }
         GameStatsStore.record(current.id, outcome: outcome, seconds: currentGameElapsed)
@@ -211,6 +256,7 @@ final class RunSession {
 
     private func startNextGame() {
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
+        currentGameBonus = 0
         roundSeed = rng.next()
         round += 1
         readyRemaining = config.readyDuration
@@ -230,5 +276,6 @@ final class RunSession {
         phase = .over
         stopClock()
         isNewBest = HighScoreStore.record(score)
+        if config.recordsStats { RunLogStore.record(score: score, games: history.rounds.count) }
     }
 }

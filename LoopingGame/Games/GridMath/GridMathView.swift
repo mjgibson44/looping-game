@@ -3,6 +3,7 @@ import SwiftUI
 struct GridMathView: View {
     let ctx: MiniGameContext
     @State private var model: GridMathModel
+    @State private var reported = false
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
@@ -19,15 +20,14 @@ struct GridMathView: View {
                     Spacer(minLength: 0)
                     targetBadge
                         .frame(height: targetHeight)
+                        .miniGamePlayArea()
                     grid(side: side)
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity)
             }
         }
-        .onChange(of: model.outcome) { _, outcome in
-            if outcome == .won { ctx.finish(.success) }
-        }
+        .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
     /// The target number on a flat panel.
@@ -36,7 +36,7 @@ struct GridMathView: View {
             Image(systemName: "equal")
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Theme.mutedInk)
-            Text(Self.format(model.puzzle.target, signed: false))
+            Text("\(model.puzzle.target)")
                 .font(.system(size: 64, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
@@ -75,8 +75,9 @@ struct GridMathView: View {
             model.toggle(index)
         } label: {
             GridMathTile(
-                text: Self.format(value, signed: true),
+                text: "\(value)",
                 isSelected: isSelected,
+                isWrong: model.wrongCell == index,
                 size: size
             )
         }
@@ -84,35 +85,51 @@ struct GridMathView: View {
         .disabled(model.outcome != .playing)
     }
 
-    /// Uses a real minus sign so negatives read clearly.
-    static func format(_ value: Int, signed: Bool) -> String {
-        if value < 0 { return "\u{2212}\(-value)" }
-        return signed ? "+\(value)" : "\(value)"
+    private func report(_ outcome: GridMathModel.Outcome) {
+        guard outcome != .playing, !reported else { return }
+        reported = true
+        if outcome == .won {
+            ctx.finish(.success)
+            return
+        }
+        Haptics.thud()
+        Task {
+            // Long enough to see which tap couldn't be part of an answer.
+            try? await Task.sleep(for: .milliseconds(700))
+            ctx.finish(.failure)
+        }
     }
+
 }
 
 // MARK: - Tile
 
-/// A flat tile: empty until selected, then filled with the accent.
+/// A flat tile: empty until selected, then filled with the accent; red when it lost the round.
 private struct GridMathTile: View {
     let text: String
     let isSelected: Bool
+    let isWrong: Bool
     let size: CGFloat
+
+    private var fill: Color {
+        if isWrong { return Theme.failure }
+        return isSelected ? Theme.accent : Theme.surfaceStrong
+    }
 
     var body: some View {
         Text(text)
-            // Sized so three characters ("−18") fit comfortably, even in a 4×4 grid on an SE.
+            // Sized so two digits fit comfortably, even in a 4×4 grid on an SE.
             .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .foregroundStyle(isSelected ? Color.white : Theme.ink)
+            .foregroundStyle(isSelected || isWrong ? Color.white : Theme.ink)
             .frame(width: size, height: size)
             .background(
                 RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                    .fill(isSelected ? Theme.accent : Theme.surfaceStrong)
+                    .fill(fill)
             )
-            .animation(.easeOut(duration: 0.12), value: isSelected)
+            .animation(.easeOut(duration: 0.12), value: fill)
     }
 }
 

@@ -21,7 +21,21 @@ struct SpaceshipDefensePuzzle: Equatable {
         let spin: Double
     }
 
+    /// A small bonus rock that floats across a top corner of the field for a moment. Shooting it
+    /// earns `bonusSeconds`; it never comes near the ship, so letting it go costs nothing.
+    struct BonusRock: Equatable {
+        /// It enters as asteroid number `appearsWith` (0-based) spawns.
+        let appearsWith: Int
+        /// Direction of the corner, as an aim in 0..<1 (near 0.125 top right or 0.875 top left).
+        let aim: Double
+        /// +1 drifts clockwise across the corner, −1 anticlockwise.
+        let direction: Double
+        /// Cosmetic: radius multipliers for a lumpy outline.
+        let shape: [Double]
+    }
+
     let spawns: [Spawn]
+    var bonus: BonusRock? = nil
     /// Seconds between automatic shots.
     let fireInterval: Double
     /// Bullet speed (units per second).
@@ -38,6 +52,29 @@ struct SpaceshipDefensePuzzle: Equatable {
     static let reactionMargin = 0.1
     /// Minimum circular separation (as a fraction of a full turn) between consecutive asteroids.
     static let minSeparation = 0.08
+
+    static let bonusRadius = 0.04
+    /// The bonus rock crosses the field along a chord this far from the centre.
+    static let bonusDistance = 0.8
+    /// Seconds from entering the rim to leaving it.
+    static let bonusDuration = 2.2
+    static let bonusSeconds: TimeInterval = 2
+
+    /// Half the length of the bonus rock's chord, from just outside the rim to just outside it again.
+    static var bonusHalfChord: Double {
+        ((playRadius + bonusRadius) * (playRadius + bonusRadius) - bonusDistance * bonusDistance).squareRoot()
+    }
+
+    /// Where the bonus rock is `age` seconds after it appears.
+    func bonusPosition(age: Double) -> (x: Double, y: Double)? {
+        guard let bonus, age >= 0, age <= Self.bonusDuration else { return nil }
+        let heading = Self.heading(forAim: bonus.aim)
+        let along = (age / Self.bonusDuration * 2 - 1) * Self.bonusHalfChord * bonus.direction
+        return (
+            cos(heading) * Self.bonusDistance - sin(heading) * along,
+            sin(heading) * Self.bonusDistance + cos(heading) * along
+        )
+    }
 
     var count: Int { spawns.count }
 
@@ -90,14 +127,17 @@ enum SpaceshipDefenseGenerator {
 
     // MARK: - Tuning table (one row per difficulty tier)
 
-    /// Per-tier settings. Edit here to tune.
+    /// Per-tier settings. Edit here to tune. A round lasts about 0.75s per asteroid for a quick
+    /// defender, so the counts stay low enough to finish inside the reward less 3s.
     static func settings(for tier: Tier) -> Settings {
         //               asteroids  speed  base gap  radius
         tier.pick(
-            /* tier 1 */ Settings(count: 8, speed: 0.45, baseGap: 0.5, radius: 0.078),
-            /* tier 2 */ Settings(count: 10, speed: 0.52, baseGap: 0.45, radius: 0.072),
-            /* tier 3 */ Settings(count: 12, speed: 0.6, baseGap: 0.4, radius: 0.066),
-            /* tier 4 */ Settings(count: 14, speed: 0.68, baseGap: 0.35, radius: 0.06)
+            /* tier 1 */ Settings(count: 7, speed: 0.45, baseGap: 0.5, radius: 0.078),
+            /* tier 2 */ Settings(count: 8, speed: 0.52, baseGap: 0.45, radius: 0.072),
+            /* tier 3 */ Settings(count: 9, speed: 0.6, baseGap: 0.4, radius: 0.066),
+            /* tier 4 */ Settings(count: 10, speed: 0.68, baseGap: 0.35, radius: 0.06),
+            /* tier 5 */ Settings(count: 10, speed: 0.75, baseGap: 0.32, radius: 0.056),
+            /* tier 6 */ Settings(count: 10, speed: 0.82, baseGap: 0.3, radius: 0.052)
         )
     }
 
@@ -139,8 +179,16 @@ enum SpaceshipDefenseGenerator {
             previousAim = aim
         }
 
+        // One bonus rock per round, early enough that there's time to go for it.
+        let bonus = SpaceshipDefensePuzzle.BonusRock(
+            appearsWith: Int.random(in: 1...max(1, n / 2), using: &rng),
+            aim: (rng.chance(0.5) ? 0.125 : 0.875) + Double.lerp(-0.03, 0.03, rng.unit()),
+            direction: rng.chance(0.5) ? 1 : -1,
+            shape: (0..<7).map { _ in 0.8 + 0.3 * rng.unit() }
+        )
+
         return SpaceshipDefensePuzzle(
-            spawns: spawns, fireInterval: fireInterval, bulletSpeed: bulletSpeed, bulletRange: bulletRange
+            spawns: spawns, bonus: bonus, fireInterval: fireInterval, bulletSpeed: bulletSpeed, bulletRange: bulletRange
         )
     }
 }

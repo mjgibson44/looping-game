@@ -1,0 +1,213 @@
+import Testing
+@testable import LoopingGame
+
+struct BeatTapTests {
+    nonisolated static let tiers = Tier.allCases
+
+    private func chart(seed: UInt64, tier: Tier) -> BeatTapChart {
+        var rng = SeededRNG(seed: seed)
+        return BeatTapGenerator.make(difficulty: tier.difficulty, rng: &rng)
+    }
+
+    /// Steps the game clock at the game loop's 120 Hz until `time`.
+    private func advance(_ model: inout BeatTapModel, to time: Double) {
+        while model.time < time, model.outcome == .playing {
+            model.step(dt: 1.0 / 120)
+        }
+    }
+
+    /// Taps every tile on its middle once it's halfway down the lanes, skipping the tiles in `skip`.
+    private func play(_ model: inout BeatTapModel, skipping skip: Set<Int> = []) {
+        for (index, note) in model.chart.notes.enumerated() {
+            advance(&model, to: note.time - model.chart.lookAhead / 2)
+            guard model.outcome == .playing else { return }
+            if !skip.contains(index) { model.tap(lane: note.lane, at: note.time) }
+        }
+        advance(&model, to: BeatTapGenerator.songLength)
+    }
+
+    // MARK: - Generator
+
+    @Test func tierTableGetsHarder() {
+        let rows = Tier.allCases.map { BeatTapGenerator.settings(for: $0) }
+        for (easier, harder) in zip(rows, rows.dropFirst()) {
+            #expect(harder.beat < easier.beat)
+            #expect(harder.lookAhead < easier.lookAhead)
+            #expect(harder.hearts <= easier.hearts)
+            #expect(harder.chordChance >= easier.chordChance)
+        }
+        #expect(rows.map(\.hearts) == [1, 1, 1, 1, 1, 1], "no mistakes allowed")
+        #expect(rows.allSatisfy { $0.chordChance > 0 }, "two-tile rows at every tier")
+    }
+
+    @Test func songFitsInsideTheReward() {
+        #expect(BeatTapGenerator.songLength <= BeatTapGame.descriptor.reward - 3)
+        for tier in Tier.allCases {
+            for seed in UInt64(0)..<200 {
+                let c = chart(seed: seed, tier: tier)
+                #expect(c.endTime + BeatTapGenerator.finishDelay <= BeatTapGenerator.songLength + 1e-9)
+            }
+        }
+    }
+
+    @Test func generatorIsDeterministic() {
+        #expect(chart(seed: 3, tier: .four) == chart(seed: 3, tier: .four))
+        let songs = Set((0..<50 as Range<UInt64>).map { chart(seed: $0, tier: .four).notes.map(\.lane) })
+        #expect(songs.count > 45)
+    }
+
+    @Test(arguments: tiers)
+    func chartsArePlayable(tier: Tier) {
+        let settings = BeatTapGenerator.settings(for: tier)
+        var chords = 0
+        for seed in UInt64(0)..<300 {
+            let c = chart(seed: seed, tier: tier)
+            #expect(c.lookAhead == settings.lookAhead && c.hearts == settings.hearts)
+            #expect(abs(c.tileLength - settings.beat * BeatTapGenerator.tileFraction) < 1e-12)
+            #expect(c.notes.count >= 7, "seed \(seed): only \(c.notes.count) notes")
+            #expect(c.notes.first!.time - c.tileLength / 2 >= c.lookAhead, "the first tile starts above the lanes")
+            #expect(c.notes.filter(\.isGold).count == 1)
+            for note in c.notes {
+                #expect((0..<BeatTapChart.laneCount).contains(note.lane))
+            }
+            // At most two notes at once, in different lanes; the gold note is never in a chord.
+            let byTime = Dictionary(grouping: c.notes, by: \.time)
+            for group in byTime.values {
+                #expect(group.count <= 2)
+                #expect(Set(group.map(\.lane)).count == group.count)
+                if group.count == 2 {
+                    chords += 1
+                    let hasGold = group.contains { $0.isGold }
+                    #expect(!hasGold)
+                }
+            }
+            // Same-lane tiles are far enough apart to tap twice, never touch, and leave room between
+            // their tap areas.
+            for lane in 0..<BeatTapChart.laneCount {
+                let times = c.notes.filter { $0.lane == lane }.map(\.time)
+                for (a, b) in zip(times, times.dropFirst()) {
+                    #expect(b - a >= BeatTapGenerator.minSameLaneGap - 1e-9)
+                    #expect(b - a > c.tileLength)
+                }
+            }
+            #expect(zip(c.notes, c.notes.dropFirst()).allSatisfy { $0.time <= $1.time }, "sorted by time")
+            // Every row, from the first to the last, has at least one tile.
+            let rows = Set(c.notes.map(\.time)).sorted()
+            #expect(zip(rows, rows.dropFirst()).allSatisfy { abs($1 - $0 - c.beat) < 1e-9 }, "seed \(seed): a row is empty")
+        }
+        #expect(chords > 0)
+    }
+
+    // MARK: - Model
+
+    @Test(arguments: tiers)
+    func perfectPlayerWinsEveryTier(tier: Tier) {
+        for seed in UInt64(0)..<40 {
+            var model = BeatTapModel(chart: chart(seed: seed, tier: tier))
+            play(&model)
+            #expect(model.outcome == .won, "seed \(seed)")
+            #expect(model.misses == 0)
+            #expect(model.goldHit)
+            #expect(model.states.allSatisfy { $0 == .hit })
+            #expect(model.time <= model.chart.endTime + 0.01)
+        }
+    }
+
+    @Test(arguments: tiers)
+    func missesUpToTheLastHeartStillWin(tier: Tier) {
+        let c = chart(seed: 8, tier: tier)
+        var model = BeatTapModel(chart: c)
+        play(&model, skipping: Set(0..<(c.hearts - 1)))
+        #expect(model.outcome == .won)
+        #expect(model.heartsLeft == 1)
+
+        var losing = BeatTapModel(chart: c)
+        play(&losing, skipping: Set(0..<c.hearts))
+        #expect(losing.outcome == .lost)
+        #expect(losing.heartsLeft == 0)
+    }
+
+    @Test(arguments: tiers)
+    func idleOrRandomTappingLoses(tier: Tier) {
+        for seed in UInt64(0)..<30 {
+            var idle = BeatTapModel(chart: chart(seed: seed, tier: tier))
+            advance(&idle, to: BeatTapGenerator.songLength)
+            #expect(idle.outcome == .lost)
+
+            var model = BeatTapModel(chart: chart(seed: seed, tier: tier))
+            var rng = SeededRNG(seed: seed &+ 1000)
+            while model.outcome == .playing, model.time < BeatTapGenerator.songLength {
+                model.step(dt: 1.0 / 120)
+                if rng.chance(5.0 / 120) {
+                    let spot = model.time + rng.unit() * model.chart.lookAhead
+                    model.tap(lane: Int.random(in: 0..<4, using: &rng), at: spot)
+                }
+            }
+            #expect(model.outcome == .lost, "seed \(seed)")
+        }
+    }
+
+    @Test(arguments: tiers)
+    func aTapCountsAnywhereOnTheTile(tier: Tier) {
+        let c = chart(seed: 2, tier: tier)
+        let note = c.notes[0]
+        let edge = c.tileLength / 2 + BeatTapModel.touchSlop
+        let cases: [(offset: Double, hits: Bool)] = [
+            (-edge - 0.002, false), (-edge + 0.002, true), (-c.tileLength / 4, true), (0, true),
+            (c.tileLength / 4, true), (edge - 0.002, true), (edge + 0.002, false),
+        ]
+        for (offset, hits) in cases {
+            var model = BeatTapModel(chart: c)
+            // The tile is halfway down the lanes, well on screen.
+            model.step(dt: note.time - c.lookAhead / 2)
+            let result = model.tap(lane: note.lane, at: note.time + offset)
+            #expect((result == .hit(0)) == hits, "offset \(offset)")
+            #expect(model.misses == (hits ? 0 : 1))
+        }
+    }
+
+    @Test func anyMistakeLoses() {
+        let c = chart(seed: 5, tier: .one)
+        let note = c.notes[0]
+
+        // A tap on empty space ends the round.
+        var stray = BeatTapModel(chart: c)
+        stray.step(dt: 0.5)
+        #expect(stray.tap(lane: 0, at: 0.6) == .stray)
+        #expect(stray.outcome == .lost)
+        #expect(stray.lastTaps[0] == BeatTapModel.LaneTap(time: 0.5, hit: false))
+        #expect(stray.tap(lane: 0, at: 0.6) == .ignored, "nothing counts after the loss")
+
+        // So does the right row in the wrong lane.
+        let wrongLane = (note.lane + 1) % BeatTapChart.laneCount
+        if !c.notes.contains(where: { $0.time == note.time && $0.lane == wrongLane }) {
+            var wrong = BeatTapModel(chart: c)
+            wrong.step(dt: note.time - c.lookAhead / 2)
+            #expect(wrong.tap(lane: wrongLane, at: note.time) == .stray)
+            #expect(wrong.outcome == .lost)
+        }
+
+        // A tile is hit once; tapping the same spot again is a miss.
+        var model = BeatTapModel(chart: c)
+        model.step(dt: note.time - c.lookAhead / 2)
+        #expect(model.tap(lane: note.lane, at: note.time) == .hit(0))
+        #expect(model.outcome == .playing)
+        #expect(model.tap(lane: note.lane, at: note.time) == .stray, "a tile can only be hit once")
+        #expect(model.outcome == .lost)
+        #expect(model.tap(lane: 7, at: note.time) == .ignored)
+    }
+
+    @Test func aTileIsMissedOnlyOnceItHasLeftTheBottom() {
+        let c = chart(seed: 1, tier: .three)
+        var model = BeatTapModel(chart: c)
+        let gone = c.notes[0].time + c.tileLength / 2
+        model.step(dt: gone - 0.01)
+        #expect(model.states[0] == .pending, "still partly on screen, so still tappable")
+        #expect(model.tap(lane: c.notes[0].lane, at: c.notes[0].time) == .hit(0))
+
+        var late = BeatTapModel(chart: c)
+        late.step(dt: gone + 0.01)
+        #expect(late.states[0] == .missed)
+        #expect(late.misses == 1)
+    }
+}

@@ -14,10 +14,16 @@ struct PathfinderView: View {
     var body: some View {
         MiniGameScaffold(headline: "Reach the flag") {
             VStack(spacing: 12) {
-                movesLeft
-                Canvas { context, size in draw(in: &context, size: size) }
-                    .aspectRatio(Double(model.puzzle.columns) / Double(model.puzzle.rows), contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 12) {
+                    HStack(spacing: 18) {
+                        movesLeft
+                        par
+                    }
+                    .miniGamePlayArea()
+                    Canvas { context, size in draw(in: &context, size: size) }
+                        .aspectRatio(Double(model.puzzle.columns) / Double(model.puzzle.rows), contentMode: .fit)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 HStack(spacing: 10) {
                     moveButton(.left, systemImage: "arrow.turn.up.left", label: "Left")
                     moveButton(.forward, systemImage: "arrow.up", label: "Forward")
@@ -36,6 +42,14 @@ struct PathfinderView: View {
             .contentTransition(.numericText())
     }
 
+    /// The fewest moves that reach the flag, and the bonus for matching it. Greys out once it's
+    /// out of reach.
+    private var par: some View {
+        Label("Par \(model.puzzle.shortest) · +\(Int(PathfinderModel.parBonus))s", systemImage: "star.fill")
+            .font(.headline)
+            .foregroundStyle(model.canMakePar ? Theme.warning : Theme.mutedInk.opacity(0.5))
+    }
+
     private func moveButton(_ move: PathfinderMove, systemImage: String, label: String) -> some View {
         PressButton(title: "", systemImage: systemImage, isEnabled: model.outcome == .playing,
                     onPress: { model.move(move) })
@@ -46,6 +60,7 @@ struct PathfinderView: View {
         guard outcome != .playing, !reported else { return }
         reported = true
         if outcome == .lost { Haptics.thud() }
+        if model.madePar { ctx.bonus(PathfinderModel.parBonus) }
         Task {
             try? await Task.sleep(for: .milliseconds(outcome == .lost ? 500 : 200))
             ctx.finish(outcome == .won ? .success : .failure)

@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct SandwichTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1.0]
 
     private func puzzle(seed: UInt64, difficulty: Double) -> SandwichPuzzle {
         var rng = SeededRNG(seed: seed)
@@ -24,10 +24,33 @@ struct SandwichTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SandwichGenerator.settings(for: $0) }
-        #expect(rows.map(\.layers) == [4, 5, 6, 7])
-        #expect(rows.map(\.gridSize) == [6, 6, 9, 9])
-        #expect(rows.map(\.repeats) == [false, true, true, true])
-        #expect(rows.map(\.studyDuration) == [3.5, 4, 4.5, 4.5])
+        #expect(rows.map(\.layers) == [4, 5, 5, 6, 7, 7])
+        #expect(rows.map(\.gridSize) == [6, 6, 9, 9, 9, 9])
+        #expect(rows.map(\.repeats) == [false, false, true, true, true, true])
+        #expect(rows.map(\.studyDuration) == [4.5, 4.5, 5, 5, 5.5, 4.5])
+        #expect(Self.difficulties.map { Tier(difficulty: $0) } == Tier.allCases)
+    }
+
+    /// Each tier asks for more: more fillings, a bigger grid, repeats, or less time to study.
+    @Test func tiersGetHarder() {
+        let rows = Tier.allCases.map { SandwichGenerator.settings(for: $0) }
+        for (easier, harder) in zip(rows, rows.dropFirst()) {
+            #expect(harder.layers >= easier.layers)
+            #expect(harder.gridSize >= easier.gridSize)
+            #expect(harder.layers > easier.layers || harder.gridSize > easier.gridSize
+                || (harder.repeats && !easier.repeats) || harder.studyDuration < easier.studyDuration)
+        }
+    }
+
+    /// The study phase runs on the game's clock (it can be cut short), so it must leave 3s of the
+    /// reward; with a brisk 0.6s per tap the whole win still comes in under the reward.
+    @Test func winFitsInTheReward() {
+        let reward = SandwichGame.descriptor.reward
+        for tier in Tier.allCases {
+            let settings = SandwichGenerator.settings(for: tier)
+            #expect(settings.studyDuration <= reward - 3)
+            #expect(settings.studyDuration + Double(settings.layers) * 0.6 <= reward - 1)
+        }
     }
 
     @Test(arguments: difficulties)

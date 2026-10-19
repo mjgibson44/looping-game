@@ -29,15 +29,20 @@ enum MemorySequenceGenerator {
     //
     // | Tier | Tokens | Study time |
     // |------|--------|------------|
-    // | 1    | 8      | 5.5s       |
-    // | 2    | 10     | 5.0s       |
-    // | 3    | 11     | 4.5s       |
-    // | 4    | 12     | 4.0s       |
+    // | 1    | 7      | 5.5s       |
+    // | 2    | 8      | 5.5s       |
+    // | 3    | 9      | 5.0s       |
+    // | 4    | 10     | 5.0s       |
+    // | 5    | 11     | 5.0s       |
+    // | 6    | 12     | 4.5s       |
+    //
+    // The full study time plus typing every token at a steady 0.4s each stays under the 10s reward
+    // at every tier (the longest is tier 5: 5.0s + 4.4s). "Start typing" cuts the study time short.
     static func parameters(difficulty: Double) -> Parameters {
         let tier = Tier(difficulty: difficulty)
         return Parameters(
-            length: tier.pick(8, 10, 11, 12),
-            studyDuration: tier.pick(5.5, 5.0, 4.5, 4.0)
+            length: tier.pick(7, 8, 9, 10, 11, 12),
+            studyDuration: tier.pick(5.5, 5.5, 5.0, 5.0, 5.0, 4.5)
         )
     }
 

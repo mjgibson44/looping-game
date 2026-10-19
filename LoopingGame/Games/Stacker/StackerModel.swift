@@ -27,6 +27,8 @@ struct StackerModel {
     }
 
     static let trimLifetime = 0.5
+    /// Seconds awarded for stacking every row without trimming a single cell.
+    static let perfectBonus = 3.0
     let puzzle: StackerPuzzle
     /// Placed segments, index = row.
     private(set) var placed: [Segment] = []
@@ -39,6 +41,8 @@ struct StackerModel {
     private(set) var direction: Int
     private(set) var trimmed: [TrimmedCell] = []
     private(set) var outcome: Outcome = .playing
+    /// True until a drop trims a cell. A win that is still perfect earns `perfectBonus`.
+    private(set) var isPerfect = true
 
     init(puzzle: StackerPuzzle) {
         self.puzzle = puzzle
@@ -58,6 +62,9 @@ struct StackerModel {
     var current: Segment {
         Segment(left: Int(position.rounded()), width: width)
     }
+
+    /// The perfect-run bonus this round earned: `perfectBonus` once it's won without a trim, else 0.
+    var earnedBonus: Double { outcome == .won && isPerfect ? Self.perfectBonus : 0 }
 
     /// True while anything still needs per-frame updates (movement or trimmed cells fading).
     var isAnimating: Bool { outcome == .playing || !trimmed.isEmpty }
@@ -103,6 +110,7 @@ struct StackerModel {
             trimmed.append(TrimmedCell(column: column, row: row, age: 0))
         }
         let result = DropResult(kept: kept.width, trimmed: dropped.width - kept.width)
+        if result.trimmed > 0 { isPerfect = false }
 
         guard kept.width > 0 else {
             outcome = .lost

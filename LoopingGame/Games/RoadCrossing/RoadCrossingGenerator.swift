@@ -1,9 +1,12 @@
 import Foundation
 
-/// World units: one lane is 1 unit tall, the road is `width` units wide, and the player
-/// stands at the fixed column `playerX`. Row 0 is the bottom (start) row.
+/// World units: one lane is 1 unit tall and the road is `width` units wide, split into one
+/// column per unit. The player hops forward and sideways between cell centres and starts in the
+/// middle column, at x = `playerX`. Row 0 is the bottom (start) row.
 enum RoadCrossingTuning {
     static let width = 7.0
+    static let columns = 7
+    static let startColumn = 3
     static let playerX = 3.5
     static let playerWidth = 0.75
     static let playerHitHalfWidth = 0.3
@@ -16,6 +19,12 @@ enum RoadCrossingTuning {
     static let botReaction = 0.3
     /// Puzzles the bot can't finish within this many seconds are rejected.
     static let botTimeLimit = 25.0
+    /// Width of the bonus diamond, and seconds it adds when the player touches it.
+    static let bonusWidth = 0.6
+    static let bonusSeconds = 2.0
+
+    /// Centre x of a column.
+    static func x(ofColumn column: Int) -> Double { Double(column) + 0.5 }
 }
 
 struct RoadCrossingCar: Equatable {
@@ -32,6 +41,8 @@ struct RoadCrossingLane: Equatable {
     /// Traffic repeats every `period` units (≥ the road width) and wraps around.
     let period: Double
     let cars: [RoadCrossingCar]
+    /// A bonus diamond riding along with the traffic in place of a car (at most one lane has one).
+    var bonus: RoadCrossingCar?
 
     static let safe = RoadCrossingLane(isSafe: true, speed: 0, period: RoadCrossingTuning.width, cars: [])
 
@@ -41,17 +52,17 @@ struct RoadCrossingLane: Equatable {
         return x < 0 ? x + period : x
     }
 
-    /// Whether any car hitbox overlaps the player's column at time `t`.
-    func isBlocked(at t: Double) -> Bool {
-        isBlocked(from: t, duration: 0)
+    /// Whether any car hitbox overlaps a player standing at `x` at time `t`.
+    func isBlocked(at t: Double, x playerX: Double = RoadCrossingTuning.playerX) -> Bool {
+        isBlocked(from: t, duration: 0, x: playerX)
     }
 
-    /// Whether any car hitbox touches the player's column at any moment in `t...t+duration`.
-    func isBlocked(from t: Double, duration: Double) -> Bool {
+    /// Whether any car hitbox touches a player standing at `x` at any moment in `t...t+duration`.
+    func isBlocked(from t: Double, duration: Double, x playerX: Double = RoadCrossingTuning.playerX) -> Bool {
         guard !isSafe else { return false }
         let tune = RoadCrossingTuning.self
-        let left = tune.playerX - tune.playerHitHalfWidth
-        let right = tune.playerX + tune.playerHitHalfWidth
+        let left = playerX - tune.playerHitHalfWidth
+        let right = playerX + tune.playerHitHalfWidth
         let sweep = abs(speed) * duration
         for car in cars {
             let x = carX(car, at: t)
@@ -64,6 +75,17 @@ struct RoadCrossingLane: Equatable {
             }
         }
         return false
+    }
+
+    /// Whether the bonus diamond touches a player standing at `x` at time `t`.
+    func touchesBonus(at t: Double, x playerX: Double) -> Bool {
+        guard let bonus else { return false }
+        let left = carX(bonus, at: t)
+        let half = RoadCrossingTuning.playerHitHalfWidth
+        return (-1...1).contains { k in
+            let shift = Double(k) * period
+            return left + shift < playerX + half && left + bonus.length + shift > playerX - half
+        }
     }
 
     /// Gaps between consecutive cars (including the wrap-around gap), in units.
@@ -91,40 +113,51 @@ struct RoadCrossingPuzzle: Equatable {
 
     var rowCount: Int { lanes.count }
     var goalRow: Int { lanes.count - 1 }
+    /// The lane carrying the bonus diamond, if this round has one.
+    var bonusRow: Int? { lanes.firstIndex { $0.bonus != nil } }
 }
 
 enum RoadCrossingGenerator {
     struct Params: Equatable {
         var trafficLanes: Int
-        var hasMiddleSafeRow: Bool
+        /// A safe row to rest on after every this many traffic lanes (0 for none).
+        var safeEvery: Int
         var speed: ClosedRange<Double>
         var carLength: ClosedRange<Double>
         /// Guaranteed clear time beyond the hop at the player's column for every gap.
         var gapMargin: Double
         /// Random extra gap length in units.
         var extraGap: ClosedRange<Double>
+        /// Chance the round has a bonus diamond riding in one lane.
+        var bonusChance: Double
     }
 
     // MARK: - Tuning table (one row per difficulty tier)
 
     /// Per-tier settings. Edit here to tune.
-    /// - lanes: traffic lanes (the start and goal rows, and the optional middle safe row, come on top)
-    /// - middle: whether there is a safe row halfway
+    /// - lanes: traffic lanes (the start and goal rows, and the safe rows between, come on top);
+    ///   long roads scroll, with the view following the player
+    /// - safe: a safe row after every this many traffic lanes (0: none, so no resting on high tiers)
     /// - speed: car speed range in units/s (each lane picks one speed)
     /// - car: car length range in units
     /// - margin: guaranteed clear time beyond the hop at the player's column for every gap (s)
     /// - extra: random extra gap length on top of the minimum (units)
+    /// - bonus: chance the round has a bonus diamond in one lane
     static func params(for tier: Tier) -> Params {
-        //               lanes  middle  speed       car         margin  extra
+        //               lanes  safe  speed       car         margin  extra    bonus
         tier.pick(
-            /* tier 1 */ Params(trafficLanes: 7, hasMiddleSafeRow: true, speed: 1.5...3.0, carLength: 1.0...2.0,
-                                gapMargin: 0.9, extraGap: 0...2.15),
-            /* tier 2 */ Params(trafficLanes: 7, hasMiddleSafeRow: false, speed: 1.7...3.3, carLength: 1.0...2.15,
-                                gapMargin: 0.9, extraGap: 0...1.95),
-            /* tier 3 */ Params(trafficLanes: 8, hasMiddleSafeRow: false, speed: 1.8...3.5, carLength: 1.0...2.3,
-                                gapMargin: 0.8, extraGap: 0...1.75),
-            /* tier 4 */ Params(trafficLanes: 9, hasMiddleSafeRow: false, speed: 2.0...3.8, carLength: 1.0...2.4,
-                                gapMargin: 0.7, extraGap: 0...1.5)
+            /* tier 1 */ Params(trafficLanes: 8, safeEvery: 4, speed: 1.54...2.97, carLength: 1.0...2.0,
+                                gapMargin: 1.0, extraGap: 0...2.3, bonusChance: 0.5),
+            /* tier 2 */ Params(trafficLanes: 10, safeEvery: 5, speed: 1.65...3.3, carLength: 1.0...2.2,
+                                gapMargin: 0.9, extraGap: 0...2.15, bonusChance: 0.5),
+            /* tier 3 */ Params(trafficLanes: 11, safeEvery: 6, speed: 1.87...3.63, carLength: 1.0...2.35,
+                                gapMargin: 0.9, extraGap: 0...1.95, bonusChance: 0.5),
+            /* tier 4 */ Params(trafficLanes: 13, safeEvery: 0, speed: 1.98...3.85, carLength: 1.0...2.5,
+                                gapMargin: 0.85, extraGap: 0...2.4, bonusChance: 0.5),
+            /* tier 5 */ Params(trafficLanes: 14, safeEvery: 0, speed: 2.2...4.18, carLength: 1.0...2.6,
+                                gapMargin: 0.85, extraGap: 0...2.2, bonusChance: 0.5),
+            /* tier 6 */ Params(trafficLanes: 14, safeEvery: 0, speed: 2.31...4.29, carLength: 1.0...2.7,
+                                gapMargin: 0.85, extraGap: 0...2.5, bonusChance: 0.5)
         )
     }
 
@@ -140,7 +173,7 @@ enum RoadCrossingGenerator {
         for attempt in 1...maxAttempts {
             let candidate = RoadCrossingPuzzle(lanes: lanes, attempts: attempt)
             let result = RoadCrossingBot.run(candidate, dt: 1.0 / 120)
-            if result.won { return candidate }
+            if result.won { return addingBonus(to: candidate, chance: p.bonusChance, rng: &rng) }
             // Repair: re-roll the traffic lanes around where the bot got stuck or hit.
             var rows = Array(result.row...min(result.row + 2, lanes.count - 1)).filter { !lanes[$0].isSafe }
             // Out of time on (or hopping into) a safe row: the slow part was behind, so re-roll the
@@ -163,12 +196,34 @@ enum RoadCrossingGenerator {
         return RoadCrossingPuzzle(lanes: fallback, attempts: maxAttempts + 1)
     }
 
+    /// Sometimes swaps one car for a bonus diamond (in a lane with at least two cars). The diamond
+    /// only takes traffic away, but the puzzle is checked again so the guarantee still holds.
+    private static func addingBonus(to puzzle: RoadCrossingPuzzle, chance: Double,
+                                    rng: inout SeededRNG) -> RoadCrossingPuzzle {
+        guard rng.chance(chance) else { return puzzle }
+        let candidates = puzzle.lanes.indices.filter { puzzle.lanes[$0].cars.count >= 2 }
+        guard !candidates.isEmpty else { return puzzle }
+        let row = candidates[Int(rng.unit() * Double(candidates.count))]
+        let lane = puzzle.lanes[row]
+        let index = Int(rng.unit() * Double(lane.cars.count))
+        let car = lane.cars[index]
+        let width = RoadCrossingTuning.bonusWidth
+        var start = (car.start + (car.length - width) / 2).truncatingRemainder(dividingBy: lane.period)
+        if start < 0 { start += lane.period }
+        var cars = lane.cars
+        cars.remove(at: index)
+        var lanes = puzzle.lanes
+        lanes[row] = RoadCrossingLane(isSafe: false, speed: lane.speed, period: lane.period, cars: cars,
+                                      bonus: RoadCrossingCar(start: start, length: width))
+        let withBonus = RoadCrossingPuzzle(lanes: lanes, attempts: puzzle.attempts)
+        return RoadCrossingBot.solve(withBonus, dt: 1.0 / 120) != nil ? withBonus : puzzle
+    }
+
     private static func makeLanes(_ p: Params, rng: inout SeededRNG) -> [RoadCrossingLane] {
         var lanes: [RoadCrossingLane] = [.safe]
         var previousDirection: Double = rng.chance(0.5) ? 1 : -1
-        let middle = p.trafficLanes / 2
         for i in 0..<p.trafficLanes {
-            if p.hasMiddleSafeRow && i == middle { lanes.append(.safe) }
+            if p.safeEvery > 0, i > 0, i.isMultiple(of: p.safeEvery) { lanes.append(.safe) }
             // Mostly alternate directions, sometimes repeat.
             let direction = rng.chance(0.7) ? -previousDirection : previousDirection
             previousDirection = direction
@@ -205,7 +260,7 @@ enum RoadCrossingGenerator {
     }
 }
 
-/// "Waits for a gap" player: hops when the next row stays clear for the hop plus a reaction
+/// "Waits for a gap" player that only ever hops forward: hops when the next row stays clear for the hop plus a reaction
 /// allowance and (like a person) glances one lane further so it doesn't hop into a lane it
 /// can't leave. Used to validate puzzles and in tests.
 enum RoadCrossingBot {
@@ -221,7 +276,7 @@ enum RoadCrossingBot {
                     timeLimit: Double = RoadCrossingTuning.botTimeLimit) -> Result {
         var model = RoadCrossingModel(puzzle: puzzle)
         while model.outcome == .playing && model.time < timeLimit {
-            if shouldHop(model, reaction: reaction) { model.hop() }
+            if shouldHop(model, reaction: reaction) { model.move(.forward) }
             model.step(dt: dt)
         }
         return Result(won: model.outcome == .won, time: model.time, row: model.row)
@@ -239,22 +294,23 @@ enum RoadCrossingBot {
     static let lookahead = 2.5
 
     static func shouldHop(_ model: RoadCrossingModel, reaction: Double) -> Bool {
-        guard !model.isHopping, model.row < model.puzzle.goalRow else { return false }
+        guard !model.isMoving, model.row < model.puzzle.goalRow else { return false }
         let lanes = model.puzzle.lanes
         let t = model.time
+        let x = model.playerX
         let need = RoadCrossingTuning.hopTime + reaction
         let target = model.row + 1
-        guard !lanes[target].isBlocked(from: t, duration: need) else { return false }
+        guard !lanes[target].isBlocked(from: t, duration: need, x: x) else { return false }
         // About to be hit where we stand: go now.
-        if lanes[model.row].isBlocked(from: t, duration: need) { return true }
+        if lanes[model.row].isBlocked(from: t, duration: need, x: x) { return true }
         // Target is a safe row (or the goal): always fine.
         if lanes[target].isSafe || target == model.puzzle.goalRow || lanes[target + 1].isSafe { return true }
         // Look one lane further, like a person would: only commit if the lane after next
         // opens up while the target lane is still clear.
         var next = t + RoadCrossingTuning.hopTime + 0.1
         while next < t + lookahead {
-            if lanes[target].isBlocked(from: t, duration: next - t) { return false }
-            if !lanes[target + 1].isBlocked(from: next, duration: need) { return true }
+            if lanes[target].isBlocked(from: t, duration: next - t, x: x) { return false }
+            if !lanes[target + 1].isBlocked(from: next, duration: need, x: x) { return true }
             next += 0.05
         }
         return true  // the target lane stays clear for a long time

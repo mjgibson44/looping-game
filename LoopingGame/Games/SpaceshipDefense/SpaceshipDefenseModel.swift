@@ -1,7 +1,8 @@
 import Foundation
 
 /// Deterministic simulation for Spaceship Defense. The ship sits at the origin and auto-fires
-/// along its heading; asteroids drift straight inward from the rim.
+/// along its heading; asteroids drift straight inward from the rim. A small bonus rock crosses a
+/// top corner once per round: shooting it earns a bonus, missing it costs nothing.
 struct SpaceshipDefenseModel {
     enum Outcome: Equatable { case playing, won, lost }
 
@@ -33,6 +34,8 @@ struct SpaceshipDefenseModel {
         let y: Double
         let size: Double
         var age: Double = 0
+        /// The bonus rock's, drawn in the bonus colour.
+        var bonus = false
     }
 
     static let explosionDuration = 0.45
@@ -52,6 +55,11 @@ struct SpaceshipDefenseModel {
     private(set) var spawned = 0
     private(set) var destroyed = 0
     private(set) var outcome: Outcome = .playing
+    /// Seconds since the bonus rock appeared, while it is on the field.
+    private(set) var bonusAge: Double?
+    private var bonusAppeared = false
+    /// The bonus rock was shot. The view awards the bonus once when this turns true.
+    private(set) var bonusEarned = false
     /// Counts down to the next shot. The first shot comes shortly after the round starts.
     private var fireCooldown = 0.2
 
@@ -60,6 +68,11 @@ struct SpaceshipDefenseModel {
     }
 
     var heading: Double { SpaceshipDefensePuzzle.heading(forAim: aim) }
+
+    /// Where the bonus rock is, while it is on the field.
+    var bonusPosition: (x: Double, y: Double)? {
+        bonusAge.flatMap { puzzle.bonusPosition(age: $0) }
+    }
 
     /// Points the ship at `value` turns, wrapping round so the ship can spin endlessly.
     mutating func setAim(_ value: Double) {
@@ -83,6 +96,7 @@ struct SpaceshipDefenseModel {
         ageExplosions(dt)
         skipAheadIfCleared()
         spawnDue()
+        moveBonusRock(dt)
 
         for index in asteroids.indices {
             asteroids[index].distance -= asteroids[index].speed * dt
@@ -139,6 +153,17 @@ struct SpaceshipDefenseModel {
         }
     }
 
+    /// The bonus rock enters with its asteroid and leaves once it has crossed the corner.
+    private mutating func moveBonusRock(_ dt: Double) {
+        if let age = bonusAge {
+            let next = age + dt
+            bonusAge = next <= SpaceshipDefensePuzzle.bonusDuration ? next : nil
+        } else if !bonusAppeared, let bonus = puzzle.bonus, spawned > bonus.appearsWith {
+            bonusAppeared = true
+            bonusAge = 0
+        }
+    }
+
     private mutating func fire() {
         let h = heading
         let nose = SpaceshipDefensePuzzle.shipRadius
@@ -162,6 +187,13 @@ struct SpaceshipDefenseModel {
                 let p = asteroid.position
                 explosions.append(Explosion(x: p.x, y: p.y, size: asteroid.radius))
                 destroyed += 1
+                continue
+            }
+            if let p = bonusPosition,
+               hypot(p.x - bullet.x, p.y - bullet.y) <= SpaceshipDefensePuzzle.bonusRadius + SpaceshipDefensePuzzle.bulletRadius {
+                explosions.append(Explosion(x: p.x, y: p.y, size: SpaceshipDefensePuzzle.bonusRadius, bonus: true))
+                bonusAge = nil
+                bonusEarned = true
                 continue
             }
             survivors.append(bullet)

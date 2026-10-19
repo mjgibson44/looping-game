@@ -77,14 +77,48 @@ struct JumperView: View {
         }
         let scroll = model.scroll
 
-        // Ground, with a dashed guide that scrolls to show the speed.
-        context.fill(Path(CGRect(x: 0, y: groundY, width: size.width, height: size.height - groundY)),
-                     with: .color(Theme.surfaceStrong))
+        // A pillar is a platform standing between pits: it reaches down through the pit.
+        let obstacles = model.puzzle.obstacles
+        func isPit(_ index: Int, touching x: Double) -> Bool {
+            guard obstacles.indices.contains(index), obstacles[index].kind == .pit else { return false }
+            let pit = obstacles[index]
+            return abs(pit.x - x) < 1e-6 || abs(pit.x + pit.width - x) < 1e-6
+        }
+        func isPillar(_ index: Int) -> Bool {
+            let obstacle = obstacles[index]
+            return obstacle.kind == .platform
+                && (isPit(index - 1, touching: obstacle.x) || isPit(index + 1, touching: obstacle.x + obstacle.width))
+        }
+
+        // Ground (with gaps for pits and the pillars in them), with a dashed guide that scrolls to show
+        // the speed.
+        // Only the gaps on screen matter. The ground is drawn as plain rectangles between them: path
+        // boolean operations are too slow to run every frame.
+        let pits = obstacles.indices
+            .filter { (obstacles[$0].kind == .pit || isPillar($0))
+                && obstacles[$0].x - scroll < t.viewWidth + 1 && obstacles[$0].x + obstacles[$0].width - scroll > -1 }
+            .map { obstacles[$0] }
+        var ground = Path()
+        var groundStart: CGFloat = 0
+        for pit in pits.sorted(by: { $0.x < $1.x }) {
+            let left = CGFloat(pit.x - scroll) * s
+            if left > groundStart {
+                ground.addRect(CGRect(x: groundStart, y: groundY, width: left - groundStart, height: size.height - groundY))
+            }
+            groundStart = max(groundStart, left + CGFloat(pit.width) * s)
+        }
+        if groundStart < size.width {
+            ground.addRect(CGRect(x: groundStart, y: groundY, width: size.width - groundStart, height: size.height - groundY))
+        }
+        context.fill(ground, with: .color(Theme.surfaceStrong))
         var ticks = Path()
         var x = -scroll.truncatingRemainder(dividingBy: 1)
         while x < t.viewWidth + 1 {
-            ticks.move(to: screen(x, -t.groundDepth / 2))
-            ticks.addLine(to: screen(x + 0.4, -t.groundDepth / 2))
+            let worldX = x + scroll
+            if !pits.contains(where: { worldX + 0.4 > $0.x && worldX < $0.x + $0.width }) {
+                ticks.move(to: screen(x, -t.groundDepth / 2))
+                ticks.addLine(to: screen(x + 0.4, -t.groundDepth / 2))
+            }
             x += 1
         }
         context.stroke(ticks, with: .color(Theme.mutedInk.opacity(0.4)),
@@ -102,27 +136,41 @@ struct JumperView: View {
             context.draw(flag, at: screen(finishX + 0.35, 1.3))
         }
 
-        // Obstacles: blocks on the ground to jump, blocks from the top to duck under.
+        // Platforms are ground you can stand on (a pillar between pits reaches down through the pit);
+        // walls (to jump) and hanging blocks (to duck under, or not to jump into) are hazards.
         let top = t.viewHeight - t.groundDepth
+        var floors = Path()
         var blocks = Path()
         var hit = Path()
-        for (index, obstacle) in model.puzzle.obstacles.enumerated() {
+        for (index, obstacle) in obstacles.enumerated() {
             let left = obstacle.x - scroll
             if left > t.viewWidth { break }
             if left + obstacle.width < 0 { continue }
             let rect: CGRect
             switch obstacle.kind {
-            case .low:
-                let a = screen(left, t.lowHeight)
-                rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s, height: CGFloat(t.lowHeight) * s)
-            case .high:
+            case .wall, .platform:
+                let a = screen(left, obstacle.height)
+                // A pillar runs off the bottom of the canvas (so its lower corners are clipped).
+                let bottom = isPillar(index) ? -t.groundDepth - 0.2 : 0
+                rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s,
+                              height: CGFloat(obstacle.height - bottom) * s)
+            case .high, .ceiling:
                 let a = screen(left, top)
                 rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s,
-                              height: CGFloat(top - t.highBottom) * s)
+                              height: CGFloat(top - obstacle.height) * s)
+            case .pit:
+                continue
             }
             let shape = Path(roundedRect: rect, cornerRadius: s * 0.08)
-            if model.hitObstacleIndex == index { hit.addPath(shape) } else { blocks.addPath(shape) }
+            if model.hitObstacleIndex == index {
+                hit.addPath(shape)
+            } else if obstacle.kind == .platform {
+                floors.addPath(shape)
+            } else {
+                blocks.addPath(shape)
+            }
         }
+        context.fill(floors, with: .color(Theme.mutedInk.opacity(0.45)))
         context.fill(blocks, with: .color(Theme.ink))
         context.fill(hit, with: .color(Theme.failure))
 
@@ -159,7 +207,7 @@ struct JumperView: View {
             let neck = p(0.5, 0.26)
             let hip = p(0.46, 0.6)
             line(neck, hip)
-            if model.playerBottom > 0.01 {
+            if model.isAirborne {
                 // In the air: knees up, arms raised.
                 line(hip, p(0.85, 0.7), p(0.5, 0.92))
                 line(hip, p(0.7, 0.8), p(0.3, 0.95))

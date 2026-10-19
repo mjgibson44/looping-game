@@ -30,7 +30,11 @@ struct BaseballView: View {
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
-        .onChange(of: model.contactTiming != nil) { _, contact in if contact { Haptics.thud() } }
+        .onChange(of: model.contactTiming != nil) { _, contact in
+            guard contact else { return }
+            Haptics.thud()
+            if model.hitDownTheMiddle { ctx.bonus(BaseballModel.middleBonus) }
+        }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
@@ -72,6 +76,22 @@ struct BaseballView: View {
         fair.closeSubpath()
         context.fill(fair, with: .color(Theme.success.opacity(0.12)))
         context.stroke(fair, with: .color(Theme.mutedInk.opacity(0.5)), lineWidth: hairline)
+
+        // Down the middle: a faint bonus cone straight up centre field, with its "+N" by the fence.
+        let cone = BaseballModel.middleConeAngle
+        var middle = Path()
+        middle.move(to: home)
+        for angle in [-Double.pi / 2 - cone, -Double.pi / 2 + cone] {
+            middle.addLine(to: CGPoint(x: home.x + cos(angle) * fence, y: home.y + sin(angle) * fence))
+        }
+        middle.closeSubpath()
+        context.fill(middle, with: .color(Theme.warning.opacity(0.18)))
+        if model.result == nil {
+            let bonus = Text("+\(Int(BaseballModel.middleBonus))")
+                .font(.system(size: unit * 0.06, weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.warning)
+            context.draw(bonus, at: CGPoint(x: home.x, y: home.y - fence * 0.88))
+        }
 
         // Base paths and bases.
         let d = BaseballFrame.baseDistance
@@ -161,7 +181,7 @@ struct BaseballView: View {
 
         // Result word.
         let word: (String, Color)? = switch model.result {
-        case .hit: ("Hit!", Theme.success)
+        case .hit: model.hitDownTheMiddle ? ("Down the middle!", Theme.success) : ("Hit!", Theme.success)
         case .foul: ("Foul", Theme.failure)
         case .strike: ("Strike", Theme.failure)
         case nil: nil

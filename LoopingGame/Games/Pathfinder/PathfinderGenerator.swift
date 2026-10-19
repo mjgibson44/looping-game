@@ -89,7 +89,9 @@ enum PathfinderGenerator {
             /* tier 1 */ Settings(columns: 5, rows: 6, rockDensity: 0.18, slack: 4, minTurns: 2, startHeadings: [.up]),
             /* tier 2 */ Settings(columns: 6, rows: 7, rockDensity: 0.22, slack: 3, minTurns: 3, startHeadings: [.up]),
             /* tier 3 */ Settings(columns: 6, rows: 8, rockDensity: 0.25, slack: 2, minTurns: 4, startHeadings: [.left, .right, .down]),
-            /* tier 4 */ Settings(columns: 7, rows: 8, rockDensity: 0.28, slack: 2, minTurns: 5, startHeadings: [.left, .right, .down])
+            /* tier 4 */ Settings(columns: 7, rows: 8, rockDensity: 0.28, slack: 2, minTurns: 5, startHeadings: [.left, .right, .down]),
+            /* tier 5 */ Settings(columns: 7, rows: 9, rockDensity: 0.3, slack: 1, minTurns: 6, startHeadings: [.left, .right, .down]),
+            /* tier 6 */ Settings(columns: 8, rows: 9, rockDensity: 0.32, slack: 1, minTurns: 7, startHeadings: [.left, .right, .down])
         )
     }
 
@@ -127,13 +129,19 @@ enum PathfinderGenerator {
     }
 
     /// A shortest move list from the start to the goal, or nil when it can't be reached.
-    /// Breadth-first over (cell, heading), since the same cell can be entered facing different ways.
     static func solve(_ puzzle: PathfinderPuzzle) -> [PathfinderMove]? {
+        solve(puzzle, from: puzzle.start, facing: puzzle.startHeading)
+    }
+
+    /// A shortest move list from `cell`, facing `heading`, to the goal, or nil when it can't be reached.
+    /// Breadth-first over (cell, heading), since the same cell can be entered facing different ways.
+    static func solve(_ puzzle: PathfinderPuzzle, from cell: PathfinderPuzzle.Cell,
+                      facing heading: PathfinderHeading) -> [PathfinderMove]? {
         struct State: Hashable {
             let cell: PathfinderPuzzle.Cell
             let heading: PathfinderHeading
         }
-        let first = State(cell: puzzle.start, heading: puzzle.startHeading)
+        let first = State(cell: cell, heading: heading)
         var parent: [State: (from: State, move: PathfinderMove)] = [:]
         var seen: Set<State> = [first]
         var queue = [first]

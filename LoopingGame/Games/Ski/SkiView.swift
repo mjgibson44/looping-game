@@ -21,11 +21,14 @@ struct SkiView: View {
                     .background(Theme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                SkiSteerSlider(value: model.targetFraction) { model.steer(toFraction: $0) }
+                SteerSlider(value: model.targetFraction, symbol: "figure.skiing.downhill") { model.steer(toFraction: $0) }
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
         .onChange(of: model.passedGates) { _, _ in Sound.play(.tick) }
+        .onChange(of: model.collectedDiamonds.count) { old, new in
+            for _ in old..<max(old, new) { ctx.bonus(SkiTuning.diamondSeconds) }
+        }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
@@ -61,16 +64,25 @@ struct SkiView: View {
 
     // MARK: Drawing
 
-    /// Snow: near-white in light mode, a cool grey-blue at night in dark mode.
+    /// Snow: near-white in light mode, a dark blue-grey night slope in dark mode, so the gates, skier
+    /// and obstacles (which brighten in dark mode) stand out as much as they do by day.
     private static let snow = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.62, green: 0.68, blue: 0.76, alpha: 1)
+            ? UIColor(red: 0.19, green: 0.22, blue: 0.28, alpha: 1)
             : UIColor(red: 0.95, green: 0.97, blue: 1.0, alpha: 1)
     })
     /// Shading on the snow: mounds and ski tracks.
     private static let snowShade = Color(red: 0.55, green: 0.65, blue: 0.8).opacity(0.25)
-    private static let pine = Color(red: 0.13, green: 0.45, blue: 0.27)
-    private static let rock = Color.gray
+    /// Pines: dark green on white snow, a lighter green on the night slope.
+    private static let pine = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.32, green: 0.62, blue: 0.42, alpha: 1)
+            : UIColor(red: 0.13, green: 0.45, blue: 0.27, alpha: 1)
+    })
+    /// Rocks: mid grey by day, a lighter grey at night.
+    private static let rock = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 0.66, alpha: 1) : UIColor(white: 0.55, alpha: 1)
+    })
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let tune = SkiTuning.self
@@ -124,8 +136,8 @@ struct SkiView: View {
             var line = Path()
             line.move(to: left)
             line.addLine(to: right)
-            context.stroke(line, with: .color(color.opacity(0.4 * opacity)), lineWidth: max(1.5, 0.04 * s))
-            let pole = 0.09 * s
+            context.stroke(line, with: .color(color.opacity(0.6 * opacity)), lineWidth: max(1.5, 0.04 * s))
+            let pole = 0.11 * s
             context.fill(disc(left, pole), with: .color(color.opacity(opacity)))
             context.fill(disc(right, pole), with: .color(color.opacity(opacity)))
         }
@@ -136,6 +148,20 @@ struct SkiView: View {
         }
         for (index, obstacle) in model.puzzle.obstacles.enumerated() where isVisible(obstacle.y) {
             drawObstacle(obstacle, at: screen(obstacle.x, obstacle.y), s: s, hit: model.hitObstacle == index, in: &context)
+        }
+
+        // Bonus diamonds, until picked up.
+        for (index, diamond) in model.puzzle.diamonds.enumerated()
+        where isVisible(diamond.y) && !model.collectedDiamonds.contains(index) {
+            let c = screen(diamond.x, diamond.y)
+            let w = CGFloat(SkiTuning.diamondRadius) * s, h = w * 1.35
+            var shape = Path()
+            shape.move(to: CGPoint(x: c.x, y: c.y - h))
+            shape.addLine(to: CGPoint(x: c.x + w, y: c.y))
+            shape.addLine(to: CGPoint(x: c.x, y: c.y + h))
+            shape.addLine(to: CGPoint(x: c.x - w, y: c.y))
+            shape.closeSubpath()
+            context.fill(shape, with: .color(Theme.warning))
         }
 
         drawSkier(at: screen(model.x, distance), s: s, in: &context)
@@ -199,65 +225,5 @@ struct SkiView: View {
         k.fill(Path(roundedRect: body, cornerRadius: 0.1 * s), with: .color(jacket))
         let head = 0.085 * s
         k.fill(Path(ellipseIn: CGRect(x: -head, y: -0.06 * s - head, width: head * 2, height: head * 2)), with: .color(Theme.ink))
-    }
-}
-
-/// A plain (not spring-loaded) horizontal slider. Its position is the skier's target: dragging
-/// the thumb moves it with the finger, and touching elsewhere on the track jumps it there.
-private struct SkiSteerSlider: View {
-    /// 0...1.
-    let value: Double
-    let onSteer: (Double) -> Void
-
-    /// Thumb centre minus the touch's start x, so grabbing the thumb off-centre doesn't jump it.
-    @State private var grabOffset: CGFloat?
-
-    private let thumb: CGFloat = 48
-
-    var body: some View {
-        GeometryReader { proxy in
-            let usable = max(proxy.size.width - thumb, 1)
-            let thumbX = thumb / 2 + CGFloat(min(max(value, 0), 1)) * usable
-            ZStack {
-                Capsule()
-                    .fill(Theme.surfaceStrong)
-                    .frame(height: 12)
-                    .padding(.horizontal, thumb / 2 - 6)
-
-                HStack {
-                    Image(systemName: "chevron.left")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                }
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Theme.mutedInk.opacity(0.6))
-                .padding(.horizontal, 4)
-
-                Circle()
-                    .fill(Theme.accent)
-                    .overlay(
-                        Image(systemName: "figure.skiing.downhill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.white)
-                    )
-                    .frame(width: thumb, height: thumb)
-                    .position(x: thumbX, y: proxy.size.height / 2)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        if grabOffset == nil {
-                            let offset = thumbX - drag.startLocation.x
-                            grabOffset = abs(offset) <= thumb / 2 + 8 ? offset : 0
-                        }
-                        let x = drag.location.x + (grabOffset ?? 0)
-                        onSteer(Double(min(max((x - thumb / 2) / usable, 0), 1)))
-                    }
-                    .onEnded { _ in grabOffset = nil }
-            )
-        }
-        .frame(height: thumb + 8)
     }
 }

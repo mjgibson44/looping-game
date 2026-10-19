@@ -25,6 +25,10 @@ enum Sound {
         case tierUp
         /// A slow falling phrase for the end of a run.
         case gameOver
+        /// A bright, quick sparkle for a bonus earned inside a game.
+        case bonus
+        /// A short fanfare for every 5 wins in a row.
+        case streak
     }
 
     private static let enabledKey = "soundEnabled"
@@ -47,6 +51,18 @@ enum Sound {
     static func note(_ index: Int) {
         guard isEnabled, SoundEngine.noteFrequencies.indices.contains(index) else { return }
         SoundEngine.shared.play(SoundEngine.shared.notes[index])
+    }
+
+    /// Plays the piano tone for MIDI note `midi` (60 = C4, 61 = C♯4, ...), any key including the
+    /// sharps. Each tone is rendered the first time it's asked for; `prepareTones` renders ahead.
+    static func tone(midi: Int) {
+        guard isEnabled else { return }
+        SoundEngine.shared.play(SoundEngine.shared.tone(midi: midi))
+    }
+
+    /// Renders these MIDI notes now, so the first `tone(midi:)` of each is on time.
+    static func prepareTones(_ midiNotes: [Int]) {
+        for midi in midiNotes { _ = SoundEngine.shared.tone(midi: midi) }
     }
 
     /// Starts the audio engine early so the first sound isn't late. Safe to call more than once.
@@ -87,29 +103,40 @@ private final class SoundEngine {
         for effect in Sound.Effect.allCases {
             effects[effect] = render(effect)
         }
-        notes = Self.noteFrequencies.map { frequency in
-            makeBuffer(duration: 0.7) { t in
-                // A soft electric-piano tone: a few decaying harmonics with a quick attack.
-                let attack = min(1, t / 0.006)
-                let body: Double = sin(2 * .pi * frequency * t) * exp(-t / 0.35)
-                    + 0.35 * sin(2 * .pi * frequency * 2 * t) * exp(-t / 0.18)
-                    + 0.12 * sin(2 * .pi * frequency * 3 * t) * exp(-t / 0.09)
-                return attack * body * 0.32
-            }
-        }
+        notes = Self.noteFrequencies.map { piano($0) }
         try? engine.start()
     }
 
+    /// Piano tones by MIDI note, rendered on first use.
+    private var tones: [Int: AVAudioPCMBuffer] = [:]
+
+    func tone(midi: Int) -> AVAudioPCMBuffer? {
+        if let buffer = tones[midi] { return buffer }
+        let buffer = piano(440 * pow(2, Double(midi - 69) / 12))
+        tones[midi] = buffer
+        return buffer
+    }
+
+    /// A soft electric-piano tone: a few decaying harmonics with a quick attack.
+    private func piano(_ frequency: Double) -> AVAudioPCMBuffer? {
+        makeBuffer(duration: 0.7) { t in
+            let attack = min(1, t / 0.006)
+            let body: Double = sin(2 * .pi * frequency * t) * exp(-t / 0.35)
+                + 0.35 * sin(2 * .pi * frequency * 2 * t) * exp(-t / 0.18)
+                + 0.12 * sin(2 * .pi * frequency * 3 * t) * exp(-t / 0.09)
+            return attack * body * 0.32
+        }
+    }
+
+    /// Audio calls run here, not on the main thread: stopping a player waits on the audio thread,
+    /// which could otherwise hold up a frame.
+    private let queue = DispatchQueue(label: "Looping.Sound", qos: .userInteractive)
+
     func play(_ buffer: AVAudioPCMBuffer?) {
         guard let buffer else { return }
-        if !engine.isRunning { try? engine.start() }
-        guard engine.isRunning else { return }
-        let player = players[nextPlayer]
+        let job = PlayJob(engine: engine, player: players[nextPlayer], buffer: buffer)
         nextPlayer = (nextPlayer + 1) % players.count
-        // Interrupt whatever this player had queued so a sound is never late.
-        player.stop()
-        player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
-        player.play()
+        queue.async { job.run() }
     }
 
     // MARK: Synthesis
@@ -166,13 +193,29 @@ private final class SoundEngine {
                 let index = min(Int(t / 0.22), steps.count - 1)
                 return Self.bell(steps[index], t - Double(index) * 0.22) * 0.32
             }
+        case .bonus:
+            return makeBuffer(duration: 0.34) { t in
+                let steps = [1_318.5, 1_568.0, 2_093.0]  // E6 G6 C7, fast
+                let index = min(Int(t / 0.055), steps.count - 1)
+                return Self.bell(steps[index], t - Double(index) * 0.055) * 0.24
+            }
+        case .streak:
+            return makeBuffer(duration: 0.75) { t in
+                // "Da-da-DAA": two short G5s, then a held C6 with a fifth above it.
+                if t < 0.2 {
+                    let local = t.truncatingRemainder(dividingBy: 0.1)
+                    return Self.bell(783.99, local) * 0.3
+                }
+                let local = t - 0.2
+                return (Self.bell(1_046.5, local, decay: 0.25) + 0.5 * Self.bell(1_568.0, local, decay: 0.25)) * 0.24
+            }
         }
     }
 
     /// A struck tone with a quick attack and a soft overtone.
-    private static func bell(_ frequency: Double, _ t: Double) -> Double {
+    private static func bell(_ frequency: Double, _ t: Double, decay: Double = 0.12) -> Double {
         let attack = min(1, t / 0.004)
-        return attack * (sin(2 * .pi * frequency * t) + 0.3 * sin(2 * .pi * frequency * 2.01 * t)) * exp(-t / 0.12)
+        return attack * (sin(2 * .pi * frequency * t) + 0.3 * sin(2 * .pi * frequency * 2.01 * t)) * exp(-t / decay)
     }
 
     private func makeBuffer(duration: Double, _ sample: (Double) -> Double) -> AVAudioPCMBuffer? {
@@ -203,5 +246,22 @@ private struct NoiseSource {
         state ^= state >> 17
         state ^= state << 5
         return Double(state) / Double(UInt32.max) * 2 - 1
+    }
+}
+
+/// One sound to start on the audio queue. The engine, player and buffer are only touched there
+/// once handed over (each player plays one sound at a time, in order).
+private nonisolated struct PlayJob: @unchecked Sendable {
+    let engine: AVAudioEngine
+    let player: AVAudioPlayerNode
+    let buffer: AVAudioPCMBuffer
+
+    func run() {
+        if !engine.isRunning { try? engine.start() }
+        guard engine.isRunning else { return }
+        // Interrupt whatever this player had queued so a sound is never late.
+        player.stop()
+        player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+        player.play()
     }
 }

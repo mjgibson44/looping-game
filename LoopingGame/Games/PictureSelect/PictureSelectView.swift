@@ -32,6 +32,7 @@ struct PictureSelectView: View {
                         }
                     }
                 }
+                .miniGamePlayArea()
                 .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
