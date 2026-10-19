@@ -67,8 +67,8 @@ struct LedgesView: View {
 
     /// Columns visible across the board, and where the car's front bumper is (in columns from the
     /// left edge): the moment an edge reaches it is the moment the heights must match.
-    private static let visibleColumns = 2.6
-    private static let playerColumns = 0.75
+    private static let visibleColumns = 2.1
+    private static let playerColumns = 0.6
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let puzzle = model.puzzle
@@ -106,7 +106,7 @@ struct LedgesView: View {
         }
 
         drawCar(in: &context, frontX: playerX, groundY: y(model.drawnHeight(of: model.column)),
-                height: min(levelHeight * 0.75, columnWidth * 0.32))
+                height: min(levelHeight * 0.75, columnWidth * 0.25))
     }
 
     /// A flat side-on car driving right along your platform, its front bumper at `frontX`: a body,
