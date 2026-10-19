@@ -19,7 +19,9 @@ struct LedgesPuzzle: Equatable {
 
 enum LedgesTuning {
     /// Seconds on the first column before its edge arrives.
-    static let leadIn = 0.9
+    static let leadIn = 0.5
+    /// Edges at the start where the next column is already level, so there's a moment to get ready.
+    static let freeEdges = 2
     /// Seconds after stepping onto the last column before the round is won.
     static let finishTail = 0.3
     /// Seconds the platform takes to slide to a new level (drawing only).
@@ -29,6 +31,7 @@ enum LedgesTuning {
 enum LedgesGenerator {
     struct Settings: Equatable {
         let levels: Int
+        /// Columns after the free lead-up (the course has `freeEdges` more).
         let columns: Int
         let columnTime: Double
         /// Largest change in height from one column to the next.
@@ -58,11 +61,12 @@ enum LedgesGenerator {
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> LedgesPuzzle {
         let s = settings(difficulty: difficulty)
-        var heights = [Int.random(in: 1..<(s.levels - 1), using: &rng)]
-        for index in 1..<s.columns {
+        // A level lead-up, then the course proper.
+        var heights = Array(repeating: Int.random(in: 1..<(s.levels - 1), using: &rng), count: LedgesTuning.freeEdges + 1)
+        for index in heights.count..<(s.columns + LedgesTuning.freeEdges) {
             let previous = heights[index - 1]
-            // The first edge always needs a move, so standing still never wins.
-            if index > 1, rng.chance(s.sameChance) {
+            // The first edge after the lead-up always needs a move, so standing still never wins.
+            if index > LedgesTuning.freeEdges + 1, rng.chance(s.sameChance) {
                 heights.append(previous)
                 continue
             }

@@ -44,10 +44,12 @@ struct LedgesTests {
         var changes = 0
         for seed in UInt64(0)..<200 {
             let p = puzzle(seed: seed, tier: tier)
-            #expect(p.heights.count == settings.columns && p.levels == settings.levels)
+            let free = LedgesTuning.freeEdges
+            #expect(p.heights.count == settings.columns + free && p.levels == settings.levels)
             #expect(p.heights.allSatisfy { (0..<p.levels).contains($0) })
-            #expect(p.heights[1] != p.heights[0], "the first edge needs a move")
-            for (a, b) in zip(p.heights, p.heights.dropFirst()) {
+            #expect(p.heights.prefix(free + 1).allSatisfy { $0 == p.heights[0] }, "a level lead-up")
+            #expect(p.heights[free + 1] != p.heights[free], "the first edge after the lead-up needs a move")
+            for (a, b) in zip(p.heights.dropFirst(free), p.heights.dropFirst(free + 1)) {
                 #expect(abs(b - a) <= settings.maxStep)
                 if a != b { changes += 1 }
             }
@@ -86,12 +88,12 @@ struct LedgesTests {
     }
 
     @Test(arguments: tiers)
-    func standingStillCrashesAtTheFirstEdge(tier: Tier) {
+    func standingStillCrashesAtTheFirstEdgeAfterTheLeadUp(tier: Tier) {
         var model = LedgesModel(puzzle: puzzle(seed: 3, tier: tier))
         advance(&model, to: 10)
         #expect(model.outcome == .lost)
-        #expect(model.crashedEdge == 0)
-        #expect(model.time >= model.puzzle.edgeTime(after: 0))
+        #expect(model.crashedEdge == LedgesTuning.freeEdges, "the lead-up needs nothing")
+        #expect(model.time >= model.puzzle.edgeTime(after: LedgesTuning.freeEdges))
     }
 
     @Test func movingIsClampedAndStopsWhenTheRoundEnds() {
