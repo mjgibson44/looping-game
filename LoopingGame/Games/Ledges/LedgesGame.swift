@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum LedgesGame {
-    /// Rounds last at most about 6.8 s, so the reward stays 3 s ahead of them.
+    /// Rounds last at most about 7 s, so the reward stays 3 s ahead of them.
     static let descriptor = MiniGameDescriptor(
         id: .ledges,
         title: "Ledges",

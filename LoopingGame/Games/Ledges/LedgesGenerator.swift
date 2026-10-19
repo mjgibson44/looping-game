@@ -46,12 +46,12 @@ enum LedgesGenerator {
     static func settings(for tier: Tier) -> Settings {
         //               levels  columns  seconds/column  max step  same
         tier.pick(
-            /* tier 1 */ Settings(levels: 4, columns: 8, columnTime: 0.75, maxStep: 1, sameChance: 0.25),
-            /* tier 2 */ Settings(levels: 4, columns: 9, columnTime: 0.66, maxStep: 2, sameChance: 0.2),
-            /* tier 3 */ Settings(levels: 5, columns: 10, columnTime: 0.6, maxStep: 2, sameChance: 0.2),
-            /* tier 4 */ Settings(levels: 5, columns: 11, columnTime: 0.54, maxStep: 2, sameChance: 0.15),
-            /* tier 5 */ Settings(levels: 6, columns: 12, columnTime: 0.49, maxStep: 3, sameChance: 0.15),
-            /* tier 6 */ Settings(levels: 6, columns: 13, columnTime: 0.45, maxStep: 3, sameChance: 0.1)
+            /* tier 1 */ Settings(levels: 5, columns: 9, columnTime: 0.6, maxStep: 2, sameChance: 0.15),
+            /* tier 2 */ Settings(levels: 5, columns: 10, columnTime: 0.56, maxStep: 2, sameChance: 0.15),
+            /* tier 3 */ Settings(levels: 5, columns: 10, columnTime: 0.53, maxStep: 2, sameChance: 0.12),
+            /* tier 4 */ Settings(levels: 6, columns: 11, columnTime: 0.5, maxStep: 3, sameChance: 0.12),
+            /* tier 5 */ Settings(levels: 6, columns: 12, columnTime: 0.47, maxStep: 3, sameChance: 0.1),
+            /* tier 6 */ Settings(levels: 6, columns: 13, columnTime: 0.44, maxStep: 3, sameChance: 0.08)
         )
     }
 

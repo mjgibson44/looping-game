@@ -35,7 +35,7 @@ struct LedgesTests {
             #expect(harder.levels >= easier.levels)
             #expect(harder.maxStep >= easier.maxStep)
         }
-        #expect(rows.map(\.maxStep) == [1, 2, 2, 2, 3, 3])
+        #expect(rows.map(\.maxStep) == [2, 2, 2, 3, 3, 3])
     }
 
     @Test(arguments: tiers)
