@@ -92,12 +92,23 @@ struct JumperView: View {
 
         // Ground (with gaps for pits and the pillars in them), with a dashed guide that scrolls to show
         // the speed.
-        let pits = obstacles.indices.filter { obstacles[$0].kind == .pit || isPillar($0) }.map { obstacles[$0] }
-        var ground = Path(CGRect(x: 0, y: groundY, width: size.width, height: size.height - groundY))
-        for pit in pits {
+        // Only the gaps on screen matter. The ground is drawn as plain rectangles between them: path
+        // boolean operations are too slow to run every frame.
+        let pits = obstacles.indices
+            .filter { (obstacles[$0].kind == .pit || isPillar($0))
+                && obstacles[$0].x - scroll < t.viewWidth + 1 && obstacles[$0].x + obstacles[$0].width - scroll > -1 }
+            .map { obstacles[$0] }
+        var ground = Path()
+        var groundStart: CGFloat = 0
+        for pit in pits.sorted(by: { $0.x < $1.x }) {
             let left = CGFloat(pit.x - scroll) * s
-            ground = ground.subtracting(Path(CGRect(x: left, y: groundY, width: CGFloat(pit.width) * s,
-                                                    height: size.height - groundY)))
+            if left > groundStart {
+                ground.addRect(CGRect(x: groundStart, y: groundY, width: left - groundStart, height: size.height - groundY))
+            }
+            groundStart = max(groundStart, left + CGFloat(pit.width) * s)
+        }
+        if groundStart < size.width {
+            ground.addRect(CGRect(x: groundStart, y: groundY, width: size.width - groundStart, height: size.height - groundY))
         }
         context.fill(ground, with: .color(Theme.surfaceStrong))
         var ticks = Path()
