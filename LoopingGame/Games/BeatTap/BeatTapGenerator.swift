@@ -4,9 +4,8 @@ import Foundation
 /// it can be tapped anywhere on it while it's on screen.
 struct BeatTapNote: Equatable {
     let time: Double
+    /// Also the note it plays when hit: `BeatTapChart.laneNotes[lane]`.
     let lane: Int
-    /// The piano key it plays when hit (`Sound.note`). Higher notes sit in lanes further right.
-    let pitch: Int
     /// The one bonus note, worth extra seconds when hit.
     let isGold: Bool
 }
@@ -14,6 +13,8 @@ struct BeatTapNote: Equatable {
 /// A short song: notes sorted by time (then lane), plus how it plays.
 struct BeatTapChart: Equatable {
     static let laneCount = 4
+    /// Each lane plays one note of a D major 7th chord, low to high: D4, F♯4, A4, C♯5 (MIDI).
+    static let laneNotes = [62, 66, 69, 73]
 
     let notes: [BeatTapNote]
     /// Seconds a point takes to scroll from the top of the lanes to the bottom.
@@ -53,8 +54,6 @@ enum BeatTapGenerator {
     static let leadIn: Double = 0.3
     /// Two notes in the same lane are at least this far apart, so a lane is never hammered.
     static let minSameLaneGap: Double = 0.3
-    /// Pitches run up an octave of the scale (C4...C5); two per lane.
-    static let pitchRange = 0...7
 
     // MARK: - Tuning table (one row per difficulty tier)
 
@@ -77,12 +76,8 @@ enum BeatTapGenerator {
         settings(for: Tier(difficulty: difficulty))
     }
 
-    static func lane(forPitch pitch: Int) -> Int {
-        min(BeatTapChart.laneCount - 1, max(0, pitch / 2))
-    }
-
-    /// A melody on a steady rhythm: a random walk up and down the scale that ends on C, with some
-    /// rests and (on higher tiers) a harmony note a fifth away in another lane.
+    /// A melody on a steady rhythm: a random walk across the chord's lanes that ends on D, with some
+    /// rests and (on higher tiers) a harmony note a fifth away (D with A, F♯ with C♯).
     static func make(difficulty: Double, rng: inout SeededRNG) -> BeatTapChart {
         let s = settings(difficulty: difficulty)
         let tileLength = s.beat * tileFraction
@@ -93,16 +88,17 @@ enum BeatTapGenerator {
 
         var notes: [BeatTapNote] = []
         var laneFreeAt = Array(repeating: -Double.infinity, count: BeatTapChart.laneCount)
-        var pitch = Int.random(in: 2...5, using: &rng)
+        let lanes = 0..<BeatTapChart.laneCount
+        var lane = Int.random(in: 1...2, using: &rng)
         var restsInARow = 0
         let steps = [-2, -1, -1, 0, 1, 1, 2]
 
-        func fits(_ p: Int, at time: Double) -> Bool {
-            pitchRange.contains(p) && time >= laneFreeAt[lane(forPitch: p)]
+        func fits(_ l: Int, at time: Double) -> Bool {
+            lanes.contains(l) && time >= laneFreeAt[l]
         }
-        func place(_ p: Int, at time: Double) {
-            notes.append(BeatTapNote(time: time, lane: lane(forPitch: p), pitch: p, isGold: false))
-            laneFreeAt[lane(forPitch: p)] = time + minSameLaneGap
+        func place(_ l: Int, at time: Double) {
+            notes.append(BeatTapNote(time: time, lane: l, isGold: false))
+            laneFreeAt[l] = time + minSameLaneGap
         }
 
         for slot in 0..<slotCount {
@@ -112,23 +108,24 @@ enum BeatTapGenerator {
                 restsInARow += 1
                 continue
             }
-            // Next melody note: a small step, reflected off the ends of the range. The last note
-            // resolves to C when its lane is free.
+            // Next melody note: a small step, reflected off the outer lanes. The last note resolves
+            // to D when its lane is free.
+            let top = lanes.upperBound - 1
             var candidates = steps.shuffled(using: &rng).map { step -> Int in
-                let p = pitch + step
-                return p < pitchRange.lowerBound ? -p : (p > pitchRange.upperBound ? 2 * pitchRange.upperBound - p : p)
+                let l = lane + step
+                return l < 0 ? -l : (l > top ? 2 * top - l : l)
             }
-            if isLast { candidates.insert(pitch <= 3 ? 0 : 7, at: 0) }
-            if isFirst { candidates.insert(pitch, at: 0) }
+            if isLast { candidates.insert(0, at: 0) }
+            if isFirst { candidates.insert(lane, at: 0) }
             guard let next = candidates.first(where: { fits($0, at: time) }) else {
                 restsInARow += 1
                 continue
             }
-            pitch = next
+            lane = next
             restsInARow = 0
             place(next, at: time)
             if !isFirst, rng.chance(s.chordChance) {
-                let harmony = next < 4 ? next + 4 : next - 4
+                let harmony = (next + 2) % BeatTapChart.laneCount
                 if fits(harmony, at: time) { place(harmony, at: time) }
             }
         }
@@ -142,7 +139,7 @@ enum BeatTapGenerator {
         }
         if let gold = middle.randomElement(using: &rng) {
             let note = notes[gold]
-            notes[gold] = BeatTapNote(time: note.time, lane: note.lane, pitch: note.pitch, isGold: true)
+            notes[gold] = BeatTapNote(time: note.time, lane: note.lane, isGold: true)
         }
         return BeatTapChart(notes: notes, lookAhead: s.lookAhead, tileLength: tileLength, hearts: s.hearts,
                             beat: s.beat, firstBeat: firstTime)

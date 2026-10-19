@@ -53,6 +53,18 @@ enum Sound {
         SoundEngine.shared.play(SoundEngine.shared.notes[index])
     }
 
+    /// Plays the piano tone for MIDI note `midi` (60 = C4, 61 = C♯4, ...), any key including the
+    /// sharps. Each tone is rendered the first time it's asked for; `prepareTones` renders ahead.
+    static func tone(midi: Int) {
+        guard isEnabled else { return }
+        SoundEngine.shared.play(SoundEngine.shared.tone(midi: midi))
+    }
+
+    /// Renders these MIDI notes now, so the first `tone(midi:)` of each is on time.
+    static func prepareTones(_ midiNotes: [Int]) {
+        for midi in midiNotes { _ = SoundEngine.shared.tone(midi: midi) }
+    }
+
     /// Starts the audio engine early so the first sound isn't late. Safe to call more than once.
     static func prepare() {
         _ = SoundEngine.shared
@@ -91,17 +103,29 @@ private final class SoundEngine {
         for effect in Sound.Effect.allCases {
             effects[effect] = render(effect)
         }
-        notes = Self.noteFrequencies.map { frequency in
-            makeBuffer(duration: 0.7) { t in
-                // A soft electric-piano tone: a few decaying harmonics with a quick attack.
-                let attack = min(1, t / 0.006)
-                let body: Double = sin(2 * .pi * frequency * t) * exp(-t / 0.35)
-                    + 0.35 * sin(2 * .pi * frequency * 2 * t) * exp(-t / 0.18)
-                    + 0.12 * sin(2 * .pi * frequency * 3 * t) * exp(-t / 0.09)
-                return attack * body * 0.32
-            }
-        }
+        notes = Self.noteFrequencies.map { piano($0) }
         try? engine.start()
+    }
+
+    /// Piano tones by MIDI note, rendered on first use.
+    private var tones: [Int: AVAudioPCMBuffer] = [:]
+
+    func tone(midi: Int) -> AVAudioPCMBuffer? {
+        if let buffer = tones[midi] { return buffer }
+        let buffer = piano(440 * pow(2, Double(midi - 69) / 12))
+        tones[midi] = buffer
+        return buffer
+    }
+
+    /// A soft electric-piano tone: a few decaying harmonics with a quick attack.
+    private func piano(_ frequency: Double) -> AVAudioPCMBuffer? {
+        makeBuffer(duration: 0.7) { t in
+            let attack = min(1, t / 0.006)
+            let body: Double = sin(2 * .pi * frequency * t) * exp(-t / 0.35)
+                + 0.35 * sin(2 * .pi * frequency * 2 * t) * exp(-t / 0.18)
+                + 0.12 * sin(2 * .pi * frequency * 3 * t) * exp(-t / 0.09)
+            return attack * body * 0.32
+        }
     }
 
     func play(_ buffer: AVAudioPCMBuffer?) {

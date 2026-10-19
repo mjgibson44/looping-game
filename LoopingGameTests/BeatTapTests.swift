@@ -69,8 +69,6 @@ struct BeatTapTests {
             #expect(c.notes.filter(\.isGold).count == 1)
             for note in c.notes {
                 #expect((0..<BeatTapChart.laneCount).contains(note.lane))
-                #expect(BeatTapGenerator.pitchRange.contains(note.pitch))
-                #expect(note.lane == BeatTapGenerator.lane(forPitch: note.pitch))
             }
             // At most two notes at once, in different lanes; the gold note is never in a chord.
             let byTime = Dictionary(grouping: c.notes, by: \.time)
