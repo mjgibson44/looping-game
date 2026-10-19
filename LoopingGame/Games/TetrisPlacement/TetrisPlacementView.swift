@@ -102,21 +102,6 @@ struct TetrisPlacementView: View {
 
         guard let piece = model.current, model.outcome == .playing else { return }
 
-        // While aiming, tint the empty cells under the piece: in each of its columns, from the top
-        // of the stack up to the piece or the top of the well, whichever is lower.
-        if model.landingY != nil {
-            var lane = Path()
-            let pieceRow = Int(model.pieceY.rounded(.down))
-            for dx in 0..<piece.width {
-                let column = model.x + dx
-                let bottom = min(pieceRow + piece.columnSpan(dx).bottom, TetrisPuzzle.dangerRow)
-                for y in model.board.columnHeight(column)..<max(model.board.columnHeight(column), bottom) {
-                    lane.addPath(block(rect(column, Double(y))))
-                }
-            }
-            context.fill(lane, with: .color(Theme.accent.opacity(0.3)))
-        }
-
         var active = Path()
         for cellOffset in piece.cells {
             active.addPath(block(rect(model.x + cellOffset.x, model.pieceY + Double(cellOffset.y))))
