@@ -15,13 +15,13 @@ struct SpaceshipDefenseView: View {
     var body: some View {
         MiniGameScaffold(headline: "Defend the ship") {
             VStack(spacing: 14) {
-                progress
-                GeometryReader { proxy in
-                    let side = min(proxy.size.width, proxy.size.height)
+                VStack(spacing: 14) {
+                    progress
+                        .miniGamePlayArea()
                     Canvas { context, size in draw(in: &context, size: size) }
-                        .frame(width: side, height: side)
-                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .aspectRatio(1, contentMode: .fit)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 SpaceshipTurnSlider(aim: model.aim) { model.turn(by: $0) }
             }
         }
@@ -29,6 +29,9 @@ struct SpaceshipDefenseView: View {
             model.step(dt: dt)
         }
         .onChange(of: model.destroyed) { _, _ in Haptics.tap() }
+        .onChange(of: model.bonusEarned) { _, earned in
+            if earned { ctx.bonus(SpaceshipDefensePuzzle.bonusSeconds) }
+        }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
@@ -94,6 +97,21 @@ struct SpaceshipDefenseView: View {
             context.fill(rock, with: .color(Theme.ink))
         }
 
+        // The bonus rock: small, in the bonus colour, drifting across a top corner.
+        if let p = model.bonusPosition, let bonus = model.puzzle.bonus {
+            let n = bonus.shape.count
+            let spin = (model.bonusAge ?? 0) * 1.5 * bonus.direction
+            var rock = Path()
+            for i in 0..<n {
+                let a = spin + Double(i) / Double(n) * 2 * .pi
+                let r = SpaceshipDefensePuzzle.bonusRadius * bonus.shape[i]
+                let v = point(p.x + cos(a) * r, p.y + sin(a) * r)
+                if i == 0 { rock.move(to: v) } else { rock.addLine(to: v) }
+            }
+            rock.closeSubpath()
+            context.fill(rock, with: .color(Theme.warning))
+        }
+
         // Bullets, at their collision radius.
         let bulletR = CGFloat(SpaceshipDefensePuzzle.bulletRadius) * scale
         for bullet in model.bullets {
@@ -105,9 +123,16 @@ struct SpaceshipDefenseView: View {
             let progress = min(max(explosion.age / SpaceshipDefenseModel.explosionDuration, 0), 1)
             let isShip = explosion.x == 0 && explosion.y == 0
             let r = CGFloat(explosion.size * (1 + 0.8 * progress)) * scale
+            let color = isShip ? Theme.failure : explosion.bonus ? Theme.warning : Theme.ink
             context.stroke(disc(point(explosion.x, explosion.y), r),
-                           with: .color((isShip ? Theme.failure : Theme.ink).opacity(1 - progress)),
+                           with: .color(color.opacity(1 - progress)),
                            lineWidth: line)
+            if explosion.bonus {
+                let label = Text("+\(Int(SpaceshipDefensePuzzle.bonusSeconds))")
+                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Theme.warning.opacity(1 - progress))
+                context.draw(label, at: point(explosion.x * 0.86, explosion.y * 0.86))
+            }
         }
 
         // Ship: an arrowhead inside its collision radius, nose where the bullets leave.

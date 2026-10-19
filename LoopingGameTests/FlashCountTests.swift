@@ -3,7 +3,7 @@ import Testing
 @testable import LoopingGame
 
 struct FlashCountTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1]  // one per tier
     static let dt = 1.0 / 120
     static let seedCount: UInt64 = 400
 
@@ -37,11 +37,13 @@ struct FlashCountTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { FlashCountGenerator.parameters(difficulty: $0.difficulty) }
-        #expect(rows.map(\.targets) == [4...8, 6...10, 6...10, 7...11])
-        #expect(rows.map(\.distractors) == [0...0, 0...0, 3...5, 4...6])
-        #expect(rows.map(\.distractorKinds) == [0, 0, 2, 3])
-        #expect(rows.map(\.flashDuration) == [1.3, 1.0, 0.9, 0.8])
-        let rules: [FlashCountGenerator.ColorRule] = [.mixed, .mixed, .targetColorReserved, .targetColorShared]
+        #expect(rows.map(\.targets) == [4...8, 6...10, 6...10, 7...11, 7...11, 7...11])
+        #expect(rows.map(\.distractors) == [0...0, 0...0, 3...5, 4...6, 5...7, 6...8])
+        #expect(rows.map(\.distractorKinds) == [0, 0, 2, 3, 3, 4])
+        #expect(rows.map(\.flashDuration) == [1.3, 1.0, 0.9, 0.8, 0.75, 0.7])
+        let rules: [FlashCountGenerator.ColorRule] = [
+            .mixed, .mixed, .targetColorReserved, .targetColorShared, .targetColorShared, .targetColorShared,
+        ]
         #expect(rows.map(\.colorRule) == rules)
         for row in rows {
             #expect(row.radius.lowerBound >= 0.05)  // about 17pt on an iPhone SE
@@ -108,6 +110,16 @@ struct FlashCountTests {
             #expect(!puzzle(seed: seed, difficulty: Tier.two.difficulty).hasDistractors)
             #expect(puzzle(seed: seed, difficulty: Tier.three.difficulty).hasDistractors)
             #expect(puzzle(seed: seed, difficulty: Tier.four.difficulty).hasDistractors)
+            #expect(puzzle(seed: seed, difficulty: Tier.six.difficulty).hasDistractors)
+        }
+    }
+
+    @Test func timedPhasesFitInsideTheReward() {
+        // Lead-in, flash and win beat are fixed; only typing the answer is up to the player.
+        for tier in Tier.allCases {
+            let flash = FlashCountGenerator.parameters(difficulty: tier.difficulty).flashDuration
+            let fixed = FlashCountModel.leadInDuration + flash + FlashCountModel.winRevealDuration
+            #expect(fixed <= FlashCountGame.descriptor.reward - 3, "tier \(tier.rawValue)")
         }
     }
 
@@ -120,7 +132,7 @@ struct FlashCountTests {
             targetKinds.insert(easy.targetKind)
             if Set(easy.items.map(\.color)).count > 1 { sawMixedColours = true }
 
-            let hard = puzzle(seed: seed, difficulty: Tier.four.difficulty)
+            let hard = puzzle(seed: seed, difficulty: Tier.six.difficulty)
             for item in hard.items where item.kind != hard.targetKind {
                 if item.color == hard.targetColor { sharedDistractors += 1 } else { otherDistractors += 1 }
             }

@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct PathfinderTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1]  // one per tier
 
     private func puzzle(seed: UInt64, difficulty: Double) -> PathfinderPuzzle {
         var rng = SeededRNG(seed: seed)
@@ -40,11 +40,11 @@ struct PathfinderTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { PathfinderGenerator.settings(for: $0) }
-        #expect(rows.map(\.columns) == [5, 6, 6, 7])
-        #expect(rows.map(\.rows) == [6, 7, 8, 8])
-        #expect(rows.map(\.slack) == [4, 3, 2, 2])
-        #expect(rows.map(\.minTurns) == [2, 3, 4, 5])
-        #expect(rows.map { $0.startHeadings.contains(.up) } == [true, true, false, false])
+        #expect(rows.map(\.columns) == [5, 6, 6, 7, 7, 8])
+        #expect(rows.map(\.rows) == [6, 7, 8, 8, 9, 9])
+        #expect(rows.map(\.slack) == [4, 3, 2, 2, 1, 1])
+        #expect(rows.map(\.minTurns) == [2, 3, 4, 5, 6, 7])
+        #expect(rows.map { $0.startHeadings.contains(.up) } == [true, true, false, false, false, false])
     }
 
     @Test(arguments: difficulties)
@@ -71,6 +71,7 @@ struct PathfinderTests {
             }
             #expect(model.outcome == .won, "seed \(seed) d \(difficulty)")
             #expect(model.movesLeft == settings.slack)
+            #expect(model.madePar && model.canMakePar, "the shortest route makes par")
         }
     }
 
@@ -107,6 +108,31 @@ struct PathfinderTests {
         model.move(.left)
         #expect(model.outcome == .lost)
         #expect(model.loss == .outOfMoves)
+    }
+
+    @Test func parNeedsTheFewestMoves() {
+        // Straight up is par (3). A detour still wins, but loses the bonus as soon as it starts.
+        var straight = PathfinderModel(puzzle: openGrid())
+        for _ in 0..<3 { straight.move(.forward) }
+        #expect(straight.outcome == .won && straight.madePar)
+
+        var detour = PathfinderModel(puzzle: openGrid())
+        detour.move(.forward)
+        #expect(detour.canMakePar)
+        detour.move(.left)
+        #expect(!detour.canMakePar)
+        detour.move(.right)
+        detour.move(.right)
+        detour.move(.left)
+        #expect(detour.outcome == .won)
+        #expect(!detour.madePar)
+    }
+
+    @Test func parIsReportedOnlyOnAWin() {
+        var model = PathfinderModel(puzzle: openGrid(rocks: [Cell(column: 1, row: 2)]))
+        model.move(.forward)
+        #expect(model.outcome == .lost)
+        #expect(!model.madePar && !model.canMakePar)
     }
 
     @Test func reachingTheGoalWinsAndFreezes() {

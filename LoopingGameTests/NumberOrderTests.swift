@@ -3,7 +3,7 @@ import Testing
 @testable import LoopingGame
 
 struct NumberOrderTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1]  // one per tier
 
     private func puzzle(seed: UInt64, difficulty: Double) -> NumberOrderPuzzle {
         var rng = SeededRNG(seed: seed)
@@ -32,11 +32,12 @@ struct NumberOrderTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { NumberOrderGenerator.settings(for: $0) }
-        #expect(rows.map(\.count) == [5, 6, 6, 7])
-        #expect(rows.map(\.minNegatives) == [0, 2, 2, 2])
-        #expect(rows.map(\.fractions) == [0, 0, 2, 2])
-        #expect(rows.map(\.decimals) == [0, 0, 0, 2])
-        #expect(rows.map(\.speed) == [0.1, 0.13, 0.15, 0.18])
+        #expect(rows.map(\.count) == [5, 6, 6, 7, 7, 8])
+        #expect(rows.map(\.minNegatives) == [0, 2, 2, 2, 3, 3])
+        #expect(rows.map(\.fractions) == [0, 0, 2, 2, 3, 3])
+        #expect(rows.map(\.decimals) == [0, 0, 0, 2, 2, 3])
+        #expect(rows.map(\.speed) == [0.1, 0.13, 0.15, 0.18, 0.2, 0.22])
+        #expect(rows.map(\.minGap) == rows.map(\.minGap).sorted(by: >), "values get closer together")
     }
 
     @Test(arguments: difficulties)
@@ -78,7 +79,7 @@ struct NumberOrderTests {
     }
 
     @Test func higherTiersUseFractionsAndDecimals() {
-        let top = puzzle(seed: 1, difficulty: Tier.four.difficulty)
+        let top = puzzle(seed: 1, difficulty: Tier.six.difficulty)
         #expect(top.items.contains { $0.value.style == .fraction })
         #expect(top.items.contains { $0.value.style == .decimal })
         let bottom = puzzle(seed: 1, difficulty: Tier.one.difficulty)

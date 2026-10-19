@@ -3,7 +3,7 @@ import Testing
 @testable import LoopingGame
 
 struct BaseballTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1]  // one per tier
     static let dt = 1.0 / 120
 
     private func puzzle(seed: UInt64, difficulty: Double) -> BaseballPuzzle {
@@ -34,10 +34,11 @@ struct BaseballTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { BaseballGenerator.settings(for: $0) }
-        #expect(rows.map(\.hitsNeeded) == [1, 1, 1, 1])
-        #expect(rows.map(\.window) == [0.05, 0.044, 0.038, 0.034])
-        #expect(rows.map(\.changeupChance) == [0, 0.3, 0.35, 0.4])
-        #expect(rows.map(\.curveChance) == [0, 0, 0.3, 0.4])
+        #expect(rows.map(\.hitsNeeded) == [1, 1, 1, 1, 1, 1])
+        #expect(rows.map(\.window) == [0.05, 0.044, 0.038, 0.034, 0.031, 0.028])
+        #expect(rows.map(\.changeupChance) == [0, 0.3, 0.35, 0.4, 0.45, 0.5])
+        #expect(rows.map(\.curveChance) == [0, 0, 0.3, 0.4, 0.45, 0.5])
+        #expect(rows.map(\.fastball.upperBound) == rows.map(\.fastball.upperBound).sorted(by: >), "pitches get faster")
     }
 
     @Test(arguments: difficulties)
@@ -65,7 +66,7 @@ struct BaseballTests {
 
     @Test func tier1PitchesAreStraightFastballs() {
         for seed in UInt64(0)..<100 {
-            #expect(puzzle(seed: seed, difficulty: 0.35).pitches.allSatisfy { $0.kind == .fastball })
+            #expect(puzzle(seed: seed, difficulty: Tier.one.difficulty).pitches.allSatisfy { $0.kind == .fastball })
         }
     }
 
@@ -176,6 +177,60 @@ struct BaseballTests {
         model.swing()
         model.step(dt: BaseballModel.contactDelay)
         #expect(abs(model.batAngle) < 1e-9)
+    }
+
+    @Test func perfectContactGoesDownTheMiddle() {
+        let p = puzzle(seed: 2, difficulty: Tier.one.difficulty)
+        let perfect = play(p)
+        #expect(perfect.outcome == .won)
+        #expect(perfect.hitDownTheMiddle)
+        // Half the fair window off still hits fair, but wide of the cone.
+        let pulled = play(p, offset: -p.window * 0.5)
+        #expect(pulled.outcome == .won)
+        #expect(!pulled.hitDownTheMiddle)
+    }
+
+    @Test func middleConeIsANarrowPartOfFairTerritory() {
+        #expect(BaseballModel.middleConeAngle < BaseballModel.foulLineAngle / 3)
+        #expect(BaseballModel.isDownTheMiddle(timing: 0))
+        #expect(BaseballModel.isDownTheMiddle(timing: 0.2) && BaseballModel.isDownTheMiddle(timing: -0.2))
+        #expect(!BaseballModel.isDownTheMiddle(timing: 0.3) && !BaseballModel.isDownTheMiddle(timing: -0.3))
+        #expect(!BaseballModel.isDownTheMiddle(timing: 1.5), "fouls never count")
+    }
+
+    @Test func noBonusOnAFoulOrStrike() {
+        let p = puzzle(seed: 2, difficulty: Tier.one.difficulty)
+        var model = BaseballModel(puzzle: p)
+        while model.result == nil {
+            if model.canSwing, model.pitchTime >= model.pitch.arrival - BaseballModel.contactDelay - p.window * 1.5 {
+                model.swing()
+            }
+            model.step(dt: Self.dt)
+        }
+        #expect(!model.hitDownTheMiddle)
+    }
+
+    @Test(arguments: difficulties)
+    func aWinFitsInsideTheReward(difficulty: Double) {
+        // The pitches set the pace. A first-pitch hit, or a hit after one strike, must take at
+        // most the reward less 3 seconds.
+        let budget = BaseballGame.descriptor.reward - 3
+        for seed in UInt64(0)..<300 {
+            let p = puzzle(seed: seed, difficulty: difficulty)
+            #expect(play(p).time <= budget, "seed \(seed)")
+            var model = BaseballModel(puzzle: p)
+            var steps = 0
+            while model.outcome == .playing && steps < 120 * 60 {
+                // Take the first pitch for a called strike, then hit the second.
+                if model.pitchIndex == 1, model.canSwing, model.pitchTime >= model.pitch.arrival - BaseballModel.contactDelay {
+                    model.swing()
+                }
+                model.step(dt: Self.dt)
+                steps += 1
+            }
+            #expect(model.outcome == .won && model.strikes == 1)
+            #expect(model.time <= budget, "seed \(seed) took \(model.time)s")
+        }
     }
 
     @Test func atBatLengthIsReasonable() {
