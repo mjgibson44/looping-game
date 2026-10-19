@@ -63,12 +63,12 @@ enum BeatTapGenerator {
         // tile takes to cross the lanes.
         //               beat  density chords  scroll  hearts
         tier.pick(
-            /* tier 1 */ Settings(beat: 0.34, density: 0.8, chordChance: 0, lookAhead: 1.36, hearts: 5),
-            /* tier 2 */ Settings(beat: 0.3, density: 0.82, chordChance: 0, lookAhead: 1.24, hearts: 5),
-            /* tier 3 */ Settings(beat: 0.27, density: 0.84, chordChance: 0, lookAhead: 1.12, hearts: 4),
-            /* tier 4 */ Settings(beat: 0.24, density: 0.84, chordChance: 0.12, lookAhead: 1.0, hearts: 4),
-            /* tier 5 */ Settings(beat: 0.21, density: 0.86, chordChance: 0.18, lookAhead: 0.9, hearts: 3),
-            /* tier 6 */ Settings(beat: 0.19, density: 0.88, chordChance: 0.24, lookAhead: 0.82, hearts: 3)
+            /* tier 1 */ Settings(beat: 0.31, density: 0.86, chordChance: 0, lookAhead: 1.24, hearts: 4),
+            /* tier 2 */ Settings(beat: 0.27, density: 0.88, chordChance: 0, lookAhead: 1.12, hearts: 4),
+            /* tier 3 */ Settings(beat: 0.24, density: 0.9, chordChance: 0.12, lookAhead: 1.0, hearts: 3),
+            /* tier 4 */ Settings(beat: 0.22, density: 0.9, chordChance: 0.18, lookAhead: 0.92, hearts: 3),
+            /* tier 5 */ Settings(beat: 0.2, density: 0.92, chordChance: 0.24, lookAhead: 0.84, hearts: 3),
+            /* tier 6 */ Settings(beat: 0.18, density: 0.94, chordChance: 0.3, lookAhead: 0.76, hearts: 2)
         )
     }
 

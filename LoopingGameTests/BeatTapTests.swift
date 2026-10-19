@@ -36,8 +36,8 @@ struct BeatTapTests {
             #expect(harder.hearts <= easier.hearts)
             #expect(harder.chordChance >= easier.chordChance)
         }
-        #expect(rows.map(\.hearts) == [5, 5, 4, 4, 3, 3])
-        #expect(rows.prefix(3).allSatisfy { $0.chordChance == 0 }, "no chords before tier 4")
+        #expect(rows.map(\.hearts) == [4, 4, 3, 3, 3, 2])
+        #expect(rows.prefix(2).allSatisfy { $0.chordChance == 0 }, "no chords before tier 3")
     }
 
     @Test func songFitsInsideTheReward() {
@@ -92,7 +92,7 @@ struct BeatTapTests {
             }
             #expect(zip(c.notes, c.notes.dropFirst()).allSatisfy { $0.time <= $1.time }, "sorted by time")
         }
-        if tier >= .four { #expect(chords > 0) } else { #expect(chords == 0) }
+        if tier >= .three { #expect(chords > 0) } else { #expect(chords == 0) }
     }
 
     // MARK: - Model
