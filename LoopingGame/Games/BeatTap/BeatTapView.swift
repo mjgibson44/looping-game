@@ -5,6 +5,8 @@ struct BeatTapView: View {
     let ctx: MiniGameContext
     @State private var model: BeatTapModel
     @State private var reported = false
+    /// Time since the last simulation step, so notes are drawn exactly where they are this frame.
+    @State private var frameLead = 0.0
     @Environment(\.gameLoopPaused) private var isPaused
 
     init(ctx: MiniGameContext) {
@@ -31,7 +33,7 @@ struct BeatTapView: View {
                 }
             }
         }
-        .gameLoop(running: isPlaying) { dt in model.step(dt: dt) }
+        .gameLoop(running: isPlaying, step: { dt in model.step(dt: dt) }, frame: { lead in frameLead = lead })
         .onChange(of: model.misses) { _, _ in Haptics.thud() }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
@@ -90,8 +92,15 @@ struct BeatTapView: View {
     /// Seconds a pad or the hit marker stays lit after a tap.
     private static let flashTime = 0.18
 
+    /// How far a moment of song time has fallen at the drawn time (see `BeatTapModel.fall(of:)`).
+    private func fall(at songTime: Double, now: Double) -> Double {
+        1 - (songTime - now) / model.chart.lookAhead
+    }
+
     private func draw(in context: inout GraphicsContext, layout: BeatTapLayout) {
         let chart = model.chart
+        // The model steps at a fixed rate; drawing at the true time in between keeps the scroll smooth.
+        let now = model.time + (isPlaying ? frameLead : 0)
         context.fill(Path(roundedRect: layout.bounds, cornerRadius: Theme.cornerRadius), with: .color(Theme.surface))
 
         for lane in 0..<BeatTapChart.laneCount {
@@ -119,13 +128,27 @@ struct BeatTapView: View {
                            with: .color(Theme.mutedInk.opacity(0.7)), lineWidth: 1.5)
         }
 
-        // Notes, clipped to the lanes so they slide in from the top and out at the bottom.
+        // Notes and the beat grid, clipped to the lanes so they slide in from the top and out at the bottom.
         context.drawLayer { notes in
             notes.clip(to: Path(layout.lanesArea))
+
+            // One line per beat, a stronger one every bar of four, scrolling with the notes. A note
+            // sits on a line, and the lines cross the hit marker exactly on the beat.
+            let firstVisible = Int(((now - chart.firstBeat - chart.lookAhead * 0.25) / chart.beat).rounded(.down))
+            let lastVisible = Int(((now - chart.firstBeat + chart.lookAhead * 1.1) / chart.beat).rounded(.up))
+            for beat in firstVisible...max(firstVisible, lastVisible) {
+                let y = layout.noteRect(lane: 0, fall: fall(at: chart.firstBeat + Double(beat) * chart.beat, now: now)).midY
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: y))
+                line.addLine(to: CGPoint(x: layout.size.width, y: y))
+                let isBar = beat.isMultiple(of: 4)
+                notes.stroke(line, with: .color(Theme.mutedInk.opacity(isBar ? 0.55 : 0.3)), lineWidth: isBar ? 2 : 1)
+            }
+
             for index in chart.notes.indices {
                 let state = model.states[index]
                 guard state != .hit else { continue }
-                let fall = model.fall(of: index)
+                let fall = fall(at: chart.notes[index].time, now: now)
                 guard fall > -0.2, fall < 1.6 else { continue }
                 let note = chart.notes[index]
                 let rect = layout.noteRect(lane: note.lane, fall: fall)
@@ -160,7 +183,7 @@ private struct BeatTapLayout {
     }
     var padHeight: CGFloat { min(84, size.height * 0.17) }
     var padTop: CGFloat { size.height - Self.inset - padHeight }
-    var noteHeight: CGFloat { min(laneWidth * 0.42, 34) }
+    var noteHeight: CGFloat { min(laneWidth * 0.7, 56) }
     var noteCorner: CGFloat { noteHeight * 0.3 }
     /// Bottom of the lanes, just above the pads.
     var lanesBottom: CGFloat { padTop - Self.gap }

@@ -21,6 +21,9 @@ struct BeatTapChart: Equatable {
     let window: Double
     /// Misses the player can take; the last one loses.
     let hearts: Int
+    /// Seconds between rhythm slots, and when the first slot reaches the hit line: the beat grid.
+    var beat: Double = 0.5
+    var firstBeat: Double = 0
 
     /// When the last note has been judged at the latest (hit or let through).
     var endTime: Double { (notes.last?.time ?? 0) + window }
@@ -134,6 +137,7 @@ enum BeatTapGenerator {
             let note = notes[gold]
             notes[gold] = BeatTapNote(time: note.time, lane: note.lane, pitch: note.pitch, isGold: true)
         }
-        return BeatTapChart(notes: notes, lookAhead: s.lookAhead, window: s.window, hearts: s.hearts)
+        return BeatTapChart(notes: notes, lookAhead: s.lookAhead, window: s.window, hearts: s.hearts,
+                            beat: s.beat, firstBeat: firstTime)
     }
 }
