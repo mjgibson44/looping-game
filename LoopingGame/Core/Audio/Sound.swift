@@ -25,6 +25,10 @@ enum Sound {
         case tierUp
         /// A slow falling phrase for the end of a run.
         case gameOver
+        /// A bright, quick sparkle for a bonus earned inside a game.
+        case bonus
+        /// A short fanfare for every 5 wins in a row.
+        case streak
     }
 
     private static let enabledKey = "soundEnabled"
@@ -166,13 +170,29 @@ private final class SoundEngine {
                 let index = min(Int(t / 0.22), steps.count - 1)
                 return Self.bell(steps[index], t - Double(index) * 0.22) * 0.32
             }
+        case .bonus:
+            return makeBuffer(duration: 0.34) { t in
+                let steps = [1_318.5, 1_568.0, 2_093.0]  // E6 G6 C7, fast
+                let index = min(Int(t / 0.055), steps.count - 1)
+                return Self.bell(steps[index], t - Double(index) * 0.055) * 0.24
+            }
+        case .streak:
+            return makeBuffer(duration: 0.75) { t in
+                // "Da-da-DAA": two short G5s, then a held C6 with a fifth above it.
+                if t < 0.2 {
+                    let local = t.truncatingRemainder(dividingBy: 0.1)
+                    return Self.bell(783.99, local) * 0.3
+                }
+                let local = t - 0.2
+                return (Self.bell(1_046.5, local, decay: 0.25) + 0.5 * Self.bell(1_568.0, local, decay: 0.25)) * 0.24
+            }
         }
     }
 
     /// A struck tone with a quick attack and a soft overtone.
-    private static func bell(_ frequency: Double, _ t: Double) -> Double {
+    private static func bell(_ frequency: Double, _ t: Double, decay: Double = 0.12) -> Double {
         let attack = min(1, t / 0.004)
-        return attack * (sin(2 * .pi * frequency * t) + 0.3 * sin(2 * .pi * frequency * 2.01 * t)) * exp(-t / 0.12)
+        return attack * (sin(2 * .pi * frequency * t) + 0.3 * sin(2 * .pi * frequency * 2.01 * t)) * exp(-t / decay)
     }
 
     private func makeBuffer(duration: Double, _ sample: (Double) -> Double) -> AVAudioPCMBuffer? {

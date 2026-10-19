@@ -9,6 +9,8 @@ struct GameOverView: View {
     let onPlayAgain: () -> Void
     let onExit: () -> Void
 
+    @State private var showsLeaderboard = false
+
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
@@ -30,7 +32,7 @@ struct GameOverView: View {
                 .buttonStyle(.bordered)
                 if GameCenter.shared.isAuthenticated {
                     Button {
-                        GameCenter.shared.showLeaderboard()
+                        showsLeaderboard = true
                     } label: {
                         Image(systemName: "trophy.fill").font(.title3).frame(minHeight: 36)
                     }
@@ -47,6 +49,7 @@ struct GameOverView: View {
             .padding(.vertical, 12)
             .background(.ultraThinMaterial)
         }
+        .sheet(isPresented: $showsLeaderboard) { LeaderboardView() }
     }
 
     private var header: some View {
@@ -73,27 +76,53 @@ struct GameOverView: View {
     }
 }
 
-/// Time left over play time, as a bare line.
+/// Time left over the run. The x-axis runs over play time but is labelled with the score reached,
+/// with a vertical line where each new tier began.
 private struct TimeBankChart: View {
     let history: RunHistory
+
+    /// A few evenly spaced scores to label, so the axis never crowds.
+    private var labelledScores: [RunHistory.ScoreMark] {
+        let marks = history.scoreMarks
+        let final = marks.count - 1
+        guard final > 0 else { return marks }
+        let step = [1, 2, 5, 10, 20, 25, 50, 100, 200].first { final / $0 <= 4 } ?? 500
+        return marks.filter { $0.score % step == 0 }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Time left")
                 .font(.headline)
-            Chart(history.bankSamples) { sample in
-                LineMark(x: .value("Played", sample.playTime), y: .value("Time left", sample.bank))
-                    .foregroundStyle(Theme.accent)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+            Chart {
+                ForEach(history.tierStarts) { start in
+                    RuleMark(x: .value("Tier", start.playTime))
+                        .foregroundStyle(Theme.warning.opacity(0.7))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                        .annotation(position: .top, alignment: .leading, spacing: 2) {
+                            Text("T\(start.tier.rawValue)")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(Theme.warning)
+                        }
+                }
+                ForEach(history.bankSamples) { sample in
+                    LineMark(x: .value("Played", sample.playTime), y: .value("Time left", sample.bank))
+                        .foregroundStyle(Theme.accent)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                }
             }
             .chartXScale(domain: 0...max(history.playTime, 1))
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 3)) { value in
+                AxisMarks(values: labelledScores.map(\.playTime)) { value in
+                    AxisGridLine()
                     AxisValueLabel {
-                        if let seconds = value.as(Double.self) { Text(GameOverView.clock(seconds)) }
+                        if let index = value.index as Int?, labelledScores.indices.contains(index) {
+                            Text("\(labelledScores[index].score)")
+                        }
                     }
                 }
             }
+            .chartXAxisLabel("Score", alignment: .center)
             .chartYAxis {
                 AxisMarks(values: .automatic(desiredCount: 3)) { value in
                     AxisValueLabel {
@@ -101,7 +130,7 @@ private struct TimeBankChart: View {
                     }
                 }
             }
-            .frame(height: 180)
+            .frame(height: 190)
         }
         .padding(14)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius))

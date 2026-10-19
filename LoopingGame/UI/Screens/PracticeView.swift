@@ -70,12 +70,14 @@ private struct PracticeGameView: View {
     @State private var seed = UInt64.random(in: .min ... .max)
     @State private var result: MiniGameResult?
     @State private var penalties: TimeInterval = 0
+    @State private var bonuses: TimeInterval = 0
 
     var body: some View {
         ZStack {
             if let result {
                 VStack(spacing: 24) {
-                    ResultCard(result: result, delta: result == .success ? descriptor.reward : -3)
+                    ResultCard(result: result, delta: result == .success ? descriptor.reward : -3,
+                               summary: .init(gameBonus: bonuses))
                     Text("Seed \(String(seed, radix: 16))")
                         .font(.caption.monospaced())
                         .foregroundStyle(Theme.mutedInk)
@@ -97,12 +99,18 @@ private struct PracticeGameView: View {
         .navigationTitle(descriptor.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if penalties > 0 {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Text(String(format: "−%.0fs", penalties))
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(Theme.failure)
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 8) {
+                    if bonuses > 0 {
+                        Text(String(format: "+%.0fs", bonuses))
+                            .foregroundStyle(Theme.success)
+                    }
+                    if penalties > 0 {
+                        Text(String(format: "−%.0fs", penalties))
+                            .foregroundStyle(Theme.failure)
+                    }
                 }
+                .font(.headline.monospacedDigit())
             }
         }
     }
@@ -121,6 +129,11 @@ private struct PracticeGameView: View {
                 guard self.attempt == attempt else { return }
                 Haptics.warning()
                 self.penalties += seconds
+            },
+            bonus: { seconds in
+                guard self.attempt == attempt, self.result == nil, seconds > 0 else { return }
+                Sound.play(.bonus)
+                self.bonuses += seconds
             }
         )
     }
@@ -128,6 +141,7 @@ private struct PracticeGameView: View {
     private func restart(newSeed: Bool) {
         if newSeed { seed = UInt64.random(in: .min ... .max) }
         penalties = 0
+        bonuses = 0
         result = nil
         attempt += 1
     }

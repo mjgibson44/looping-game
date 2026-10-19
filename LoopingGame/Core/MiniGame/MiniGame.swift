@@ -22,6 +22,14 @@ enum MiniGameID: String, CaseIterable, Identifiable, Hashable {
     case flashCount
     case gridMemory
     case ski
+    case bricks
+    case unscramble
+    case reaction
+    case flutter
+    case picturePuzzle
+    case echo
+    case beatTap
+    case marbleMaze
 
     var id: String { rawValue }
 }
@@ -41,6 +49,10 @@ struct MiniGameContext {
     let finish: @MainActor (MiniGameResult) -> Void
     /// Take time from the bank without ending the game.
     let penalize: @MainActor (TimeInterval) -> Void
+    /// Add bonus seconds to the bank without ending the game (a bonus target hit, a perfect round).
+    /// Call it the moment the bonus is earned; the HUD shows "+Ns" and plays the bonus sound.
+    /// Only counts while the game is playing, so award a finishing bonus before calling `finish`.
+    var bonus: @MainActor (TimeInterval) -> Void = { _ in }
 
     func makeRNG() -> SeededRNG { SeededRNG(seed: seed) }
 

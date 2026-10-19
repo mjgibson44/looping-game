@@ -35,7 +35,8 @@ struct RunView: View {
                         }
                         .transition(.opacity)
                 case .result(let result, let delta):
-                    ResultCard(result: result, delta: delta)
+                    ResultCard(result: result, delta: delta, summary: session.lastRound,
+                               winsInARow: session.winsInARow, streakEvery: session.config.streakBonusEvery)
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                 case .tierUp(let tier):
                     TierUpCard(tier: tier)
@@ -71,7 +72,14 @@ struct RunView: View {
         .onDisappear { session.stopClock() }
         .onChange(of: session.phase) { _, phase in
             switch phase {
-            case .result(.success, _): Haptics.success()
+            case .result(.success, _):
+                Haptics.success()
+                if session.lastRound.streakStep != nil {
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(260))
+                        Sound.play(.streak)
+                    }
+                }
             case .result(.failure, _): Haptics.failure()
             case .over:
                 Haptics.failure(.gameOver)
@@ -168,6 +176,10 @@ private struct TierUpCard: View {
 struct ResultCard: View {
     let result: MiniGameResult
     let delta: TimeInterval
+    var summary = RunSession.RoundSummary()
+    /// Wins in a row after this game; nil hides the streak pips (Practice).
+    var winsInARow: Int?
+    var streakEvery = 5
 
     @State private var appeared = false
 
@@ -191,9 +203,41 @@ struct ResultCard: View {
             Text(String(format: "%+.0fs", delta))
                 .font(.system(size: 40, weight: .heavy, design: .rounded))
                 .foregroundStyle(color)
+            if summary.gameBonus > 0 {
+                bonusLine("Bonus", seconds: summary.gameBonus, symbol: "star.fill")
+            }
+            if let step = summary.streakStep {
+                bonusLine("\(step) in a row", seconds: summary.streakBonus, symbol: "flame.fill")
+            }
+            if let winsInARow, result == .success, summary.streakStep == nil, winsInARow > 0 {
+                streakPips(winsInARow % streakEvery)
+            }
         }
         .onAppear {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { appeared = true }
         }
+    }
+
+    private func bonusLine(_ title: String, seconds: TimeInterval, symbol: String) -> some View {
+        Label {
+            Text("\(title) \(String(format: "%+.0fs", seconds))")
+        } icon: {
+            Image(systemName: symbol)
+        }
+        .font(.system(.title3, design: .rounded).weight(.heavy))
+        .foregroundStyle(Theme.warning)
+        .scaleEffect(appeared ? 1 : 0.6)
+    }
+
+    /// Progress towards the next streak bonus: one pip per win in a row.
+    private func streakPips(_ filled: Int) -> some View {
+        HStack(spacing: 6) {
+            ForEach(0..<streakEvery, id: \.self) { index in
+                Capsule()
+                    .fill(index < filled ? Theme.warning : Theme.surfaceStrong)
+                    .frame(width: 22, height: 7)
+            }
+        }
+        .accessibilityLabel("\(filled) of \(streakEvery) in a row")
     }
 }

@@ -28,6 +28,8 @@ final class GameCenter {
                     GameCenter.topViewController()?.present(viewController, animated: true)
                 }
                 GameCenter.shared.isAuthenticated = GKLocalPlayer.local.isAuthenticated
+                // Re-post the saved best, so a score from a run that finished offline still shows up.
+                if GKLocalPlayer.local.isAuthenticated { GameCenter.shared.submit(score: HighScoreStore.best) }
                 // Keep the floating Game Center badge out of the way of the games.
                 GKAccessPoint.shared.isActive = false
             }
@@ -42,17 +44,44 @@ final class GameCenter {
         ) { @Sendable _ in }
     }
 
-    /// Opens the leaderboard in the Game Center dashboard.
-    func showLeaderboard() {
-        guard isAuthenticated else {
-            // Not signed in: ask again, which brings up the sign-in sheet if Game Center allows it.
-            didStart = false
-            authenticate()
-            return
+    /// Asks Game Center to sign in again, which brings up its sign-in sheet if it allows it.
+    func retrySignIn() {
+        guard !isAuthenticated else { return }
+        didStart = false
+        authenticate()
+    }
+
+    /// One leaderboard row.
+    struct Entry: Identifiable, Equatable {
+        let rank: Int
+        let name: String
+        let score: Int
+        let isLocalPlayer: Bool
+        var id: Int { rank }
+    }
+
+    struct Board: Equatable {
+        let entries: [Entry]
+        let localPlayer: Entry?
+        let totalPlayers: Int
+    }
+
+    /// The top 50 all-time streaks, plus the player's own entry.
+    func loadBoard(friendsOnly: Bool) async throws -> Board {
+        let boards = try await GKLeaderboard.loadLeaderboards(IDs: [Self.leaderboardID])
+        guard let board = boards.first else {
+            throw NSError(domain: "Looping", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "The leaderboard \(Self.leaderboardID) isn't set up in App Store Connect yet.",
+            ])
         }
-        GKAccessPoint.shared.trigger(
-            leaderboardID: Self.leaderboardID, playerScope: .global, timeScope: .allTime
-        ) { @Sendable in }
+        let (local, entries, total) = try await board.loadEntries(
+            for: friendsOnly ? .friendsOnly : .global, timeScope: .allTime, range: NSRange(location: 1, length: 50)
+        )
+        let me = GKLocalPlayer.local.gamePlayerID
+        func entry(_ e: GKLeaderboard.Entry) -> Entry {
+            Entry(rank: e.rank, name: e.player.displayName, score: e.score, isLocalPlayer: e.player.gamePlayerID == me)
+        }
+        return Board(entries: entries.map(entry), localPlayer: local.map(entry), totalPlayers: total)
     }
 
     private static func topViewController() -> UIViewController? {

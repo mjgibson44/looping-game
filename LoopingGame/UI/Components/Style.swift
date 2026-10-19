@@ -41,6 +41,14 @@ extension MiniGameID {
         case .flashCount: "sparkles"
         case .gridMemory: "square.grid.4x3.fill"
         case .ski: "figure.skiing.downhill"
+        case .bricks: "rectangle.split.3x3.fill"
+        case .unscramble: "textformat.abc"
+        case .reaction: "bolt.fill"
+        case .flutter: "bird.fill"
+        case .picturePuzzle: "puzzlepiece.fill"
+        case .echo: "square.grid.2x2.fill"
+        case .beatTap: "music.note"
+        case .marbleMaze: "point.topleft.down.to.point.bottomright.curvepath.fill"
         }
     }
 

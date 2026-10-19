@@ -86,6 +86,22 @@ struct RunHistory: Equatable {
         return starts
     }
 
+    /// A score reached during the run and the play time it was reached at.
+    struct ScoreMark: Identifiable, Equatable {
+        let score: Int
+        let playTime: TimeInterval
+        var id: Int { score }
+    }
+
+    /// Play time of every win, labelled with the score it brought the run to, starting with 0 at the start.
+    var scoreMarks: [ScoreMark] {
+        var marks = [ScoreMark(score: 0, playTime: 0)]
+        for round in rounds where round.outcome == .win {
+            marks.append(ScoreMark(score: marks.count, playTime: round.endedAt))
+        }
+        return marks
+    }
+
     private mutating func addSample(bank: TimeInterval) {
         bankSamples.append(BankSample(id: bankSamples.count, playTime: playTime, bank: bank))
     }

@@ -84,17 +84,20 @@ struct RunSessionTests {
 struct TierTests {
     @Test func thresholds() {
         #expect(Tier.forScore(0) == .one)
-        #expect(Tier.forScore(7) == .one)
-        #expect(Tier.forScore(8) == .two)
-        #expect(Tier.forScore(16) == .three)
-        #expect(Tier.forScore(31) == .three)
-        #expect(Tier.forScore(32) == .four)
+        #expect(Tier.forScore(9) == .one)
+        #expect(Tier.forScore(10) == .two)
+        #expect(Tier.forScore(20) == .three)
+        #expect(Tier.forScore(39) == .three)
+        #expect(Tier.forScore(40) == .four)
+        #expect(Tier.forScore(80) == .five)
+        #expect(Tier.forScore(159) == .five)
+        #expect(Tier.forScore(160) == .six)
         for tier in Tier.allCases { #expect(Tier(difficulty: tier.difficulty) == tier) }
     }
 
     @Test func reachingANewTierShowsTheSplashWithTheClockPaused() {
         let session = RunSession(config: RunConfig(recordsStats: false), seed: 11)
-        for _ in 0..<8 {
+        for _ in 0..<10 {
             session.advance(by: session.config.readyDuration)
             session.finish(round: session.round, result: .success)
             session.advance(by: session.config.interstitialDuration + 0.01)
@@ -134,7 +137,105 @@ struct GameStatsTests {
     }
 }
 
+struct BonusTests {
+    private func playingSession(seed: UInt64) -> RunSession {
+        let session = RunSession(config: RunConfig(recordsStats: false), seed: seed)
+        session.advance(by: session.config.readyDuration)
+        return session
+    }
+
+    private func win(_ session: RunSession) {
+        session.finish(round: session.round, result: .success)
+        session.advance(by: session.config.interstitialDuration + 0.01)
+        if case .tierUp = session.phase { session.advance(by: session.config.tierUpDuration + 0.01) }
+        session.advance(by: session.config.readyDuration + 0.01)
+    }
+
+    @Test func gameBonusAddsTimeWithoutEndingTheGame() {
+        let session = playingSession(seed: 31)
+        let start = session.timeRemaining
+        session.context().bonus(4)
+        #expect(session.timeRemaining == start + 4)
+        #expect(session.phase == .playing)
+        #expect(session.flash?.delta == 4)
+        let reward = session.current.reward
+        session.finish(round: session.round, result: .success)
+        #expect(session.lastRound.gameBonus == 4)
+        #expect(session.timeRemaining == start + 4 + reward)
+    }
+
+    @Test func bonusFromAStaleRoundIsIgnored() {
+        let session = playingSession(seed: 32)
+        let stale = session.context()
+        win(session)
+        let before = session.timeRemaining
+        stale.bonus(5)
+        #expect(session.timeRemaining == before)
+        #expect(session.lastRound.gameBonus == 0)
+    }
+
+    @Test func everyFiveWinsInARowAddsAStackingBonus() {
+        let session = playingSession(seed: 33)
+        let every = session.config.streakBonusEvery
+        let seconds = session.config.streakBonusSeconds
+        for _ in 0..<(every - 1) { win(session) }
+        var before = session.timeRemaining
+        var reward = session.current.reward
+        session.finish(round: session.round, result: .success)
+        #expect(session.lastRound.streakStep == every)
+        #expect(session.timeRemaining == before + reward + seconds)
+        session.advance(by: session.config.interstitialDuration + 0.01)
+        session.advance(by: session.config.readyDuration + 0.01)
+
+        for _ in 0..<(every - 1) { win(session) }
+        before = session.timeRemaining
+        reward = session.current.reward
+        session.finish(round: session.round, result: .success)
+        #expect(session.lastRound.streakStep == every * 2)
+        #expect(session.timeRemaining == before + reward + 2 * seconds)  // stacks
+    }
+
+    @Test func aLossResetsTheWinsInARow() {
+        let session = playingSession(seed: 34)
+        for _ in 0..<4 { win(session) }
+        #expect(session.winsInARow == 4)
+        session.finish(round: session.round, result: .failure)
+        #expect(session.winsInARow == 0)
+        #expect(session.score == 4)
+        session.advance(by: session.config.interstitialDuration + 0.01)
+        session.advance(by: session.config.readyDuration + 0.01)
+        win(session)
+        #expect(session.lastRound.streakStep == nil)
+    }
+}
+
+struct RunLogTests {
+    @Test func keepsTheLastHundredRunsAndTotals() {
+        var log = RunLog()
+        for score in 0..<150 { log.record(.init(score: score, games: 2, date: .distantPast)) }
+        #expect(log.recent.count == RunLog.limit)
+        #expect(log.recent.first?.score == 50)
+        #expect(log.totalRuns == 150)
+        #expect(log.totalGames == 300)
+    }
+}
+
 struct GameSelectorTests {
+    @Test func aCycleCarriesOverFromWhereItLeftOff() {
+        var rng = SeededRNG(seed: 7)
+        var first = GameSelector(pool: MiniGameID.allCases)
+        var seen = Set<MiniGameID>()
+        for _ in 0..<5 { seen.insert(first.next(using: &rng)) }
+        // A new run restored from the saved state finishes the same cycle before repeating.
+        var second = GameSelector(pool: MiniGameID.allCases, played: first.played, last: first.last)
+        for _ in 0..<(MiniGameID.allCases.count - 5) {
+            let id = second.next(using: &rng)
+            #expect(!seen.contains(id))
+            seen.insert(id)
+        }
+        #expect(seen.count == MiniGameID.allCases.count)
+    }
+
     @Test func everyGamePlaysBeforeRepeatsAndNoBackToBack() {
         var rng = SeededRNG(seed: 42)
         var selector = GameSelector(pool: MiniGameID.allCases)
@@ -228,12 +329,14 @@ struct RunHistoryTests {
 
     @Test func groupsGamesByTier() {
         let session = playingSession(seed: 25)
-        for _ in 0..<9 { play(session, seconds: 1, .success) }
+        for _ in 0..<11 { play(session, seconds: 1, .success) }
         let history = session.history
         #expect(history.tiersPlayed == [.one, .two])
-        #expect(history.rounds.filter { $0.tier == .one }.count == 8)
+        #expect(history.rounds.filter { $0.tier == .one }.count == 10)
         #expect(history.rounds.last?.tier == .two)
         #expect(history.tierStarts.map(\.tier) == [.two])
-        #expect(abs(history.tierStarts[0].playTime - 8) < 1e-9)
+        #expect(abs(history.tierStarts[0].playTime - 10) < 1e-9)
+        #expect(history.scoreMarks.map(\.score) == Array(0...11))
+        #expect(history.scoreMarks[3].playTime == 3)
     }
 }

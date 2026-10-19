@@ -34,7 +34,7 @@ struct RunHUD: View {
                     if let visibleFlash {
                         Text(String(format: "%+.0fs", visibleFlash.delta))
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(Theme.failure)
+                            .foregroundStyle(visibleFlash.delta > 0 ? Theme.success : Theme.failure)
                             .offset(y: 18)
                             .transition(.opacity)
                     }
@@ -67,7 +67,7 @@ struct RunHUD: View {
         .padding(.vertical, 8)
         .onChange(of: flash) { _, newFlash in
             guard let newFlash else { return }
-            Haptics.warning()
+            if newFlash.delta > 0 { Sound.play(.bonus) } else { Haptics.warning() }
             withAnimation { visibleFlash = newFlash }
             Task {
                 try? await Task.sleep(for: .seconds(0.8))

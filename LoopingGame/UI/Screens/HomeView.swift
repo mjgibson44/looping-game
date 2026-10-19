@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 struct HomeView: View {
@@ -6,6 +7,8 @@ struct HomeView: View {
 
     @State private var stats: [MiniGameID: GameStats] = GameStatsStore.all()
     @State private var soundOn = Sound.isEnabled
+    @State private var runLog = RunLogStore.load()
+    @State private var showsLeaderboard = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -31,11 +34,13 @@ struct HomeView: View {
                         Haptics.tap()
                     }
                     iconButton("trophy.fill", label: "Leaderboard") {
-                        GameCenter.shared.showLeaderboard()
+                        showsLeaderboard = true
                     }
                 }
             }
             .padding(.top, 8)
+
+            if runLog.totalRuns > 0 { runsCard }
 
             statsTable
 
@@ -64,7 +69,44 @@ struct HomeView: View {
         .padding(.bottom, 16)
         .onAppear {
             stats = GameStatsStore.all()
+            runLog = RunLogStore.load()
         }
+        .sheet(isPresented: $showsLeaderboard) { LeaderboardView() }
+    }
+
+    /// Totals and a bar per recent run's score.
+    private var runsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(runLog.totalRuns) \(runLog.totalRuns == 1 ? "run" : "runs")")
+                    .font(.system(.headline, design: .rounded).weight(.heavy))
+                Text("\(runLog.totalGames) games played")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.mutedInk)
+                Spacer()
+                if runLog.totalRuns > runLog.recent.count {
+                    Text("Last \(runLog.recent.count)")
+                        .font(.caption)
+                        .foregroundStyle(Theme.mutedInk)
+                }
+            }
+            Chart(Array(runLog.recent.enumerated()), id: \.offset) { index, run in
+                BarMark(x: .value("Run", index + 1), y: .value("Score", run.score), width: .ratio(0.7))
+                    .foregroundStyle(run.score == HighScoreStore.best ? Theme.warning : Theme.accent)
+            }
+            .chartXScale(domain: 0.5...Double(max(runLog.recent.count, 10)) + 0.5)
+            .chartXAxis(.hidden)
+            .chartYAxis {
+                AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+                    AxisGridLine()
+                    AxisValueLabel()
+                }
+            }
+            .frame(height: 84)
+            .accessibilityLabel("Scores of your last \(runLog.recent.count) runs")
+        }
+        .padding(12)
+        .card()
     }
 
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

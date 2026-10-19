@@ -2,6 +2,10 @@ import SwiftUI
 
 @main
 struct LoopingGameApp: App {
+    init() {
+        StatsMigration.run()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -25,7 +29,7 @@ struct RootView: View {
         return config
     }
 
-    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...4`) to open straight into one game in Practice.
+    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...6`) to open straight into one game in Practice.
     static var practiceLaunch: (id: MiniGameID, tier: Tier)? {
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
