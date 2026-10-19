@@ -91,6 +91,9 @@ struct BeatTapTests {
                 }
             }
             #expect(zip(c.notes, c.notes.dropFirst()).allSatisfy { $0.time <= $1.time }, "sorted by time")
+            // Every row, from the first to the last, has at least one tile.
+            let rows = Set(c.notes.map(\.time)).sorted()
+            #expect(zip(rows, rows.dropFirst()).allSatisfy { abs($1 - $0 - c.beat) < 1e-9 }, "seed \(seed): a row is empty")
         }
         if tier >= .three { #expect(chords > 0) } else { #expect(chords == 0) }
     }

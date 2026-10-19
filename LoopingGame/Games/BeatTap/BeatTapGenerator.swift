@@ -33,10 +33,8 @@ struct BeatTapChart: Equatable {
 
 enum BeatTapGenerator {
     struct Settings: Equatable {
-        /// Seconds between rhythm slots.
+        /// Seconds between rows. Every row has a tile.
         let beat: Double
-        /// Share of slots with a note.
-        let density: Double
         /// Chance that a note is a two-lane chord.
         let chordChance: Double
         let lookAhead: Double
@@ -61,14 +59,14 @@ enum BeatTapGenerator {
     static func settings(for tier: Tier) -> Settings {
         // A row is `beat / lookAhead` of the lane tall (about a quarter); `lookAhead` is the time a
         // tile takes to cross the lanes.
-        //               beat  density chords  scroll  hearts
+        //               beat  chords  scroll  hearts
         tier.pick(
-            /* tier 1 */ Settings(beat: 0.31, density: 0.86, chordChance: 0, lookAhead: 1.24, hearts: 4),
-            /* tier 2 */ Settings(beat: 0.27, density: 0.88, chordChance: 0, lookAhead: 1.12, hearts: 4),
-            /* tier 3 */ Settings(beat: 0.24, density: 0.9, chordChance: 0.12, lookAhead: 1.0, hearts: 3),
-            /* tier 4 */ Settings(beat: 0.22, density: 0.9, chordChance: 0.18, lookAhead: 0.92, hearts: 3),
-            /* tier 5 */ Settings(beat: 0.2, density: 0.92, chordChance: 0.24, lookAhead: 0.84, hearts: 3),
-            /* tier 6 */ Settings(beat: 0.18, density: 0.94, chordChance: 0.3, lookAhead: 0.76, hearts: 2)
+            /* tier 1 */ Settings(beat: 0.31, chordChance: 0, lookAhead: 1.24, hearts: 4),
+            /* tier 2 */ Settings(beat: 0.27, chordChance: 0, lookAhead: 1.12, hearts: 4),
+            /* tier 3 */ Settings(beat: 0.24, chordChance: 0.12, lookAhead: 1.0, hearts: 3),
+            /* tier 4 */ Settings(beat: 0.22, chordChance: 0.18, lookAhead: 0.92, hearts: 3),
+            /* tier 5 */ Settings(beat: 0.2, chordChance: 0.24, lookAhead: 0.84, hearts: 3),
+            /* tier 6 */ Settings(beat: 0.18, chordChance: 0.3, lookAhead: 0.76, hearts: 2)
         )
     }
 
@@ -76,8 +74,8 @@ enum BeatTapGenerator {
         settings(for: Tier(difficulty: difficulty))
     }
 
-    /// A melody on a steady rhythm: a random walk across the chord's lanes that ends on D, with some
-    /// rests and (on higher tiers) a harmony note a fifth away (D with A, F♯ with C♯).
+    /// A melody on a steady rhythm, one tile on every row: a random walk across the chord's lanes
+    /// that ends on D, with (on higher tiers) a harmony note a fifth away (D with A, F♯ with C♯).
     static func make(difficulty: Double, rng: inout SeededRNG) -> BeatTapChart {
         let s = settings(difficulty: difficulty)
         let tileLength = s.beat * tileFraction
@@ -90,7 +88,6 @@ enum BeatTapGenerator {
         var laneFreeAt = Array(repeating: -Double.infinity, count: BeatTapChart.laneCount)
         let lanes = 0..<BeatTapChart.laneCount
         var lane = Int.random(in: 1...2, using: &rng)
-        var restsInARow = 0
         let steps = [-2, -1, -1, 0, 1, 1, 2]
 
         func fits(_ l: Int, at time: Double) -> Bool {
@@ -104,10 +101,6 @@ enum BeatTapGenerator {
         for slot in 0..<slotCount {
             let time = firstTime + Double(slot) * s.beat
             let isFirst = slot == 0, isLast = slot == slotCount - 1
-            if !isFirst, !isLast, restsInARow < 1, !rng.chance(s.density) {
-                restsInARow += 1
-                continue
-            }
             // Next melody note: a small step, reflected off the outer lanes. The last note resolves
             // to D when its lane is free.
             let top = lanes.upperBound - 1
@@ -117,12 +110,12 @@ enum BeatTapGenerator {
             }
             if isLast { candidates.insert(0, at: 0) }
             if isFirst { candidates.insert(lane, at: 0) }
-            guard let next = candidates.first(where: { fits($0, at: time) }) else {
-                restsInARow += 1
-                continue
-            }
+            // Every row gets a tile: if no melody step is free, the free lane nearest the last one.
+            // A lane is only blocked by the row before (beats are longer than half the same-lane
+            // gap), and that row holds at most two tiles, so a lane is always free.
+            let fallback = lanes.filter { fits($0, at: time) }.sorted { abs($0 - lane) < abs($1 - lane) }
+            guard let next = candidates.first(where: { fits($0, at: time) }) ?? fallback.first else { continue }
             lane = next
-            restsInARow = 0
             place(next, at: time)
             if !isFirst, rng.chance(s.chordChance) {
                 let harmony = (next + 2) % BeatTapChart.laneCount
