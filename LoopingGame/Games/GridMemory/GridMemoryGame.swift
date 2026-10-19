@@ -4,7 +4,7 @@ enum GridMemoryGame {
     static let descriptor = MiniGameDescriptor(
         id: .gridMemory,
         title: "Grid Memory",
-        reward: 7
+        reward: 9
     ) { ctx in
         AnyView(GridMemoryView(ctx: ctx))
     }

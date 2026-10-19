@@ -3,7 +3,8 @@ import Foundation
 /// Study phase: the lit tiles are face up for `studyDuration`, driven by `step(dt:)`. The clock
 /// starts on the first step, so nothing is shown while the game loop is paused.
 /// Recall phase: every tile is face down and the player taps the lit ones in any order. Each
-/// correct tap turns that tile back up; a wrong tap loses at once. Wins when every lit tile is found.
+/// correct tap turns that tile back up; a wrong tap (a decoy or a tile that was never shown) loses
+/// at once. Wins when every lit tile is found.
 struct GridMemoryModel: Equatable {
     enum Phase: Equatable { case studying, recall }
     enum Outcome: Equatable { case playing, won, lost }
@@ -26,6 +27,8 @@ struct GridMemoryModel: Equatable {
         case hidden
         /// Face up during the study phase.
         case lit
+        /// A decoy, face up in the other colour during the study phase.
+        case decoy
         /// Found by the player.
         case found
         /// The tap that lost the round.
@@ -36,6 +39,7 @@ struct GridMemoryModel: Equatable {
 
     let puzzle: GridMemoryPuzzle
     private let litSet: Set<Int>
+    private let decoySet: Set<Int>
     private(set) var elapsed: Double = 0
     private(set) var phase: Phase = .studying
     private(set) var found: Set<Int> = []
@@ -45,7 +49,11 @@ struct GridMemoryModel: Equatable {
     init(puzzle: GridMemoryPuzzle) {
         self.puzzle = puzzle
         litSet = Set(puzzle.lit)
+        decoySet = Set(puzzle.decoys)
     }
+
+    /// Decoys in another colour are part of this round.
+    var hasDecoys: Bool { !puzzle.decoys.isEmpty }
 
     /// The lit tiles are face up: studying, and the clock has started.
     var isPatternVisible: Bool { phase == .studying && elapsed > 0 }
@@ -82,6 +90,7 @@ struct GridMemoryModel: Equatable {
     func state(of index: Int) -> TileState {
         if index == wrongTile { return .wrong }
         if found.contains(index) { return .found }
+        if decoySet.contains(index) { return isPatternVisible ? .decoy : .hidden }
         guard litSet.contains(index) else { return .hidden }
         if isPatternVisible { return .lit }
         if outcome == .lost { return .missed }

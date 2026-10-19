@@ -1,16 +1,25 @@
 import SwiftUI
+import UIKit
 
-/// Ring colours, chosen to stay distinct with any common colour blindness: no red/green pair, and every
-/// colour sits at its own brightness (ink, yellow, sky blue, vermillion, deep blue from the Okabe–Ito set),
-/// so they can be told apart by lightness alone. Ink is black in light mode and white in dark mode.
+/// Four ring colours, chosen to stay far apart with any common colour blindness and in both
+/// appearances: ink plus vermillion, sky blue and a deep yellow from the Okabe–Ito set. There is no
+/// red/green pair, the three colours sit on the blue/orange/yellow axes that every kind of colour
+/// vision keeps apart, and each colour has its own brightness. Ink is black in light mode and white
+/// in dark mode, so the yellow is deepened to stay clearly darker than white there.
 enum SpotDifferencePalette {
     static let colors: [Color] = [
         Theme.ink,
-        Color(red: 0.94, green: 0.89, blue: 0.26),
-        Color(red: 0.34, green: 0.71, blue: 0.91),
-        Color(red: 0.84, green: 0.37, blue: 0.0),
-        Color(red: 0.0, green: 0.45, blue: 0.70),
+        dynamic(light: (0.84, 0.37, 0.0), dark: (0.92, 0.42, 0.06)),
+        dynamic(light: (0.30, 0.66, 0.88), dark: (0.34, 0.71, 0.91)),
+        dynamic(light: (0.92, 0.76, 0.10), dark: (0.90, 0.72, 0.08)),
     ]
+
+    private static func dynamic(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        Color(uiColor: UIColor { traits in
+            let c = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+    }
 }
 
 struct SpotDifferenceRings: View {
@@ -55,9 +64,9 @@ struct SpotDifferenceView: View {
                 targetCard
 
                 GeometryReader { proxy in
-                    let columns = SpotDifferencePuzzle.columns
-                    let rows = SpotDifferencePuzzle.rows
-                    let spacing: CGFloat = 4
+                    let columns = model.puzzle.columns
+                    let rows = model.puzzle.rows
+                    let spacing: CGFloat = columns <= 5 ? 8 : 4
                     let cell = min(
                         (proxy.size.width - spacing * CGFloat(columns - 1)) / CGFloat(columns),
                         (proxy.size.height - spacing * CGFloat(rows - 1)) / CGFloat(rows)

@@ -23,9 +23,8 @@ struct SpotDifferenceCombo: Hashable {
 }
 
 struct SpotDifferencePuzzle {
-    static let columns = 8
-    static let rows = 8
-
+    let columns: Int
+    let rows: Int
     let target: SpotDifferenceCombo
     /// Row-major, `columns * rows` cells. Exactly one equals `target`.
     let cells: [SpotDifferenceCombo]
@@ -36,9 +35,14 @@ struct SpotDifferencePuzzle {
 
 enum SpotDifferenceGenerator {
     /// Size of the full palette the view knows how to draw.
-    static let paletteSize = 5
+    static let paletteSize = 4
+    /// The widest and tallest grids any tier uses (the view is sized for these on an iPhone SE).
+    static let maxColumns = 8
+    static let maxRows = 8
 
     struct Parameters: Equatable {
+        let columns: Int
+        let rows: Int
         /// How many palette colours are used this round.
         let colorCount: Int
         /// Concentric rings per cell (all distinct colours, so at most `colorCount`).
@@ -48,7 +52,12 @@ enum SpotDifferenceGenerator {
         let permutationWeight: Double
         let otherWeight: Double
 
-        init(colorCount: Int, ringCount: Int, oneRingWeight: Double, permutationWeight: Double, otherWeight: Double) {
+        init(
+            columns: Int, rows: Int, colorCount: Int, ringCount: Int,
+            oneRingWeight: Double, permutationWeight: Double, otherWeight: Double
+        ) {
+            self.columns = columns
+            self.rows = rows
             self.colorCount = colorCount
             self.ringCount = ringCount
             self.oneRingWeight = oneRingWeight
@@ -64,20 +73,27 @@ enum SpotDifferenceGenerator {
     // MARK: - Tuning table (one row per difficulty tier)
 
     /// Per-tier settings. Edit here to tune.
+    /// - grid: columns × rows, growing from 16 cells to 64
     /// - colours: palette colours in play (max `paletteSize`)
     /// - rings: rings per cell
     /// - oneRing / permutation / other: relative decoy weights. "One ring" decoys differ from the target in a
     ///   single ring (the hardest to spot), "permutation" decoys reorder the target's colours, "other" is the rest.
+    ///   With as many rings as colours (tiers 2 and 6) every decoy is a permutation.
+    ///
+    /// Player-paced: scanning the biggest grid takes a quick player about 5s, inside the 8s reward.
     static func parameters(for tier: Tier) -> Parameters {
-        //                        colours  rings  oneRing  permutation  other
-        let row: (Int, Int, Double, Double, Double) = tier.pick(
-            /* tier 1 */          (4,      3,     0.37,    0.33,        0.30),
-            /* tier 2 */          (4,      3,     0.45,    0.32,        0.235),
-            /* tier 3 */          (5,      3,     0.55,    0.31,        0.175),
-            /* tier 4 */          (5,      4,     0.60,    0.30,        0.10)
+        //                        grid    colours  rings  oneRing  permutation  other
+        let row: (Int, Int, Int, Int, Double, Double, Double) = tier.pick(
+            /* tier 1 */          (4, 4,  3,       2,     0.40,    0.30,        0.30),
+            /* tier 2 */          (5, 5,  3,       3,     0.40,    0.30,        0.30),
+            /* tier 3 */          (6, 6,  4,       3,     0.45,    0.30,        0.25),
+            /* tier 4 */          (7, 7,  4,       3,     0.55,    0.30,        0.15),
+            /* tier 5 */          (8, 8,  4,       3,     0.60,    0.30,        0.10),
+            /* tier 6 */          (8, 8,  4,       4,     0.60,    0.30,        0.10)
         )
         return Parameters(
-            colorCount: row.0, ringCount: row.1, oneRingWeight: row.2, permutationWeight: row.3, otherWeight: row.4
+            columns: row.0, rows: row.1, colorCount: row.2, ringCount: row.3,
+            oneRingWeight: row.4, permutationWeight: row.5, otherWeight: row.6
         )
     }
 
@@ -126,7 +142,7 @@ enum SpotDifferenceGenerator {
         ].filter { !$0.combos.isEmpty }
         let totalWeight = buckets.reduce(0) { $0 + $1.weight }
 
-        let count = SpotDifferencePuzzle.columns * SpotDifferencePuzzle.rows
+        let count = params.columns * params.rows
         let targetIndex = Int.random(in: 0..<count, using: &rng)
         var cells: [SpotDifferenceCombo] = []
         cells.reserveCapacity(count)
@@ -147,7 +163,9 @@ enum SpotDifferenceGenerator {
             cells.append(bucket[Int.random(in: 0..<bucket.count, using: &rng)])
         }
 
-        return SpotDifferencePuzzle(target: target, cells: cells, targetIndex: targetIndex, colors: colors)
+        return SpotDifferencePuzzle(
+            columns: params.columns, rows: params.rows, target: target, cells: cells, targetIndex: targetIndex, colors: colors
+        )
     }
 }
 
