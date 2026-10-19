@@ -30,7 +30,7 @@ struct IceColdBeerTests {
         #expect(rows.map(\.blockers) == [1, 2, 2, 3, 3, 4])
         #expect(rows.map(\.clearance) == [0.050, 0.046, 0.042, 0.038, 0.034, 0.031])
         #expect(rows.map(\.minSpacing) == [0.20, 0.19, 0.18, 0.17, 0.16, 0.15])
-        #expect(IceColdBeerPuzzle.friction == 3.0)
+        #expect(IceColdBeerPuzzle.friction == 1.5)
         #expect(Self.difficulties == Tier.allCases.map(\.difficulty))
         // The ball handles the same at every tier; only the board changes.
         for tier in Tier.allCases {
@@ -94,8 +94,8 @@ struct IceColdBeerTests {
 
     // MARK: - Physics
 
-    /// The ball follows the bar more than it coasts: rolling at speed, a level bar stops it within
-    /// a short distance and a counter-tilt sends it back within about half a second.
+    /// The ball keeps some momentum but stays catchable: a level bar settles it within a couple of
+    /// seconds and a counter-tilt sends it back within a second.
     @Test func ballHasLittleInertia() {
         let board = IceColdBeerPuzzle(
             holes: [], target: .init(x: 0.5, y: 1.15), startX: 0.3, gravity: IceColdBeerGenerator.gravity, clearance: 0.03
@@ -109,9 +109,10 @@ struct IceColdBeerTests {
         let from = coasting.ballX
         // Level the bar again (lower the left end back down), then let it roll out.
         while coasting.leftY > coasting.rightY + 1e-6 { coasting.step(dt: dt, left: -1, right: 0) }
-        for _ in 0..<120 { coasting.step(dt: dt, left: 0, right: 0) }
-        #expect(abs(coasting.ballVX) < 0.02)
-        #expect(coasting.ballX - from < 0.25)
+        for _ in 0..<240 { coasting.step(dt: dt, left: 0, right: 0) }
+        print("IceColdBeer coast \(coasting.ballX - from) from speed \(speed)")
+        #expect(abs(coasting.ballVX) < 0.03, "settles within a couple of seconds")
+        #expect(coasting.ballX - from < 0.5)
 
         var reversing = model
         var frames = 0
@@ -120,7 +121,7 @@ struct IceColdBeerTests {
             frames += 1
         }
         print("IceColdBeer reversal \(Double(frames) * dt)s")
-        #expect(Double(frames) * dt < 0.6)
+        #expect(Double(frames) * dt < 1.0)
     }
 
     @Test func levelBarKeepsBallStill() {

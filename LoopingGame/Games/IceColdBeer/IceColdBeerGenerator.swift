@@ -41,9 +41,9 @@ struct IceColdBeerPuzzle: Equatable {
     static let endSpeed = 0.5
     /// Solid-sphere rolling factor: a = 5/7 · g · sinθ.
     static let rollingFactor = 5.0 / 7.0
-    /// Linear rolling resistance (1/s). High, so the ball settles quickly and a counter-tilt pulls
-    /// it back within a fraction of a second: it follows the bar more than it coasts.
-    static let friction = 3.0
+    /// Linear rolling resistance (1/s). Enough that a counter-tilt brings the ball back, but low
+    /// enough that it still carries some momentum and needs catching.
+    static let friction = 1.5
     /// Seconds the bonus hole is worth.
     static let bonusSeconds = 3.0
     /// The band the bonus hole is placed in, around halfway up the board.
