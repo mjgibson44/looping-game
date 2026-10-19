@@ -1,11 +1,13 @@
 import SwiftUI
 
 enum ReactionGame {
+    /// The round lasts at most 3s of waiting plus the window, so the base reward is small; the speed
+    /// bonus (`ReactionModel.bonus(forReaction:)`) is the point.
     static let descriptor = MiniGameDescriptor(
         id: .reaction,
         title: "Reaction",
-        reward: 4
+        reward: 5
     ) { ctx in
-        AnyView(PlaceholderGameView(headline: "Tap when it flashes", ctx: ctx))
+        AnyView(ReactionView(ctx: ctx))
     }
 }
