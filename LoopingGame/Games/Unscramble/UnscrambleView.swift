@@ -17,7 +17,7 @@ struct UnscrambleView: View {
     private static let move = Animation.spring(response: 0.28, dampingFraction: 0.82)
 
     var body: some View {
-        MiniGameScaffold(headline: model.isShowingWrong ? "Try again" : "Unscramble the word") {
+        MiniGameScaffold(headline: "Unscramble the word") {
             GeometryReader { proxy in
                 let side = tileSide(width: proxy.size.width - 2 * Self.panelPadding)
                 VStack(spacing: 0) {
@@ -27,20 +27,6 @@ struct UnscrambleView: View {
                     Spacer(minLength: 0)
                 }
             }
-        }
-        // Only the wrong-answer pause is timed: the tiles go back when it runs out.
-        .gameLoop(running: model.isShowingWrong) { dt in
-            var next = model
-            next.step(dt: dt)
-            if model.isShowingWrong, !next.isShowingWrong {
-                withAnimation(Self.move) { model = next }
-            } else {
-                model = next
-            }
-        }
-        .onChange(of: model.wrongAttempts) { _, _ in
-            Haptics.thud()
-            ctx.penalize(UnscrambleModel.wrongPenalty)
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
@@ -56,8 +42,8 @@ struct UnscrambleView: View {
     private func cluster(side: CGFloat) -> some View {
         VStack(spacing: 20) {
             answerRow(side: side)
-                .modifier(ShakeEffect(travel: CGFloat(model.wrongAttempts)))
-                .animation(.linear(duration: 0.4), value: model.wrongAttempts)
+                .modifier(ShakeEffect(travel: model.outcome == .lost ? 1 : 0))
+                .animation(.linear(duration: 0.4), value: model.outcome)
             Image(systemName: "arrow.up")
                 .font(.system(size: 26, weight: .heavy))
                 .foregroundStyle(Theme.mutedInk)
@@ -75,12 +61,7 @@ struct UnscrambleView: View {
                     RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
                         .fill(Theme.surfaceStrong)
                     if let tile = model.slots[slot] {
-                        tileView(tile, side: side, fill: placedFill)
-                            .onTapGesture {
-                                withAnimation(Self.move) {
-                                    if model.tapSlot(slot) { Haptics.tap() }
-                                }
-                            }
+                        tileView(tile, side: side, fill: fill(forSlot: slot))
                     }
                 }
                 .frame(width: side, height: side)
@@ -110,10 +91,11 @@ struct UnscrambleView: View {
         }
     }
 
-    /// Letters to read are ink; placed ones take the accent, then red for a wrong word, green for a win.
-    private var placedFill: Color {
+    /// Letters to read are ink; placed ones take the accent, green once the word is done, and the
+    /// out-of-sequence letter that lost the round is red.
+    private func fill(forSlot slot: Int) -> Color {
+        if slot == model.wrongSlot { return Theme.failure }
         if model.outcome == .won { return Theme.success }
-        if model.isShowingWrong { return Theme.failure }
         return Theme.accent
     }
 
@@ -131,11 +113,13 @@ struct UnscrambleView: View {
     }
 
     private func report(_ outcome: UnscrambleModel.Outcome) {
-        guard outcome == .won, !reported else { return }
+        guard outcome != .playing, !reported else { return }
         reported = true
+        if outcome == .lost { Haptics.thud() }
+        let hold = outcome == .won ? UnscrambleModel.winHold : UnscrambleModel.loseHold
         Task {
-            try? await Task.sleep(for: .milliseconds(Int(UnscrambleModel.winHold * 1000)))
-            ctx.finish(.success)
+            try? await Task.sleep(for: .milliseconds(Int(hold * 1000)))
+            ctx.finish(outcome == .won ? .success : .failure)
         }
     }
 }

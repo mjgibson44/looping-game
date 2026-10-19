@@ -114,31 +114,16 @@ struct UnscrambleTests {
 
     // MARK: - Model
 
-    @Test func tappingMovesTilesUpInOrderAndBackOnUndo() {
+    @Test func correctLettersMoveUpInOrder() {
         var model = UnscrambleModel(puzzle: puzzle(word: "planet"))
         #expect(model.slots == Array(repeating: nil, count: 6))
-        let r1 = model.tapTile(3)
-        #expect(r1)
-        let r2 = model.tapTile(0)
-        #expect(r2)
-        #expect(model.slots[0] == 3 && model.slots[1] == 0)
-        #expect(model.isPlaced(3) && model.isPlaced(0))
-        let r3 = model.tapTile(3)
-        #expect(!r3, "a placed tile can't be placed again")
-
-        // Undo the first slot: it empties, and the next tile fills that gap first.
-        let r4 = model.tapSlot(0)
-        #expect(r4)
-        #expect(!model.isPlaced(3))
-        #expect(model.slots[0] == nil && model.slots[1] == 0)
-        let r5 = model.tapSlot(0)
-        #expect(!r5, "nothing to undo in an empty slot")
-        let r6 = model.tapTile(5)
-        #expect(r6)
-        #expect(model.slots[0] == 5)
-        #expect(model.answer == String([model.puzzle.letters[5], model.puzzle.letters[0]]))
-        let r7 = model.tapTile(99)
-        #expect(!r7)
+        spell("pla", in: &model)
+        #expect(model.answer == "pla")
+        #expect(model.slots.compactMap { $0 }.count == 3 && model.slots[3] == nil)
+        #expect(model.outcome == .playing)
+        let p = model.slots[0]!
+        let again = model.tapTile(p)
+        #expect(!again, "a placed tile can't be placed twice")
     }
 
     @Test(arguments: difficulties)
@@ -146,9 +131,9 @@ struct UnscrambleTests {
         var model = UnscrambleModel(puzzle: puzzle(seed: 9, difficulty: difficulty))
         spell(model.puzzle.word, in: &model)
         #expect(model.outcome == .won)
-        #expect(model.wrongAttempts == 0)
-        let r8 = model.tapSlot(0)
-        #expect(!r8, "locked after the win")
+        #expect(model.wrongSlot == nil)
+        let late = model.tapTile(0)
+        #expect(!late, "locked after the win")
     }
 
     @Test func anyListedAnagramWins() {
@@ -159,27 +144,24 @@ struct UnscrambleTests {
         #expect(model.outcome == .won)
     }
 
-    @Test func aWrongWordCostsASecondThenClears() {
+    @Test func aLetterOutOfSequenceLosesAtOnce() {
         var model = UnscrambleModel(puzzle: puzzle(word: "planet"))
-        spell("platen", in: &model)
+        spell("pl", in: &model)
         #expect(model.outcome == .playing)
-        #expect(model.wrongAttempts == 1)
-        #expect(model.isShowingWrong)
-        #expect(!model.slots.contains(nil), "the wrong word stays up for a moment")
-        let r9 = model.tapSlot(0)
-        #expect(!r9, "input is locked while it shows")
-        let r10 = model.tapTile(0)
-        #expect(!r10)
+        // "e" can't follow "pl" in "planet" (or any accepted anagram).
+        let e = model.puzzle.letters.indices.first { model.puzzle.letters[$0] == "e" }!
+        let tapped = model.tapTile(e)
+        #expect(tapped)
+        #expect(model.outcome == .lost)
+        #expect(model.wrongSlot == 2, "the wrong letter shows in the slot it was put in")
+        let after = model.tapTile(model.puzzle.letters.indices.first { !model.isPlaced($0) }!)
+        #expect(!after, "nothing counts after the loss")
+    }
 
-        model.step(dt: UnscrambleModel.wrongHold / 2)
-        #expect(model.isShowingWrong)
-        model.step(dt: UnscrambleModel.wrongHold / 2 + 0.01)
-        #expect(!model.isShowingWrong)
-        #expect(model.slots.allSatisfy { $0 == nil }, "every tile goes back to the scramble")
-
-        spell("planet", in: &model)
-        #expect(model.outcome == .won)
-        #expect(model.wrongAttempts == 1)
-        #expect(UnscrambleModel.wrongPenalty == 1)
+    @Test func aWrongFirstLetterLoses() {
+        let p = UnscramblePuzzle(word: "lemon", letters: Array("nolme"), accepted: ["lemon", "melon"])
+        var model = UnscrambleModel(puzzle: p)
+        model.tapTile(0)  // "n" starts neither word
+        #expect(model.outcome == .lost && model.wrongSlot == 0)
     }
 }
