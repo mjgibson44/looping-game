@@ -1,11 +1,12 @@
 import SwiftUI
 
 enum FlutterGame {
+    /// The longest course (tier 4) takes about 6.6 s, so the reward stays 3 s ahead of it.
     static let descriptor = MiniGameDescriptor(
         id: .flutter,
         title: "Flutter",
-        reward: 9
+        reward: 10
     ) { ctx in
-        AnyView(PlaceholderGameView(headline: "Fly through the gaps", ctx: ctx))
+        AnyView(FlutterView(ctx: ctx))
     }
 }

@@ -1,0 +1,90 @@
+import Foundation
+
+/// Side-scrolling flapper. Gravity pulls the bird down; each flap sets its upward speed.
+/// Deterministic for a given sequence of `step(dt:)` and flaps.
+struct FlutterModel {
+    enum Outcome: Equatable {
+        case playing, won, lost
+    }
+
+    let puzzle: FlutterPuzzle
+    private(set) var time: Double = 0
+    /// Height of the bird's centre above the floor.
+    private(set) var y: Double = FlutterTuning.startY
+    /// Upward speed (negative when falling). The round opens with one free flap.
+    private(set) var vy: Double = FlutterTuning.flapVelocity
+    private(set) var flapCount = 0
+    /// Gates cleared so far (also the index of the next gate).
+    private(set) var passedGates = 0
+    private(set) var hitGate: Int?
+    /// The bird hit the floor or the ceiling.
+    private(set) var hitBounds = false
+    private(set) var bonusEarned = false
+    private(set) var outcome: Outcome = .playing
+
+    init(puzzle: FlutterPuzzle) {
+        self.puzzle = puzzle
+    }
+
+    var scroll: Double { puzzle.speed * time }
+    /// The bird's world x.
+    var birdWorldX: Double { FlutterTuning.birdX + scroll }
+
+    mutating func flap() {
+        guard outcome == .playing else { return }
+        vy = FlutterTuning.flapVelocity
+        flapCount += 1
+    }
+
+    mutating func step(dt: Double) {
+        guard outcome == .playing, dt > 0 else { return }
+        let tune = FlutterTuning.self
+        time += dt
+        vy = max(vy - tune.gravity * dt, -tune.maxFallSpeed)
+        y += vy * dt
+
+        let r = tune.hitRadius
+        if y - r <= 0 || y + r >= tune.viewHeight {
+            hitBounds = true
+            outcome = .lost
+            return
+        }
+
+        let bx = birdWorldX
+        for index in passedGates..<puzzle.gates.count {
+            let gate = puzzle.gates[index]
+            if gate.minX > bx + r { break }
+            if hitsPipes(gate) {
+                hitGate = index
+                outcome = .lost
+                return
+            }
+        }
+
+        if !bonusEarned, let bonus = puzzle.bonusPosition(at: time),
+           hypot(bonus.x - bx, bonus.y - y) < r + tune.bonusRadius {
+            bonusEarned = true
+        }
+
+        while passedGates < puzzle.gates.count, puzzle.gates[passedGates].maxX < bx - r {
+            passedGates += 1
+        }
+        if passedGates == puzzle.gates.count {
+            outcome = .won
+        }
+    }
+
+    /// Whether the bird's circle overlaps the gate's lower or upper pipe.
+    private func hitsPipes(_ gate: FlutterGate) -> Bool {
+        let r = FlutterTuning.hitRadius
+        let bx = birdWorldX
+        let cx = min(max(bx, gate.minX), gate.maxX)
+        let dx = bx - cx
+        let bottom = gate.gapBottom(at: time)
+        let top = gate.gapTop(at: time)
+        // Nearest point on the bottom pipe (y ≤ bottom) and on the top pipe (y ≥ top).
+        let below = y < bottom ? 0 : y - bottom
+        let above = y > top ? 0 : top - y
+        return dx * dx + below * below < r * r || dx * dx + above * above < r * r
+    }
+}
