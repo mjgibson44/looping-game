@@ -19,17 +19,32 @@ struct RoadCrossingView: View {
                     .aspectRatio(RoadCrossingTuning.width / Double(model.puzzle.rowCount), contentMode: .fit)
                     .background(Theme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                    .miniGamePlayArea()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                PressButton(
-                    title: "Hop",
-                    systemImage: "arrow.up",
-                    isEnabled: model.outcome == .playing,
-                    onPress: { model.hop() }
-                )
+                // Arrow pad in one row (left, back, forward, right), with the forward hop widest.
+                HStack(spacing: 8) {
+                    moveButton(.left, label: "Left", symbol: "arrow.left").frame(width: 66)
+                    moveButton(.back, label: "Back", symbol: "arrow.down").frame(width: 66)
+                    moveButton(.forward, label: "Hop", symbol: "arrow.up")
+                    moveButton(.right, label: "Right", symbol: "arrow.right").frame(width: 66)
+                }
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
+        .onChange(of: model.bonusCollected) { _, collected in
+            if collected { ctx.bonus(RoadCrossingTuning.bonusSeconds) }
+        }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
+    }
+
+    private func moveButton(_ move: RoadCrossingMove, label: String, symbol: String) -> some View {
+        PressButton(
+            title: move == .forward ? label : "",
+            systemImage: symbol,
+            isEnabled: model.outcome == .playing,
+            onPress: { model.move(move) }
+        )
+        .accessibilityLabel(label)
     }
 
     private func report(_ outcome: RoadCrossingModel.Outcome) {
@@ -95,15 +110,38 @@ struct RoadCrossingView: View {
         context.fill(cars, with: .color(Theme.ink))
         context.fill(fronts, with: .color(Theme.background.opacity(0.5)))
 
+        // Bonus diamond riding with the traffic, until it's picked up.
+        if let row = puzzle.bonusRow, !model.bonusCollected, let bonus = puzzle.lanes[row].bonus {
+            let lane = puzzle.lanes[row]
+            let x = lane.carX(bonus, at: model.time)
+            let half = CGFloat(bonus.length) / 2 * s
+            for k in -1...0 {
+                let centreX = CGFloat(x + Double(k) * lane.period + bonus.length / 2) * s
+                guard centreX > -half, centreX < size.width + half else { continue }
+                let c = CGPoint(x: centreX, y: rowTop(Double(row)) + s / 2)
+                let r = s * 0.4
+                var diamond = Path()
+                diamond.move(to: CGPoint(x: c.x, y: c.y - r))
+                diamond.addLine(to: CGPoint(x: c.x + half, y: c.y))
+                diamond.addLine(to: CGPoint(x: c.x, y: c.y + r))
+                diamond.addLine(to: CGPoint(x: c.x - half, y: c.y))
+                diamond.closeSubpath()
+                context.fill(diamond, with: .color(Theme.warning))
+                context.draw(Text("+\(Int(RoadCrossingTuning.bonusSeconds))")
+                                .font(.system(size: s * 0.26, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white), at: c)
+            }
+        }
+
         // Goal flag.
         var flag = context.resolve(Image(systemName: "flag.fill"))
         flag.shading = .color(Theme.success)
         context.draw(flag, at: CGPoint(x: size.width - s * 0.5, y: rowTop(Double(puzzle.goalRow)) + s / 2))
 
         // Player: a circle that swells slightly mid-hop.
-        let lift = model.isHopping ? CGFloat(sin(model.hopProgress * .pi)) : 0
+        let lift = model.isMoving ? CGFloat(sin(model.hopProgress * .pi)) : 0
         let diameter = CGFloat(tune.playerWidth) * s * (1 + lift * 0.18)
-        let center = CGPoint(x: CGFloat(tune.playerX) * s, y: rowTop(model.visualRow) + s / 2)
+        let center = CGPoint(x: CGFloat(model.visualX) * s, y: rowTop(model.visualRow) + s / 2)
         let player = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
         context.fill(Path(ellipseIn: player), with: .color(model.outcome == .lost ? Theme.failure : Theme.accent))
     }

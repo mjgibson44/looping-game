@@ -1,6 +1,27 @@
 import Foundation
 
-/// Forward-only road crossing. Deterministic for a given sequence of `step(dt:)` and hops.
+enum RoadCrossingMove: Equatable {
+    case forward, back, left, right
+
+    var rows: Int {
+        switch self {
+        case .forward: 1
+        case .back: -1
+        case .left, .right: 0
+        }
+    }
+
+    var columns: Int {
+        switch self {
+        case .left: -1
+        case .right: 1
+        case .forward, .back: 0
+        }
+    }
+}
+
+/// Road crossing with hops forward, back and sideways between cells. Deterministic for a given
+/// sequence of `step(dt:)` and moves.
 struct RoadCrossingModel {
     enum Outcome: Equatable {
         case playing, won, lost
@@ -8,71 +29,105 @@ struct RoadCrossingModel {
 
     let puzzle: RoadCrossingPuzzle
     private(set) var time: Double = 0
-    /// The row the player is in or hopping to. During a hop this is already the target row.
+    /// The cell the player is in or hopping to. During a hop this is already the target cell.
     private(set) var row = 0
-    private(set) var hopStartTime: Double?
-    /// Hops tapped while already hopping; each starts the moment the previous one lands.
-    private(set) var queuedHops = 0
+    private(set) var column = RoadCrossingTuning.startColumn
+    /// The hop in progress, if any.
+    private(set) var currentMove: RoadCrossingMove?
+    private(set) var moveStartTime: Double?
+    /// Moves tapped while already hopping; each starts the moment the previous one lands.
+    private(set) var queuedMoves: [RoadCrossingMove] = []
     private(set) var outcome: Outcome = .playing
+    /// Set the moment the player touches the bonus diamond. It is then gone.
+    private(set) var bonusCollected = false
 
     init(puzzle: RoadCrossingPuzzle) {
         self.puzzle = puzzle
     }
 
-    var isHopping: Bool { hopStartTime != nil }
+    var isMoving: Bool { moveStartTime != nil }
 
     /// 0...1 progress of the current hop (1 when standing still).
     var hopProgress: Double {
-        guard let start = hopStartTime else { return 1 }
+        guard let start = moveStartTime else { return 1 }
         return min(1, max(0, (time - start) / RoadCrossingTuning.hopTime))
     }
 
-    /// The lane that can hit the player: the lane being left for the first half of a hop,
-    /// then the lane being entered. Matches where the player is drawn.
-    var collisionRow: Int {
-        isHopping && hopProgress < 0.5 ? row - 1 : row
+    /// The cell being left by the current hop (the current cell when standing still).
+    private var fromRow: Int { row - (currentMove?.rows ?? 0) }
+    private var fromColumn: Int { column - (currentMove?.columns ?? 0) }
+
+    /// For the first half of a hop the player still counts as being in the cell being left,
+    /// then in the cell being entered. Matches where the player is drawn.
+    private var inFirstHalf: Bool { isMoving && hopProgress < 0.5 }
+
+    /// The lane that can hit the player.
+    var collisionRow: Int { inFirstHalf ? fromRow : row }
+
+    /// The player's x for collisions (a cell centre).
+    var playerX: Double {
+        RoadCrossingTuning.x(ofColumn: inFirstHalf ? fromColumn : column)
     }
 
-    /// Continuous row position for drawing.
-    var visualRow: Double {
-        guard isHopping else { return Double(row) }
+    private var eased: Double {
         let p = hopProgress
-        let eased = p * p * (3 - 2 * p)
-        return Double(row - 1) + eased
+        return p * p * (3 - 2 * p)
     }
 
-    static let maxQueuedHops = 10
+    /// Continuous position for drawing.
+    var visualRow: Double { Double(fromRow) + Double(row - fromRow) * eased }
+    var visualX: Double {
+        RoadCrossingTuning.x(ofColumn: fromColumn) + Double(column - fromColumn) * eased
+    }
 
-    mutating func hop() {
-        guard outcome == .playing, row + queuedHops < puzzle.goalRow else { return }
-        if isHopping {
-            queuedHops = min(queuedHops + 1, Self.maxQueuedHops)
+    static let maxQueuedMoves = 10
+
+    /// Forward hop (kept for the bot and tests).
+    mutating func hop() { move(.forward) }
+
+    /// Hops one cell. Moves off the board (below the start row or past the side columns) are ignored.
+    mutating func move(_ move: RoadCrossingMove) {
+        guard outcome == .playing else { return }
+        // Where the player will be once the queue has played out.
+        let landing = queuedMoves.reduce((row, column)) { ($0.0 + $1.rows, $0.1 + $1.columns) }
+        let target = (landing.0 + move.rows, landing.1 + move.columns)
+        guard (0...puzzle.goalRow).contains(target.0),
+              (0..<RoadCrossingTuning.columns).contains(target.1) else { return }
+        if isMoving {
+            if queuedMoves.count < Self.maxQueuedMoves { queuedMoves.append(move) }
             return
         }
-        startHop()
+        start(move)
     }
 
-    private mutating func startHop() {
-        row += 1
-        hopStartTime = time
+    private mutating func start(_ move: RoadCrossingMove) {
+        row += move.rows
+        column += move.columns
+        currentMove = move
+        moveStartTime = time
     }
 
     mutating func step(dt: Double) {
         guard outcome == .playing else { return }
         time += dt
-        if let start = hopStartTime, time - start >= RoadCrossingTuning.hopTime {
-            hopStartTime = nil
+        if let start = moveStartTime, time - start >= RoadCrossingTuning.hopTime {
+            moveStartTime = nil
+            currentMove = nil
             if row == puzzle.goalRow {
                 outcome = .won
                 return
             }
-            if queuedHops > 0 {
-                queuedHops -= 1
-                startHop()
+            if !queuedMoves.isEmpty {
+                self.start(queuedMoves.removeFirst())
             }
         }
-        if puzzle.lanes[collisionRow].isBlocked(at: time) {
+        let lane = puzzle.lanes[collisionRow]
+        if lane.isBlocked(at: time, x: playerX) {
             outcome = .lost
+            return
+        }
+        if !bonusCollected, lane.touchesBonus(at: time, x: playerX) {
+            bonusCollected = true
         }
     }
 }
