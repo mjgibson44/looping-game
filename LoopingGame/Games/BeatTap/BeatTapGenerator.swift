@@ -59,14 +59,15 @@ enum BeatTapGenerator {
     static func settings(for tier: Tier) -> Settings {
         // A row is `beat / lookAhead` of the lane tall (about a quarter); `lookAhead` is the time a
         // tile takes to cross the lanes.
+        // One heart everywhere: any miss (a stray tap or a tile let through) loses.
         //               beat  chords  scroll  hearts
         tier.pick(
-            /* tier 1 */ Settings(beat: 0.26, chordChance: 0.08, lookAhead: 1.06, hearts: 3),
-            /* tier 2 */ Settings(beat: 0.24, chordChance: 0.12, lookAhead: 1.0, hearts: 3),
-            /* tier 3 */ Settings(beat: 0.22, chordChance: 0.16, lookAhead: 0.92, hearts: 3),
-            /* tier 4 */ Settings(beat: 0.21, chordChance: 0.2, lookAhead: 0.86, hearts: 3),
-            /* tier 5 */ Settings(beat: 0.195, chordChance: 0.25, lookAhead: 0.8, hearts: 2),
-            /* tier 6 */ Settings(beat: 0.18, chordChance: 0.3, lookAhead: 0.76, hearts: 2)
+            /* tier 1 */ Settings(beat: 0.26, chordChance: 0.08, lookAhead: 1.06, hearts: 1),
+            /* tier 2 */ Settings(beat: 0.24, chordChance: 0.12, lookAhead: 1.0, hearts: 1),
+            /* tier 3 */ Settings(beat: 0.22, chordChance: 0.16, lookAhead: 0.92, hearts: 1),
+            /* tier 4 */ Settings(beat: 0.21, chordChance: 0.2, lookAhead: 0.86, hearts: 1),
+            /* tier 5 */ Settings(beat: 0.195, chordChance: 0.25, lookAhead: 0.8, hearts: 1),
+            /* tier 6 */ Settings(beat: 0.18, chordChance: 0.3, lookAhead: 0.76, hearts: 1)
         )
     }
 

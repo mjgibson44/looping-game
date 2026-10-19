@@ -36,7 +36,7 @@ struct BeatTapTests {
             #expect(harder.hearts <= easier.hearts)
             #expect(harder.chordChance >= easier.chordChance)
         }
-        #expect(rows.map(\.hearts) == [3, 3, 3, 3, 2, 2])
+        #expect(rows.map(\.hearts) == [1, 1, 1, 1, 1, 1], "no mistakes allowed")
         #expect(rows.allSatisfy { $0.chordChance > 0 }, "two-tile rows at every tier")
     }
 
@@ -166,21 +166,34 @@ struct BeatTapTests {
         }
     }
 
-    @Test func strayTapsAndWrongLanesCostAHeart() {
+    @Test func anyMistakeLoses() {
         let c = chart(seed: 5, tier: .one)
-        var model = BeatTapModel(chart: c)
-        model.step(dt: 0.5)
-        #expect(model.tap(lane: 0, at: 0.6) == .stray)
-        #expect(model.misses == 1)
-        #expect(model.lastTaps[0] == BeatTapModel.LaneTap(time: 0.5, hit: false))
         let note = c.notes[0]
-        model.step(dt: note.time - c.lookAhead / 2 - model.time)
+
+        // A tap on empty space ends the round.
+        var stray = BeatTapModel(chart: c)
+        stray.step(dt: 0.5)
+        #expect(stray.tap(lane: 0, at: 0.6) == .stray)
+        #expect(stray.outcome == .lost)
+        #expect(stray.lastTaps[0] == BeatTapModel.LaneTap(time: 0.5, hit: false))
+        #expect(stray.tap(lane: 0, at: 0.6) == .ignored, "nothing counts after the loss")
+
+        // So does the right row in the wrong lane.
         let wrongLane = (note.lane + 1) % BeatTapChart.laneCount
-        let sameRowTaken = c.notes.contains { $0.time == note.time && $0.lane == wrongLane }
-        if !sameRowTaken { #expect(model.tap(lane: wrongLane, at: note.time) == .stray) }
+        if !c.notes.contains(where: { $0.time == note.time && $0.lane == wrongLane }) {
+            var wrong = BeatTapModel(chart: c)
+            wrong.step(dt: note.time - c.lookAhead / 2)
+            #expect(wrong.tap(lane: wrongLane, at: note.time) == .stray)
+            #expect(wrong.outcome == .lost)
+        }
+
+        // A tile is hit once; tapping the same spot again is a miss.
+        var model = BeatTapModel(chart: c)
+        model.step(dt: note.time - c.lookAhead / 2)
         #expect(model.tap(lane: note.lane, at: note.time) == .hit(0))
+        #expect(model.outcome == .playing)
         #expect(model.tap(lane: note.lane, at: note.time) == .stray, "a tile can only be hit once")
-        #expect(model.misses == (sameRowTaken ? 2 : 3))
+        #expect(model.outcome == .lost)
         #expect(model.tap(lane: 7, at: note.time) == .ignored)
     }
 

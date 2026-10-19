@@ -39,19 +39,11 @@ struct BeatTapView: View {
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    // MARK: - Hearts and progress
+    // MARK: - Progress
 
+    /// How far through the song you are. There are no hearts to show: any miss loses.
     private var statusRow: some View {
         HStack(spacing: 14) {
-            HStack(spacing: 5) {
-                ForEach(0..<model.chart.hearts, id: \.self) { index in
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(index < model.heartsLeft ? Theme.failure : Theme.surfaceStrong)
-                }
-            }
-            .accessibilityElement()
-            .accessibilityLabel("\(model.heartsLeft) hearts left")
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.surfaceStrong)
