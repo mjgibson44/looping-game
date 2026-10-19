@@ -172,7 +172,9 @@ struct JumperTests {
         #expect(rows.allSatisfy { $0.pitChance > 0 && $0.stepChance > 0 })
         // Platform runs: from 2 roomy pillars at tier 1 to up to 4 tight ones at tier 6.
         #expect(rows.map(\.runChance) == [0.15, 0.20, 0.25, 0.30, 0.35, 0.40])
-        #expect(rows.map(\.pillars) == [2...2, 2...3, 2...3, 3...4, 3...4, 3...4])
+        #expect(rows.map(\.pillars) == [2...2, 2...3, 3...3, 3...4, 3...4, 4...4])
+        #expect(rows.map(\.waitPillars) == [1...1, 1...1, 1...1, 1...2, 1...2, 1...2])
+        #expect(rows.map(\.wait) == [0.28...0.35, 0.25...0.32, 0.22...0.30, 0.20...0.27, 0.17...0.24, 0.15...0.22])
         #expect(rows.map(\.pillarWidth) == [0.9, 0.8, 0.75, 0.7, 0.6, 0.55])
         #expect(rows.map(\.runTolerance) == [0.05, 0.045, 0.04, 0.035, 0.03, 0.025])
         #expect(rows.map(\.stand) == [0.02...0.06, 0.01...0.05, 0.01...0.04, 0...0.03, 0...0.02, 0...0.01])
@@ -186,6 +188,9 @@ struct JumperTests {
             #expect(b.comboChance > a.comboChance && b.tripleChance > a.tripleChance)
             #expect(b.runChance > a.runChance && b.pillars.upperBound >= a.pillars.upperBound)
             #expect(b.stand.upperBound < a.stand.upperBound)
+            // Waits get shorter and there can be more of them.
+            #expect(b.wait.lowerBound < a.wait.lowerBound && b.wait.upperBound < a.wait.upperBound)
+            #expect(b.waitPillars.upperBound >= a.waitPillars.upperBound)
             #expect(b.pillarWidth < a.pillarWidth && b.runTolerance < a.runTolerance)
             #expect(b.rise.upperBound > a.rise.upperBound)
         }
@@ -428,11 +433,23 @@ struct JumperTests {
                     pillars += run.pillars.count
                     #expect(p.pillars.contains(run.pillars.count))
                     #expect(run.pits.count == run.pillars.count + 1 && run.inputs.count == run.pillars.count + 1)
-                    // The stand is cut short when a pillar goes by too fast for it.
-                    #expect(run.stands.count == run.pillars.count
-                            && run.stands.allSatisfy { $0 >= 0 && $0 <= p.stand.upperBound })
+                    // Skinny pillars and wider wait pillars, mixed: every run has both.
+                    #expect(run.stands.count == run.pillars.count && run.waits.count == run.pillars.count)
+                    #expect(run.waits.contains(true) && run.waits.contains(false), "seed \(seed)")
+                    #expect(p.waitPillars.contains(run.waits.filter { $0 }.count))
                     #expect(run.tolerance == p.runTolerance)
-                    #expect(run.pillars.allSatisfy { abs(puzzle.obstacles[$0].width - p.pillarWidth) < 1e-9 })
+                    for (pillar, (stand, isWait)) in zip(run.pillars, zip(run.stands, run.waits)) {
+                        let width = puzzle.obstacles[pillar].width
+                        if isWait {
+                            #expect(p.wait.contains(stand))
+                            // Clearly wider than a skinny pillar.
+                            #expect(width > p.pillarWidth + 0.6, "wait pillar \(width) seed \(seed)")
+                        } else {
+                            // The stand is cut short when a pillar goes by too fast for it.
+                            #expect(stand >= 0 && stand <= p.stand.upperBound)
+                            #expect(abs(width - p.pillarWidth) < 1e-9)
+                        }
+                    }
                     #expect(zip(run.inputs, run.inputs.dropFirst()).allSatisfy { $1 == $0 + 1 })
                     #expect(run.inputs.allSatisfy { !puzzle.plan[$0].isDuck })
                     // Pit, pillar, pit, …, pillar, pit, edge to edge.
@@ -527,8 +544,10 @@ struct JumperTests {
             for run in puzzle.runs {
                 for (step, input) in run.inputs.enumerated() {
                     #expect(run.late[step] >= run.tolerance && run.early[step] >= run.tolerance)
-                    // Late, there's only a few hundredths of a second past the tolerance.
-                    #expect(run.late[step] - run.tolerance < (step == 0 ? 0.12 : 0.06), "seed \(seed) step \(step)")
+                    // Late, there's only a few hundredths of a second past the tolerance (a bit more
+                    // landing on a wait pillar from the ground: you may land anywhere before the wait).
+                    let roomy = step == 0 ? (run.waits[0] ? run.stands[0] + 0.1 : 0.12) : 0.06
+                    #expect(run.late[step] - run.tolerance < roomy, "seed \(seed) step \(step)")
                     lateRoom += run.late[step] - run.tolerance
                     count += 1
                     let time = puzzle.plan[input].time
@@ -547,6 +566,32 @@ struct JumperTests {
             }
         }
         print("Jumper tier \(Tier(difficulty: difficulty).rawValue): run jumps can be at most \(lateRoom / max(1, count)) s later than the tolerance on average")
+    }
+
+    @Test(arguments: difficulties)
+    func spammingJumpLosesOnWaitPillars(difficulty: Double) {
+        // A player who jumps again the moment they land (tapping Jump all the time) gets through skinny
+        // pillars but jumps off a wait pillar too soon and lands short.
+        var played = 0
+        for seed in 0..<UInt64(100) {
+            let puzzle = generate(difficulty, seed: seed)
+            guard let run = puzzle.runs.first else { continue }
+            var model = JumperModel(puzzle: puzzle)
+            let entry = puzzle.plan[run.inputs[0]].time
+            JumperGenerator.advance(&model, inputs: puzzle.plan, until: entry + 0.05, dt: Self.dt)
+            #expect(model.outcome == .playing && model.isAirborne)
+            let end = puzzle.plan[run.inputs.last!].time + 0.8
+            for _ in 0..<2400 {
+                guard model.outcome == .playing, model.time < end else { break }
+                model.jump()
+                model.step(dt: Self.dt)
+            }
+            played += 1
+            let members = Set(run.pillars + run.pits)
+            #expect(model.outcome == .lost, "seed \(seed)")
+            #expect(model.hitObstacleIndex.map { members.contains($0) } == true, "seed \(seed)")
+        }
+        #expect(played == 100)
     }
 
     /// Ground until t = 0.68, a pit, a pillar 0.6 high from t = 1.0 to 1.8, a pit, and ground again

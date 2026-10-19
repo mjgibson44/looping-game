@@ -188,6 +188,9 @@ struct JumperRun: Equatable {
     let inputs: [Int]
     /// Per pillar: seconds from landing on it until the planned jump off it.
     let stands: [Double]
+    /// Per pillar: a wider pad where you wait `stand` before jumping (otherwise a skinny pillar you
+    /// jump off as soon as you land).
+    let waits: [Bool]
     /// The run's inputs only have to be this close to the plan (tighter than the rest of the level).
     let tolerance: Double
     /// Per input: how far (s) it can move later, or earlier, before the jump can't work: you land past
@@ -277,9 +280,13 @@ enum JumperGenerator {
         var pillarWidth: Double
         /// How far (s) a run's inputs may be off the plan (the rest of the level gets `timingTolerance`).
         var runTolerance: Double
-        /// Seconds on each pillar from landing until the planned jump to the next (less when the pillar
-        /// passes too quickly).
+        /// Seconds on each skinny pillar from landing until the planned jump to the next (less when the
+        /// pillar passes too quickly).
         var stand: ClosedRange<Double>
+        /// Wider "wait" pillars per run (at least one pillar stays skinny), and how long to wait on one
+        /// before jumping.
+        var waitPillars: ClosedRange<Int>
+        var wait: ClosedRange<Double>
         /// Height change from one pillar to the next (up or down).
         var rise: ClosedRange<Double>
     }
@@ -313,53 +320,55 @@ enum JumperGenerator {
     /// "Land → bar" is how long after landing from the wall you have to be ducking; "Bar → jump" is when
     /// the jump is planned after leaving the bar (the wall forgives a little more).
     ///
-    /// Platform runs (skinny pillars over pits, jumped back to back):
-    /// ┌──────┬───────┬─────────┬───────┬───────────┬─────────────┬───────────┐
-    /// │ Tier │ Run % │ Pillars │ Width │ Tolerance │ Stand       │ Rise/drop │
-    /// ├──────┼───────┼─────────┼───────┼───────────┼─────────────┼───────────┤
-    /// │  1   │ 0.15  │  2      │ 0.9   │ ±0.050    │ 0.02–0.06   │ 0.15–0.35 │
-    /// │  2   │ 0.20  │  2–3    │ 0.8   │ ±0.045    │ 0.01–0.05   │ 0.2–0.4   │
-    /// │  3   │ 0.25  │  2–3    │ 0.75  │ ±0.040    │ 0.01–0.04   │ 0.2–0.5   │
-    /// │  4   │ 0.30  │  3–4    │ 0.7   │ ±0.035    │ 0–0.03      │ 0.25–0.55 │
-    /// │  5   │ 0.35  │  3–4    │ 0.6   │ ±0.030    │ 0–0.02      │ 0.25–0.6  │
-    /// │  6   │ 0.40  │  3–4    │ 0.55  │ ±0.025    │ 0–0.01      │ 0.3–0.65  │
-    /// └──────┴───────┴─────────┴───────┴───────────┴─────────────┴───────────┘
-    /// A pillar's top is barely wider than the runner, so you're on it for under a tenth of a second at
-    /// the top tier: jump at the right moment to land on the next one, and jump again as you land (a tap
-    /// just before landing counts). Only the run's jumps get the tighter tolerance; the rest of the level
-    /// keeps ±`timingTolerance`. Every level has at least one combo and one run, and ends by `maxDuration`.
+    /// Platform runs (pillars over pits, jumped back to back):
+    /// ┌──────┬───────┬─────────┬───────────┬───────────┬───────────────────────┬─────────────────────┐
+    /// │ Tier │ Run % │ Pillars │ Rise/drop │ Tolerance │ Skinny: width, stand  │ Wait: count, wait   │
+    /// ├──────┼───────┼─────────┼───────────┼───────────┼───────────────────────┼─────────────────────┤
+    /// │  1   │ 0.15  │  2      │ 0.15–0.35 │ ±0.050    │ 0.9,  0.02–0.06       │ 1,    0.28–0.35     │
+    /// │  2   │ 0.20  │  2–3    │ 0.2–0.4   │ ±0.045    │ 0.8,  0.01–0.05       │ 1,    0.25–0.32     │
+    /// │  3   │ 0.25  │  3      │ 0.2–0.5   │ ±0.040    │ 0.75, 0.01–0.04       │ 1,    0.22–0.30     │
+    /// │  4   │ 0.30  │  3–4    │ 0.25–0.55 │ ±0.035    │ 0.7,  0–0.03          │ 1–2,  0.20–0.27     │
+    /// │  5   │ 0.35  │  3–4    │ 0.25–0.6  │ ±0.030    │ 0.6,  0–0.02          │ 1–2,  0.17–0.24     │
+    /// │  6   │ 0.40  │  4      │ 0.3–0.65  │ ±0.025    │ 0.55, 0–0.01          │ 1–2,  0.15–0.22     │
+    /// └──────┴───────┴─────────┴───────────┴───────────┴───────────────────────┴─────────────────────┘
+    /// A skinny pillar's top is barely wider than the runner, so you're on it for under a tenth of a
+    /// second at the top tier: jump at the right moment to land on the next one, and jump again as you
+    /// land (a tap just before landing counts). A wait pillar is wider: land, wait a beat, then jump;
+    /// jumping straight away lands short of the next pillar, and waiting too long walks off the edge.
+    /// Only the run's jumps get the tighter tolerance; the rest of the level keeps ±`timingTolerance`.
+    /// Every level has at least one combo and one run, and ends by `maxDuration`.
     static func params(for tier: Tier) -> Params {
         tier.pick(
             Params(speed: 7.0, acceleration: 0.2, slack: 0.14, extraGap: 0...0.12, wallHeight: 0.55...0.75,
                    pitChance: 0.15, stepChance: 0.15, ceilingChance: 0.10,
                    comboChance: 0.30, tripleChance: 0, landToBar: 0.26...0.32, barToJump: 0.15...0.20,
                    runChance: 0.15, pillars: 2...2, pillarWidth: 0.9, runTolerance: 0.05, stand: 0.02...0.06,
-                   rise: 0.15...0.35),
+                   waitPillars: 1...1, wait: 0.28...0.35, rise: 0.15...0.35),
             Params(speed: 7.6, acceleration: 0.3, slack: 0.12, extraGap: 0...0.10, wallHeight: 0.55...0.85,
                    pitChance: 0.15, stepChance: 0.15, ceilingChance: 0.15,
                    comboChance: 0.35, tripleChance: 0.15, landToBar: 0.22...0.28, barToJump: 0.13...0.17,
                    runChance: 0.20, pillars: 2...3, pillarWidth: 0.8, runTolerance: 0.045, stand: 0.01...0.05,
-                   rise: 0.2...0.4),
+                   waitPillars: 1...1, wait: 0.25...0.32, rise: 0.2...0.4),
             Params(speed: 8.2, acceleration: 0.4, slack: 0.10, extraGap: 0...0.08, wallHeight: 0.6...0.95,
                    pitChance: 0.15, stepChance: 0.2, ceilingChance: 0.15,
                    comboChance: 0.40, tripleChance: 0.25, landToBar: 0.19...0.24, barToJump: 0.12...0.15,
-                   runChance: 0.25, pillars: 2...3, pillarWidth: 0.75, runTolerance: 0.04, stand: 0.01...0.04,
-                   rise: 0.2...0.5),
+                   runChance: 0.25, pillars: 3...3, pillarWidth: 0.75, runTolerance: 0.04, stand: 0.01...0.04,
+                   waitPillars: 1...1, wait: 0.22...0.30, rise: 0.2...0.5),
             Params(speed: 8.8, acceleration: 0.5, slack: 0.08, extraGap: 0...0.06, wallHeight: 0.6...1.0,
                    pitChance: 0.15, stepChance: 0.2, ceilingChance: 0.2,
                    comboChance: 0.45, tripleChance: 0.35, landToBar: 0.16...0.21, barToJump: 0.10...0.13,
                    runChance: 0.30, pillars: 3...4, pillarWidth: 0.7, runTolerance: 0.035, stand: 0...0.03,
-                   rise: 0.25...0.55),
+                   waitPillars: 1...2, wait: 0.20...0.27, rise: 0.25...0.55),
             Params(speed: 9.4, acceleration: 0.6, slack: 0.07, extraGap: 0...0.05, wallHeight: 0.65...1.05,
                    pitChance: 0.15, stepChance: 0.2, ceilingChance: 0.2,
                    comboChance: 0.50, tripleChance: 0.45, landToBar: 0.14...0.18, barToJump: 0.09...0.12,
                    runChance: 0.35, pillars: 3...4, pillarWidth: 0.6, runTolerance: 0.03, stand: 0...0.02,
-                   rise: 0.25...0.6),
+                   waitPillars: 1...2, wait: 0.17...0.24, rise: 0.25...0.6),
             Params(speed: 10.0, acceleration: 0.7, slack: 0.06, extraGap: 0...0.04, wallHeight: 0.7...1.1,
                    pitChance: 0.15, stepChance: 0.2, ceilingChance: 0.25,
                    comboChance: 0.55, tripleChance: 0.55, landToBar: 0.12...0.16, barToJump: 0.08...0.11,
-                   runChance: 0.40, pillars: 3...4, pillarWidth: 0.55, runTolerance: 0.025, stand: 0...0.01,
-                   rise: 0.3...0.65)
+                   runChance: 0.40, pillars: 4...4, pillarWidth: 0.55, runTolerance: 0.025, stand: 0...0.01,
+                   waitPillars: 1...2, wait: 0.15...0.22, rise: 0.3...0.65)
         )
     }
 
@@ -421,6 +430,8 @@ enum JumperGenerator {
         simpler.barToJump = roomy.barToJump
         simpler.pillars = roomy.pillars
         simpler.stand = roomy.stand
+        simpler.waitPillars = roomy.waitPillars
+        simpler.wait = roomy.wait
         simpler.rise = roomy.rise
         simpler.pillarWidth = roomy.pillarWidth
         simpler.runTolerance = roomy.runTolerance
@@ -710,12 +721,12 @@ enum JumperGenerator {
                 combo = JumperCombo(pattern: pattern, obstacles: obstacleIndices, inputs: inputIndices, gaps: gaps)
             case .run(let count):
                 // Ground → pillar → … → pillar → ground, over a pit before, between and after the pillars.
-                // Each pillar is only `pillarWidth` wide, so the player is on it for a moment: it is placed
-                // from when the jump onto it lands, so a jump up to `tol` early or late still lands on it,
-                // and the jump off it (`stand` after landing, up to `tol` late) still takes off before the
-                // player runs off its far edge.
+                // Each pillar is placed from when the jump onto it lands, so a jump up to `tol` early or late
+                // still lands on it, and the jump off it (`stand` after landing, up to `tol` late) still
+                // takes off before the player runs off its far edge. Most pillars are skinny (jump again as
+                // you land); a few are wider pads where the jump off comes a beat after landing, and
+                // jumping straight away lands short of the next one.
                 let tol = p.runTolerance
-                let width = p.pillarWidth
                 var heights: [Double] = []
                 var height = pick(t.firstPillarHeights)
                 for i in 0..<count {
@@ -729,6 +740,14 @@ enum JumperGenerator {
                     }
                     heights.append(height)
                 }
+                // Which pillars make you wait: at least one, and at least one skinny pillar too.
+                let waitCount = min(count - 1, Int.lerp(p.waitPillars.lowerBound, p.waitPillars.upperBound, rng.unit()))
+                var waits = Array(repeating: false, count: count)
+                var waitSlots = Array(0..<count)
+                for _ in 0..<waitCount {
+                    let slot = waitSlots.remove(at: min(waitSlots.count - 1, Int(rng.unit() * Double(waitSlots.count))))
+                    waits[slot] = true
+                }
                 var pillarIndices: [Int] = [], pitIndices: [Int] = [], inputIndices: [Int] = []
                 var stands: [Double] = [], late: [Double] = [], early: [Double] = []
                 var jump = start
@@ -738,35 +757,52 @@ enum JumperGenerator {
                 /// When the player's left edge passes the far edge of the pillar it stands on.
                 var leave = 0.0
                 var fits = true
-                for height in heights {
+                /// How early the jump off the previous pillar (or ground) can come before it lands short.
+                func earlyLimit(short: Double) -> Double {
+                    guard let stand = stands.last else { return short }
+                    // A tap before landing jumps on landing (`stand` early); a tap long before is lost.
+                    return stand > short + 0.03 ? short : stand + t.jumpBuffer
+                }
+                for (height, isWait) in zip(heights, waits) {
                     let land = jump + descendTime(through: height - from)
-                    let onTop = (width + 2 * t.playerHitHalfWidth) / motion.speed(at: land)
-                    let room = onTop - 2 * tol - pillarMargins.early - pillarMargins.late
-                    guard room >= 0 else {
-                        fits = false
-                        break
+                    let stand: Double
+                    let arrive: Double
+                    let pillarLeave: Double
+                    if isWait {
+                        // Wide enough to land within `tol` and jump `stand` later within `tol`.
+                        stand = pick(p.wait)
+                        let extra = Double.lerp(0, 0.04, rng.unit())
+                        arrive = land - tol - pillarMargins.early - extra / 2
+                        pillarLeave = land + stand + tol + pillarMargins.late + extra / 2
+                    } else {
+                        let onTop = (p.pillarWidth + 2 * t.playerHitHalfWidth) / motion.speed(at: land)
+                        let room = onTop - 2 * tol - pillarMargins.early - pillarMargins.late
+                        guard room >= 0 else {
+                            fits = false
+                            break
+                        }
+                        stand = min(pick(p.stand), room)
+                        arrive = land - tol - (room - stand) / 2 - pillarMargins.early
+                        pillarLeave = motion.time(atScroll: motion.scroll(at: arrive) + p.pillarWidth
+                                                  + 2 * t.playerHitHalfWidth)
                     }
-                    let stand = min(pick(p.stand), room)
-                    let spare = (room - stand) / 2 + pillarMargins.early
-                    // The player's right edge reaches the pillar this long before an on-time landing.
-                    let arrive = land - tol - spare
                     let front = rightEdge(at: arrive)
+                    let back = leftEdge(at: pillarLeave)
                     pitIndices.append(obstacles.count + added.count)
                     added.append(JumperObstacle(kind: .pit, x: pitStart, width: front - pitStart))
                     pillarIndices.append(obstacles.count + added.count)
-                    added.append(JumperObstacle(kind: .platform, x: front, width: width, height: height))
+                    added.append(JumperObstacle(kind: .platform, x: front, width: back - front, height: height))
                     inputIndices.append(plan.count + inputs.count)
                     inputs.append(.jump(at: jump))
-                    let previousLeave = leave
-                    leave = motion.time(atScroll: motion.scroll(at: arrive) + width + 2 * t.playerHitHalfWidth)
                     // Late: you land past the pillar (from the ground) or step off the one you're on.
-                    late.append(from == 0 ? leave - land : previousLeave - jump)
-                    // Early: you land short of it (from the ground; you can still land if you reach it no
-                    // more than `snapTolerance` below its top), or tap too long before landing.
-                    let fallSpeed = (t.jumpSpeed * t.jumpSpeed - 2 * t.gravity * height).squareRoot()
-                    early.append(from == 0 ? land - arrive + t.snapTolerance / fallSpeed : (stands.last ?? 0) + t.jumpBuffer)
+                    late.append(from == 0 ? pillarLeave - land : leave - jump)
+                    // Early: you land short of it (you can still land if you reach it no more than
+                    // `snapTolerance` below its top).
+                    let fallSpeed = (t.jumpSpeed * t.jumpSpeed - 2 * t.gravity * (height - from)).squareRoot()
+                    early.append(earlyLimit(short: land - arrive + t.snapTolerance / fallSpeed))
                     stands.append(stand)
-                    pitStart = front + width
+                    leave = pillarLeave
+                    pitStart = back
                     from = height
                     jump = land + stand
                 }
@@ -777,9 +813,12 @@ enum JumperGenerator {
                     break
                 }
                 // Back to the ground: the far side of the last pit is reached before an early jump comes
-                // down past the ground, and late enough that stepping off the last pillar falls in.
-                let lo = (leave - jump) + fallTime(from + t.snapTolerance) + 0.03
-                let hi = max(lo, descendTime(through: -from - t.snapTolerance) - tol - 0.03)
+                // down past the ground, and late enough that stepping off the last pillar falls in. After
+                // a wait, jumping straight away lands in the pit.
+                let down = descendTime(through: -from - t.snapTolerance)
+                var lo = (leave - jump) + fallTime(from + t.snapTolerance) + 0.03
+                if waits.last == true { lo = max(lo, down - (stands.last ?? 0) + 0.05) }
+                let hi = max(lo, down - tol - 0.03)
                 let reach = jump + Double.lerp(lo, hi, Double.lerp(0.2, 0.8, rng.unit()))
                 let groundStart = rightEdge(at: reach) + t.pitInset
                 pitIndices.append(obstacles.count + added.count)
@@ -787,11 +826,11 @@ enum JumperGenerator {
                 inputIndices.append(plan.count + inputs.count)
                 inputs.append(.jump(at: jump))
                 late.append(leave - jump)
-                early.append((stands.last ?? 0) + t.jumpBuffer)
+                early.append(earlyLimit(short: jump + down - reach))
                 nextJump = jump + descendTime(through: -from)
                 nextDuck = nextJump
                 run = JumperRun(pillars: pillarIndices, pits: pitIndices, inputs: inputIndices, stands: stands,
-                                tolerance: tol, late: late, early: early)
+                                waits: waits, tolerance: tol, late: late, early: early)
             }
             // When it wouldn't be cleared in time, try a couple of short obstacles instead, then stop.
             if nextJump + t.finishMargin > maxDuration {
