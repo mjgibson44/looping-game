@@ -20,9 +20,14 @@ struct JumperTests {
         return JumperGenerator.generate(difficulty: difficulty, rng: &rng)
     }
 
-    /// Scripted player that plays the level's plan. `jitter` adds a random timing error (±seconds) to every input.
+    /// Scripted player that plays the level's plan. `jitter` adds a random timing error (±seconds) to every
+    /// input, kept within the run tolerance for a run's jumps.
     static func runBot(_ puzzle: JumperPuzzle, jitter: Double = 0, rng: inout SeededRNG) -> JumperModel {
-        let inputs = puzzle.plan.map { $0.shifted(by: jitter == 0 ? 0 : Double.lerp(-jitter, jitter, rng.unit())) }
+        let tolerances = puzzle.tolerances
+        let inputs = puzzle.plan.enumerated().map { index, input in
+            let error = min(jitter, tolerances[index])
+            return input.shifted(by: jitter == 0 ? 0 : Double.lerp(-error, error, rng.unit()))
+        }
         return JumperGenerator.run(puzzle, inputs: inputs.sorted { $0.time < $1.time }, dt: dt)
     }
 
@@ -78,9 +83,9 @@ struct JumperTests {
             #expect(puzzle.obstacles.count >= 5, "only \(puzzle.obstacles.count), seed \(seed)")
             #expect(puzzle.finishTime >= 5 && puzzle.finishTime <= maxTime, "finish \(puzzle.finishTime) seed \(seed)")
             #expect(zip(puzzle.plan, puzzle.plan.dropFirst()).allSatisfy { $0.time < $1.time })
-            // Every level has a combo, and from tier 2 a platform run.
+            // Every level has a combo and a platform run.
             #expect(!puzzle.combos.isEmpty, "no combo, seed \(seed)")
-            if tier >= .two { #expect(!puzzle.runs.isEmpty, "no run, seed \(seed)") }
+            #expect(!puzzle.runs.isEmpty, "no run, seed \(seed)")
             // Time to react before the first obstacle arrives.
             #expect(puzzle.contactInterval(of: puzzle.obstacles[0]).lowerBound >= 0.8)
             for (a, b) in zip(puzzle.obstacles, puzzle.obstacles.dropFirst()) {
@@ -131,7 +136,7 @@ struct JumperTests {
 
     @Test(arguments: difficulties)
     func sloppyPlayerStillWins(difficulty: Double) {
-        // Timing errors of ±50 ms on every input must be survivable.
+        // Timing errors of ±50 ms on every input (within the run tolerance in a run) must be survivable.
         for seed in 0..<Self.seedCount {
             let puzzle = generate(difficulty, seed: seed)
             for round in 0..<UInt64(3) {
@@ -168,15 +173,20 @@ struct JumperTests {
         // Platform runs: from 2 roomy pillars at tier 1 to up to 4 tight ones at tier 6.
         #expect(rows.map(\.runChance) == [0.15, 0.20, 0.25, 0.30, 0.35, 0.40])
         #expect(rows.map(\.pillars) == [2...2, 2...3, 2...3, 3...4, 3...4, 3...4])
-        #expect(rows.map(\.stand) == [0.18...0.24, 0.15...0.20, 0.12...0.17, 0.10...0.14, 0.08...0.12, 0.06...0.10])
-        #expect(rows.map(\.runMargin) == [0.08, 0.07, 0.06, 0.05, 0.04, 0.03])
+        #expect(rows.map(\.pillarWidth) == [0.9, 0.8, 0.75, 0.7, 0.6, 0.55])
+        #expect(rows.map(\.runTolerance) == [0.05, 0.045, 0.04, 0.035, 0.03, 0.025])
+        #expect(rows.map(\.stand) == [0.02...0.06, 0.01...0.05, 0.01...0.04, 0...0.03, 0...0.02, 0...0.01])
+        // Skinny: a pillar's top is about the runner's width (0.4) or a little more.
+        #expect(rows.allSatisfy { $0.pillarWidth < 1 && $0.pillarWidth > 2 * JumperTuning.playerHitHalfWidth })
+        #expect(rows.allSatisfy { $0.runTolerance < JumperGenerator.timingTolerance })
         #expect(JumperGenerator.params(difficulty: Tier.six.difficulty) == rows[5])
         for (a, b) in zip(rows, rows.dropFirst()) {
             #expect(b.speed > a.speed && b.acceleration > a.acceleration)
             #expect(b.slack < a.slack)
             #expect(b.comboChance > a.comboChance && b.tripleChance > a.tripleChance)
             #expect(b.runChance > a.runChance && b.pillars.upperBound >= a.pillars.upperBound)
-            #expect(b.stand.upperBound < a.stand.upperBound && b.runMargin < a.runMargin)
+            #expect(b.stand.upperBound < a.stand.upperBound)
+            #expect(b.pillarWidth < a.pillarWidth && b.runTolerance < a.runTolerance)
             #expect(b.rise.upperBound > a.rise.upperBound)
         }
         // Tier 1 plays at least as fast as the old tier 6.
@@ -402,9 +412,9 @@ struct JumperTests {
     // MARK: - Platform runs
 
     @Test func runsAppearFromTierOne() {
-        // Levels are short, so from tier 2 most have one run; higher tiers' runs have more pillars, so
-        // there are more pillar jumps per level.
-        var previousPillars = 0.0
+        // Every level has a run (a second one fits now and then); higher tiers' runs have more pillars.
+        // Late in a fast level skinny pillars go by too fast to land on, so there's rarely room for two.
+        var previousPillarsPerRun = 0.0, firstPillarsPerLevel = 0.0
         var anyUp = false, anyDown = false
         for tier in Tier.allCases {
             let p = JumperGenerator.params(for: tier)
@@ -418,7 +428,11 @@ struct JumperTests {
                     pillars += run.pillars.count
                     #expect(p.pillars.contains(run.pillars.count))
                     #expect(run.pits.count == run.pillars.count + 1 && run.inputs.count == run.pillars.count + 1)
-                    #expect(run.stands.count == run.pillars.count && run.stands.allSatisfy { p.stand.contains($0) })
+                    // The stand is cut short when a pillar goes by too fast for it.
+                    #expect(run.stands.count == run.pillars.count
+                            && run.stands.allSatisfy { $0 >= 0 && $0 <= p.stand.upperBound })
+                    #expect(run.tolerance == p.runTolerance)
+                    #expect(run.pillars.allSatisfy { abs(puzzle.obstacles[$0].width - p.pillarWidth) < 1e-9 })
                     #expect(zip(run.inputs, run.inputs.dropFirst()).allSatisfy { $1 == $0 + 1 })
                     #expect(run.inputs.allSatisfy { !puzzle.plan[$0].isDuck })
                     // Pit, pillar, pit, …, pillar, pit, edge to edge.
@@ -450,29 +464,31 @@ struct JumperTests {
             let share = Double(runInputs) / Double(inputs)
             print("Jumper tier \(tier.rawValue): \(Double(runs) / Double(Self.seedCount)) runs per level, "
                   + "\(Double(pillars) / Double(max(1, runs))) pillars per run, \(share) of inputs in runs")
-            #expect(runs > (tier == .one ? 30 : Int(Self.seedCount) - 1))
+            #expect(runs >= Int(Self.seedCount))
             let pillarsPerLevel = Double(pillars) / Double(Self.seedCount)
-            #expect(pillarsPerLevel > previousPillars - 0.05, "tier \(tier.rawValue)")
-            previousPillars = pillarsPerLevel
+            let pillarsPerRun = Double(pillars) / Double(runs)
+            #expect(pillarsPerRun > previousPillarsPerRun - 0.05, "tier \(tier.rawValue)")
+            if tier == .one { firstPillarsPerLevel = pillarsPerLevel }
+            if tier == .six { #expect(pillarsPerLevel > 1.4 * firstPillarsPerLevel) }
+            previousPillarsPerRun = pillarsPerRun
         }
         #expect(anyUp && anyDown)
     }
 
     @Test(arguments: difficulties)
     func runFairness(difficulty: Double) {
-        // Every early/on-time/late combination of a run's jumps (±60 ms) gets across, in the generator's
-        // branching check and when the whole level is played.
-        let d = JumperGenerator.timingTolerance
+        // Every early/on-time/late combination of a run's jumps (by the run tolerance) gets across, in the
+        // generator's branching check and when the whole level is played.
         for seed in 0..<Self.seedCount {
             let puzzle = generate(difficulty, seed: seed)
             for run in puzzle.runs {
-                #expect(JumperGenerator.runHolds(puzzle, run, tolerance: d), "seed \(seed)")
+                #expect(JumperGenerator.runHolds(puzzle, run), "seed \(seed)")
             }
         }
         for seed in 0..<UInt64(6) {
             let puzzle = generate(difficulty, seed: seed)
             for (index, run) in puzzle.runs.enumerated() {
-                let (won, code) = Self.everyCombinationWins(puzzle, inputs: run.inputs, tolerance: d)
+                let (won, code) = Self.everyCombinationWins(puzzle, inputs: run.inputs, tolerance: run.tolerance)
                 #expect(won, "seed \(seed) run \(index) offsets \(code)")
             }
         }
@@ -502,21 +518,35 @@ struct JumperTests {
 
     @Test(arguments: difficulties)
     func runJumpsAreTight(difficulty: Double) {
-        // Jumping off a pillar well after the planned time (past the tolerance and margin) walks off
-        // its edge into the pit.
-        let p = JumperGenerator.params(difficulty: difficulty)
-        let late = JumperGenerator.timingTolerance + p.runMargin + 0.04
+        // A run's jumps work within the tolerance, but just outside the pillar's window they don't: you
+        // land short of a skinny pillar or past it, run off it before jumping, or tap so early that the
+        // tap is lost.
+        var lateRoom = 0.0, count = 0.0
         for seed in 0..<UInt64(100) {
             let puzzle = generate(difficulty, seed: seed)
             for run in puzzle.runs {
                 for (step, input) in run.inputs.enumerated() {
-                    let model = JumperGenerator.run(puzzle, inputs: Self.plan(puzzle, moving: input,
-                                                                             to: puzzle.plan[input].time + late),
-                                                    dt: Self.dt)
-                    #expect(model.outcome == .lost, "seed \(seed) step \(step)")
+                    #expect(run.late[step] >= run.tolerance && run.early[step] >= run.tolerance)
+                    // Late, there's only a few hundredths of a second past the tolerance.
+                    #expect(run.late[step] - run.tolerance < (step == 0 ? 0.12 : 0.06), "seed \(seed) step \(step)")
+                    lateRoom += run.late[step] - run.tolerance
+                    count += 1
+                    let time = puzzle.plan[input].time
+                    let late = JumperGenerator.run(puzzle, inputs: Self.plan(puzzle, moving: input, to: time + run.late[step] + 0.02),
+                                                   dt: Self.dt)
+                    #expect(late.outcome == .lost, "seed \(seed) step \(step) late")
+                    // (Skipped when the player would still be in the air from the obstacle before: a tap
+                    // just before landing jumps on landing.)
+                    let earlyTime = time - run.early[step] - 0.02
+                    if step > 0 || input == 0 || earlyTime > puzzle.plan[input - 1].time + 0.7 {
+                        let early = JumperGenerator.run(puzzle, inputs: Self.plan(puzzle, moving: input, to: earlyTime),
+                                                        dt: Self.dt)
+                        #expect(early.outcome == .lost, "seed \(seed) step \(step) early")
+                    }
                 }
             }
         }
+        print("Jumper tier \(Tier(difficulty: difficulty).rawValue): run jumps can be at most \(lateRoom / max(1, count)) s later than the tolerance on average")
     }
 
     /// Ground until t = 0.68, a pit, a pillar 0.6 high from t = 1.0 to 1.8, a pit, and ground again
