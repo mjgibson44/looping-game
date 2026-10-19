@@ -5,7 +5,7 @@ import Foundation
 /// 2. **Set**: locks the power; the marker heads back right.
 /// 3. **Hit**: commits. Where the marker sits against the sweet spot sets the curve.
 /// Running off the right edge of the meter is a mishit. The ball must come to rest on the green.
-/// Stopping in the bullseye in the middle of the green earns a bonus, and holing it a bigger one.
+/// Stopping in the bullseye around the pin earns a bonus, and holing it a bigger one.
 struct IslandGolfModel {
     enum Outcome: Equatable { case playing, won, lost }
     enum Phase: Equatable { case aiming, backswing, downswing, flying, rolling, done }

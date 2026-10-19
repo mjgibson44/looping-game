@@ -175,11 +175,17 @@ struct IslandGolfTests {
     // MARK: - Bonuses
 
     @Test(arguments: difficulties)
-    func pinSitsClearOfTheBullseye(difficulty: Double) {
-        for seed in UInt64(0)..<300 {
+    func bullseyeIsAroundThePinAndOnTheGreen(difficulty: Double) {
+        for seed in UInt64(0)..<200 {
             let p = puzzle(seed: seed, difficulty: difficulty)
-            #expect(p.pin.distance(to: p.greenCenter) > p.bullseyeRadius * 1.4, "seed \(seed)")
-            #expect(!p.isInBullseye(p.pin))
+            #expect(p.isInBullseye(p.pin))
+            #expect(p.bullseyeRadius >= IslandGolfPuzzle.cupRadius * 2)
+            // The whole bullseye ring lies on the green.
+            for step in 0..<16 {
+                let a = Double(step) / 16 * 2 * Double.pi
+                let edge = IslandGolfPuzzle.Point(x: p.pin.x + cos(a) * p.bullseyeRadius, y: p.pin.y + sin(a) * p.bullseyeRadius)
+                #expect(p.isOnGreen(edge), "seed \(seed)")
+            }
         }
     }
 
@@ -195,11 +201,16 @@ struct IslandGolfTests {
     }
 
     @Test(arguments: difficulties)
-    func aPureStrikeAtTheMiddleIsABullseye(difficulty: Double) {
+    func aPureStrikeBesideThePinIsABullseye(difficulty: Double) {
         var bullseyes = 0
         for seed in UInt64(0)..<100 {
             let p = puzzle(seed: seed, difficulty: difficulty)
-            let swing = perfectSwing(for: p, to: p.greenCenter)
+            // Halfway between the cup's edge and the ring's, to the side of the line to the pin, so
+            // the roll-out runs past the cup rather than over it.
+            let side = (IslandGolfPuzzle.cupRadius + p.bullseyeRadius) / 2
+            let length = p.pinDistance
+            let target = IslandGolfPuzzle.Point(x: p.pin.x + p.pin.y / length * side, y: p.pin.y - p.pin.x / length * side)
+            let swing = perfectSwing(for: p, to: target)
             let shot = IslandGolfModel.shot(for: p, aim: swing.aim, power: swing.power, accuracy: 0)
             #expect(shot.restsOnGreen)
             // Rolling over the cup on the way still counts as holed (the bigger bonus).

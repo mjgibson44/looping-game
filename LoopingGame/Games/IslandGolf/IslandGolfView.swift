@@ -141,8 +141,8 @@ struct IslandGolfView: View {
         context.stroke(green, with: .color(Self.sand), lineWidth: 5)
         context.fill(green, with: .color(Theme.success))
 
-        // The bonus bullseye in the middle of the green: rings in the bonus colour.
-        let bullseye = point(puzzle.greenCenter)
+        // The bonus bullseye around the pin: rings in the bonus colour, under the flag.
+        let bullseye = point(puzzle.pin)
         let ringRadius = CGFloat(puzzle.bullseyeRadius) * scale
         context.fill(disc(bullseye, ringRadius), with: .color(Theme.warning))
         context.fill(disc(bullseye, ringRadius * 0.64), with: .color(Theme.success))

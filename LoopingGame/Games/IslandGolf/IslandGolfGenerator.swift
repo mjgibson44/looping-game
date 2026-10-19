@@ -47,12 +47,13 @@ struct IslandGolfPuzzle: Equatable {
         Club(name: "Wedge", yards: 115),
     ]
 
-    /// The bullseye in the middle of the green: coming to rest inside it earns a bonus.
-    var bullseyeRadius: Double { greenRadius * 0.22 }
+    /// The bullseye around the pin: coming to rest inside it earns a bonus. Never smaller than about
+    /// twice the cup, so it stays a real target on the small greens of the top tiers.
+    var bullseyeRadius: Double { max(Self.cupRadius * 2.2, greenRadius * 0.25) }
     /// A ball that lands or rolls this close to the pin drops in for a hole in one (yards).
     static let cupRadius = 1.5
 
-    func isInBullseye(_ p: Point) -> Bool { p.distance(to: greenCenter) <= bullseyeRadius }
+    func isInBullseye(_ p: Point) -> Bool { p.distance(to: pin) <= bullseyeRadius }
 
     var pinDistance: Double { hypot(pin.x, pin.y) }
     /// Aim (degrees) that points straight at the pin.
@@ -128,12 +129,12 @@ enum IslandGolfGenerator {
         let radians = angle * Double.pi / 180
         let pin = IslandGolfPuzzle.Point(x: sin(radians) * distance, y: cos(radians) * distance)
 
-        // The pin sits off-centre on the green, clear of the bullseye in the middle. It's at the
-        // back or a side, never the front, so a ball landing short of it to roll up still lands on
-        // the green.
+        // The pin sits off-centre on the green, with the bullseye around it. It's at the back or a
+        // side, never the front, so a ball landing short of it to roll up still lands on the green,
+        // and close enough to the middle that the bullseye stays on the green.
         let r = settings.greenRadius
         let offsetAngle = Double.lerp(-15, 195, rng.unit()) * Double.pi / 180
-        let offset = r * Double.lerp(0.36, 0.45, rng.unit())
+        let offset = r * Double.lerp(0.28, 0.38, rng.unit())
         let center = IslandGolfPuzzle.Point(x: pin.x - cos(offsetAngle) * offset, y: pin.y - sin(offsetAngle) * offset)
 
         let lobes = [2, 3].map { k in
