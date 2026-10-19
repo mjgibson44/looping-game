@@ -34,6 +34,8 @@ enum BricksTuning {
     static let brickGap = 0.12
 
     static let bonusSeconds = 3
+    /// Columns the bonus brick can sit in: every column but the middle two.
+    static let bonusColumns = [0, 1, 2, 5, 6, 7]
 
     static var brickWidth: Double {
         (width - 2 * sideMargin - Double(columns - 1) * brickGap) / Double(columns)
@@ -119,10 +121,11 @@ enum BricksGenerator {
                 bricks.append(brickRect(row: row, column: column))
             }
         }
-        // The bonus brick sits in the upper half of the wall, behind at least one other row's worth
-        // of risk: going for it means aiming the ball up there.
-        let bonusRow = Int(rng.unit() * Double((p.rows + 1) / 2))
-        let bonusColumn = Int(rng.unit() * Double(t.columns))
+        // The bonus brick sits in the front row, so the ball can always reach it, but off to one side
+        // of the centre the ball launches up: getting it means angling the ball off the paddle's end.
+        let bonusRow = p.rows - 1
+        let sideColumns = t.bonusColumns
+        let bonusColumn = sideColumns[Int(rng.unit() * Double(sideColumns.count))]
         let angle = Double.lerp(t.launchAngle.lowerBound, t.launchAngle.upperBound, rng.unit())
         let side = rng.chance(0.5) ? 1.0 : -1.0
         return BricksPuzzle(

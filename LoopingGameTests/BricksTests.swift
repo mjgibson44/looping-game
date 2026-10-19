@@ -95,10 +95,11 @@ struct BricksTests {
                     #expect(apart)
                 }
             }
-            // One bonus brick, in the upper half of the wall.
+            // One bonus brick, in the front row and off the centre line.
             let bonus = try #require(board.bonusIndex)
             #expect(bonus >= 0 && bonus < board.bricks.count)
-            #expect(bonus / t.columns < (p.rows + 1) / 2)
+            #expect(bonus / t.columns == p.rows - 1)
+            #expect(t.bonusColumns.contains(bonus % t.columns))
             // Launch never flat: within the launch cone, either side.
             #expect(t.launchAngle.contains(abs(board.launchAngle)))
         }
@@ -234,6 +235,29 @@ struct BricksTests {
         }
         print("Bricks tier \(tier.rawValue): parked paddle loses \(losses)/\(Self.seedCount)")
         #expect(Double(losses) >= 0.8 * Double(Self.seedCount))
+    }
+
+    /// Aiming at the bonus brick gets it most rounds; just keeping the ball alive gets it less often.
+    @Test(arguments: tiers)
+    func bonusBrickIsReachable(tier: Tier) {
+        let t = BricksTuning.self
+        var aimed = 0, passive = 0
+        for seed in 0..<Self.seedCount {
+            let board = puzzle(seed: seed, tier: tier)
+            let target = board.bricks[board.bonusIndex!]
+            let aiming = Self.run(board) { model in
+                guard model.ball.vy > 0, !model.bonusEarned else { return model.ball.x }
+                // Land the ball on the part of the paddle that sends it at the bonus brick.
+                let angle = atan2(target.midX - model.ball.x, t.paddleY - target.maxY)
+                let offset = min(max(angle / t.maxBounceAngle, -0.9), 0.9)
+                return model.ball.x - offset * board.paddleWidth / 2
+            }
+            if aiming.bonusEarned { aimed += 1 }
+            if Self.run(board, target: { $0.ball.x }).bonusEarned { passive += 1 }
+        }
+        print("Bricks tier \(tier.rawValue): bonus aimed \(aimed)/\(Self.seedCount), passive \(passive)/\(Self.seedCount)")
+        #expect(Double(aimed) >= 0.6 * Double(Self.seedCount))
+        #expect(passive < aimed)
     }
 
     @Test func bonusBrickPaysOnce() {
