@@ -193,6 +193,11 @@ enum SkiGenerator {
         var sameSideChance: Double
         /// Chance of a boulder right on the straight line between two gates (the racing line swings round it).
         var lineRockChance: Double
+        /// Where that boulder prefers to sit along the gap (0 = previous gate, 1 = next gate). Later
+        /// means a late swerve just before the gate.
+        var lineRockAt: Double
+        /// Chance each gate after the first gets a rock just in front of it, beside the racing line.
+        var guardChance: Double
         /// Most bonus diamonds on a course.
         var diamonds: Int
     }
@@ -209,24 +214,31 @@ enum SkiGenerator {
     /// - obst: trees and rocks on the course
     /// - corridor: clearance between obstacles and the racing line, beyond both radii (units)
     /// - same: chance two gates in a row sit on the same side
-    /// - line: chance of a boulder on the straight line between two gates
+    /// - line: chance of a boulder on the straight line between two gates, and where along the gap
+    /// - guard: chance of a rock just in front of each gate, beside the racing line
     /// - gems: most bonus diamonds
     /// Every course is over within `maxDuration`.
     static func params(for tier: Tier) -> Params {
-        //               speed  gates  open  gap           offset       obst  corridor  same  line  gems
+        //               speed  gates  open  gap           offset       obst  corridor  same  line@  guard  gems
         tier.pick(
             /* tier 1 */ Params(speed: 5.2, gateCount: 5, opening: 1.25, gapTime: 0.95...1.05, offset: 0.8...1.3,
-                                obstacleCount: 20, corridorMargin: 0.32, sameSideChance: 0.1, lineRockChance: 0.5, diamonds: 1),
+                                obstacleCount: 22, corridorMargin: 0.32, sameSideChance: 0.1, lineRockChance: 0.5,
+                                lineRockAt: 0.45, guardChance: 0.2, diamonds: 1),
             /* tier 2 */ Params(speed: 5.6, gateCount: 5, opening: 1.15, gapTime: 0.9...1.0, offset: 0.75...1.3,
-                                obstacleCount: 24, corridorMargin: 0.3, sameSideChance: 0.1, lineRockChance: 0.6, diamonds: 1),
+                                obstacleCount: 27, corridorMargin: 0.3, sameSideChance: 0.1, lineRockChance: 0.65,
+                                lineRockAt: 0.5, guardChance: 0.35, diamonds: 1),
             /* tier 3 */ Params(speed: 6.0, gateCount: 6, opening: 1.1, gapTime: 0.8...0.86, offset: 0.7...1.2,
-                                obstacleCount: 28, corridorMargin: 0.3, sameSideChance: 0.15, lineRockChance: 0.65, diamonds: 2),
+                                obstacleCount: 31, corridorMargin: 0.3, sameSideChance: 0.15, lineRockChance: 0.75,
+                                lineRockAt: 0.55, guardChance: 0.5, diamonds: 2),
             /* tier 4 */ Params(speed: 6.4, gateCount: 6, opening: 1.05, gapTime: 0.78...0.85, offset: 0.65...1.2,
-                                obstacleCount: 32, corridorMargin: 0.28, sameSideChance: 0.15, lineRockChance: 0.7, diamonds: 2),
+                                obstacleCount: 35, corridorMargin: 0.28, sameSideChance: 0.15, lineRockChance: 0.85,
+                                lineRockAt: 0.6, guardChance: 0.65, diamonds: 2),
             /* tier 5 */ Params(speed: 6.8, gateCount: 6, opening: 1.0, gapTime: 0.76...0.84, offset: 0.6...1.2,
-                                obstacleCount: 36, corridorMargin: 0.27, sameSideChance: 0.2, lineRockChance: 0.75, diamonds: 2),
+                                obstacleCount: 40, corridorMargin: 0.27, sameSideChance: 0.2, lineRockChance: 0.92,
+                                lineRockAt: 0.65, guardChance: 0.8, diamonds: 2),
             /* tier 6 */ Params(speed: 7.2, gateCount: 6, opening: 0.95, gapTime: 0.74...0.82, offset: 0.6...1.15,
-                                obstacleCount: 40, corridorMargin: 0.26, sameSideChance: 0.2, lineRockChance: 0.8, diamonds: 2)
+                                obstacleCount: 44, corridorMargin: 0.26, sameSideChance: 0.2, lineRockChance: 1.0,
+                                lineRockAt: 0.7, guardChance: 0.95, diamonds: 2)
         )
     }
 
@@ -302,7 +314,8 @@ enum SkiGenerator {
         // Diamonds: just outside the far pole of a gate, a little before it. Grabbing one means swinging
         // wide and cutting back into the gate at nearly full speed.
         var diamonds: [SkiPoint] = []
-        for gate in gates.dropFirst() where diamonds.count < p.diamonds && rng.chance(0.5) {
+        // Gates are tried in random order until the course has its diamonds, so busy courses still get some.
+        for gate in gates.dropFirst().shuffled(using: &rng) where diamonds.count < p.diamonds {
             guard let previous = course.waypoints.last(where: { $0.y < gate.y - 1e-9 }) else { continue }
             let away: Double = gate.x == previous.x ? (rng.chance(0.5) ? 1 : -1) : (gate.x > previous.x ? 1 : -1)
             let out = gate.opening / 2 + Double.lerp(0.25, 0.4, rng.unit())
@@ -342,6 +355,16 @@ enum SkiGenerator {
                 let y = gate.y + (next.y - gate.y) * Double.lerp(0.35, 0.65, rng.unit())
                 let away: Double = next.x > gate.x ? -1 : 1
                 return (gate.x + away * Double.lerp(0, 0.5, rng.unit()), y)
+            }
+        }
+        // Guards: a rock just in front of a gate, right beside the racing line, so the skier has to
+        // thread into the gate.
+        for gate in gates.dropFirst() where obstacles.count < p.obstacleCount && rng.chance(p.guardChance) {
+            place { rng, radius in
+                let y = gate.y - Double.lerp(0.5, 1.1, rng.unit())
+                let side: Double = rng.chance(0.5) ? -1 : 1
+                let gap = radius + tune.skierHitRadius + p.corridorMargin + Double.lerp(0, 0.15, rng.unit())
+                return (course.pathX(at: y) + side * gap, y)
             }
         }
         // The rest: about half hug the racing line, the others anywhere on the slope.
@@ -403,9 +426,11 @@ enum SkiGenerator {
         let maxLateral = tune.reachFraction * tune.maxLateralSpeed
         let radius = Double.lerp(boulderRadius.lowerBound, boulderRadius.upperBound, rng.unit())
         let shape = rockShape(&rng)
-        var fractions = [0.4, 0.5, 0.6, 0.35, 0.65]
-        let shift = Int(rng.unit() * Double(fractions.count))
-        fractions = Array(fractions[shift...] + fractions[..<shift])
+        // Near the tier's preferred spot first, then a little either side.
+        let at = p.lineRockAt
+        var fractions = [at, at - 0.05, at + 0.05, at - 0.1, at + 0.1, at - 0.15].map { min(0.8, max(0.3, $0)) }
+        let shift = Int(rng.unit() * 3)
+        fractions = Array(fractions[shift..<3] + fractions[..<shift] + fractions[3...])
         let sides: [Double] = rng.chance(0.5) ? [1, -1] : [-1, 1]
         let from = SkiPoint(x: a.x, y: a.y), to = SkiPoint(x: b.x, y: b.y)
         for f in fractions {

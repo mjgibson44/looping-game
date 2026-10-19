@@ -37,8 +37,10 @@ struct SkiTests {
         #expect(rows.map(\.speed) == [5.2, 5.6, 6.0, 6.4, 6.8, 7.2])
         #expect(rows.map(\.gateCount) == [5, 5, 6, 6, 6, 6])
         #expect(rows.map(\.opening) == [1.25, 1.15, 1.1, 1.05, 1.0, 0.95])
-        #expect(rows.map(\.obstacleCount) == [20, 24, 28, 32, 36, 40])
-        #expect(rows.map(\.lineRockChance) == [0.5, 0.6, 0.65, 0.7, 0.75, 0.8])
+        #expect(rows.map(\.obstacleCount) == [22, 27, 31, 35, 40, 44])
+        #expect(rows.map(\.lineRockChance) == [0.5, 0.65, 0.75, 0.85, 0.92, 1.0])
+        #expect(rows.map(\.lineRockAt) == [0.45, 0.5, 0.55, 0.6, 0.65, 0.7])
+        #expect(rows.map(\.guardChance) == [0.2, 0.35, 0.5, 0.65, 0.8, 0.95])
         #expect(SkiGenerator.params(difficulty: Tier.six.difficulty) == rows[5])
         #expect(SkiGenerator.params(difficulty: 0) == rows[0])
         for p in rows {
