@@ -15,12 +15,15 @@ struct RoadCrossingView: View {
     var body: some View {
         MiniGameScaffold(headline: "Get across") {
             VStack(spacing: 14) {
-                Canvas { context, size in draw(in: &context, size: size) }
-                    .aspectRatio(RoadCrossingTuning.width / Double(model.puzzle.rowCount), contentMode: .fit)
-                    .background(Theme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-                    .miniGamePlayArea()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 10) {
+                    progressBar
+                    Canvas { context, size in draw(in: &context, size: size) }
+                        .aspectRatio(RoadCrossingTuning.width / shownRows, contentMode: .fit)
+                        .background(Theme.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                }
+                .miniGamePlayArea()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Back on the left, the forward hop on the right, the same width.
                 HStack(spacing: 10) {
                     moveButton(.back, label: "Back", symbol: "arrow.down")
@@ -55,7 +58,27 @@ struct RoadCrossingView: View {
         }
     }
 
+    /// How far across the road you are.
+    private var progressBar: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.surfaceStrong)
+                Capsule()
+                    .fill(model.outcome == .won ? Theme.success : Theme.accent)
+                    .frame(width: max(proxy.size.height,
+                                      proxy.size.width * CGFloat(model.visualRow / Double(model.puzzle.goalRow))))
+            }
+        }
+        .frame(height: 6)
+        .accessibilityElement()
+        .accessibilityLabel("Row \(model.row) of \(model.puzzle.goalRow)")
+    }
+
     // MARK: Drawing
+
+    /// Rows on screen at once. Longer roads scroll, keeping the player near the middle.
+    private static let visibleRows = 10
+    private var shownRows: Double { Double(min(model.puzzle.rowCount, Self.visibleRows)) }
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let tune = RoadCrossingTuning.self
@@ -63,7 +86,10 @@ struct RoadCrossingView: View {
         let s = size.width / CGFloat(tune.width)
         let rows = puzzle.rowCount
         let line = max(1.5, s * 0.04)
-        func rowTop(_ row: Double) -> CGFloat { CGFloat(Double(rows) - 1 - row) * s }
+        // The lowest row on screen follows the player (smoothly, mid-hop), stopping at either end.
+        let shown = shownRows
+        let bottom = min(max(model.visualRow - (shown - 1) / 2, 0), Double(rows) - shown)
+        func rowTop(_ row: Double) -> CGFloat { CGFloat(bottom + shown - 1 - row) * s }
 
         // Ground: the play area shows through on safe rows, road lanes are a stronger fill.
         for (index, lane) in puzzle.lanes.enumerated() {

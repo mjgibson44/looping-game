@@ -9,16 +9,16 @@ struct RoadCrossingTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { RoadCrossingGenerator.params(for: $0) }
-        #expect(rows.map(\.trafficLanes) == [6, 7, 7, 8, 9, 9])
-        #expect(rows.map(\.hasMiddleSafeRow) == [true, true, false, false, false, false])
+        #expect(rows.map(\.trafficLanes) == [8, 10, 11, 13, 14, 14])
+        #expect(rows.map(\.safeEvery) == [4, 5, 6, 7, 5, 5])
         #expect(rows.map(\.speed) == [1.4...2.7, 1.5...3.0, 1.7...3.3, 1.8...3.5, 2.0...3.8, 2.1...3.9])
         #expect(rows.map(\.carLength.upperBound) == [1.8, 2.0, 2.15, 2.3, 2.4, 2.5])
-        #expect(rows.map(\.gapMargin) == [1.0, 0.9, 0.9, 0.8, 0.7, 0.7])
+        #expect(rows.map(\.gapMargin) == [1.0, 0.9, 0.9, 0.8, 0.8, 0.8])
         #expect(RoadCrossingGenerator.params(difficulty: Tier.six.difficulty) == rows[5])
         // Each tier is at least as hard as the one before: faster or equal traffic, no more margin.
         for (a, b) in zip(rows, rows.dropFirst()) {
             #expect(b.speed.upperBound >= a.speed.upperBound && b.gapMargin <= a.gapMargin)
-            #expect(b.trafficLanes + (b.hasMiddleSafeRow ? 0 : 1) >= a.trafficLanes + (a.hasMiddleSafeRow ? 0 : 1))
+            #expect(b.trafficLanes >= a.trafficLanes)
         }
     }
 
@@ -35,9 +35,10 @@ struct RoadCrossingTests {
             #expect(puzzle.lanes.first!.isSafe && puzzle.lanes.last!.isSafe)
             let traffic = puzzle.lanes.filter { !$0.isSafe }
             #expect(traffic.count == p.trafficLanes)
-            #expect((6...9).contains(traffic.count))
+            #expect((8...16).contains(traffic.count))
             #expect(puzzle.lanes.filter { $0.bonus != nil }.count <= 1)
-            #expect(puzzle.lanes.count == traffic.count + (p.hasMiddleSafeRow ? 3 : 2))
+            let restRows = p.safeEvery > 0 ? (p.trafficLanes - 1) / p.safeEvery : 0
+            #expect(puzzle.lanes.count == traffic.count + 2 + restRows)
             for lane in traffic {
                 #expect(lane.period >= tune.width)
                 #expect(lane.cars.count + (lane.bonus == nil ? 0 : 1) >= 2)

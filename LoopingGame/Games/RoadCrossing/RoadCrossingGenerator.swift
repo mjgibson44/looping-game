@@ -119,7 +119,8 @@ struct RoadCrossingPuzzle: Equatable {
 enum RoadCrossingGenerator {
     struct Params: Equatable {
         var trafficLanes: Int
-        var hasMiddleSafeRow: Bool
+        /// A safe row to rest on after every this many traffic lanes (0 for none).
+        var safeEvery: Int
         var speed: ClosedRange<Double>
         var carLength: ClosedRange<Double>
         /// Guaranteed clear time beyond the hop at the player's column for every gap.
@@ -133,28 +134,29 @@ enum RoadCrossingGenerator {
     // MARK: - Tuning table (one row per difficulty tier)
 
     /// Per-tier settings. Edit here to tune.
-    /// - lanes: traffic lanes (the start and goal rows, and the optional middle safe row, come on top)
-    /// - middle: whether there is a safe row halfway
+    /// - lanes: traffic lanes (the start and goal rows, and the safe rows between, come on top);
+    ///   long roads scroll, with the view following the player
+    /// - safe: a safe row after every this many traffic lanes
     /// - speed: car speed range in units/s (each lane picks one speed)
     /// - car: car length range in units
     /// - margin: guaranteed clear time beyond the hop at the player's column for every gap (s)
     /// - extra: random extra gap length on top of the minimum (units)
     /// - bonus: chance the round has a bonus diamond in one lane
     static func params(for tier: Tier) -> Params {
-        //               lanes  middle  speed       car         margin  extra    bonus
+        //               lanes  safe  speed       car         margin  extra    bonus
         tier.pick(
-            /* tier 1 */ Params(trafficLanes: 6, hasMiddleSafeRow: true, speed: 1.4...2.7, carLength: 1.0...1.8,
+            /* tier 1 */ Params(trafficLanes: 8, safeEvery: 4, speed: 1.4...2.7, carLength: 1.0...1.8,
                                 gapMargin: 1.0, extraGap: 0...2.3, bonusChance: 0.5),
-            /* tier 2 */ Params(trafficLanes: 7, hasMiddleSafeRow: true, speed: 1.5...3.0, carLength: 1.0...2.0,
+            /* tier 2 */ Params(trafficLanes: 10, safeEvery: 5, speed: 1.5...3.0, carLength: 1.0...2.0,
                                 gapMargin: 0.9, extraGap: 0...2.15, bonusChance: 0.5),
-            /* tier 3 */ Params(trafficLanes: 7, hasMiddleSafeRow: false, speed: 1.7...3.3, carLength: 1.0...2.15,
+            /* tier 3 */ Params(trafficLanes: 11, safeEvery: 6, speed: 1.7...3.3, carLength: 1.0...2.15,
                                 gapMargin: 0.9, extraGap: 0...1.95, bonusChance: 0.5),
-            /* tier 4 */ Params(trafficLanes: 8, hasMiddleSafeRow: false, speed: 1.8...3.5, carLength: 1.0...2.3,
+            /* tier 4 */ Params(trafficLanes: 13, safeEvery: 7, speed: 1.8...3.5, carLength: 1.0...2.3,
                                 gapMargin: 0.8, extraGap: 0...1.75, bonusChance: 0.5),
-            /* tier 5 */ Params(trafficLanes: 9, hasMiddleSafeRow: false, speed: 2.0...3.8, carLength: 1.0...2.4,
-                                gapMargin: 0.7, extraGap: 0...1.5, bonusChance: 0.5),
-            /* tier 6 */ Params(trafficLanes: 9, hasMiddleSafeRow: false, speed: 2.1...3.9, carLength: 1.0...2.5,
-                                gapMargin: 0.7, extraGap: 0...1.4, bonusChance: 0.5)
+            /* tier 5 */ Params(trafficLanes: 14, safeEvery: 5, speed: 2.0...3.8, carLength: 1.0...2.4,
+                                gapMargin: 0.8, extraGap: 0...2.0, bonusChance: 0.5),
+            /* tier 6 */ Params(trafficLanes: 14, safeEvery: 5, speed: 2.1...3.9, carLength: 1.0...2.5,
+                                gapMargin: 0.8, extraGap: 0...2.0, bonusChance: 0.5)
         )
     }
 
@@ -219,9 +221,8 @@ enum RoadCrossingGenerator {
     private static func makeLanes(_ p: Params, rng: inout SeededRNG) -> [RoadCrossingLane] {
         var lanes: [RoadCrossingLane] = [.safe]
         var previousDirection: Double = rng.chance(0.5) ? 1 : -1
-        let middle = p.trafficLanes / 2
         for i in 0..<p.trafficLanes {
-            if p.hasMiddleSafeRow && i == middle { lanes.append(.safe) }
+            if p.safeEvery > 0, i > 0, i.isMultiple(of: p.safeEvery) { lanes.append(.safe) }
             // Mostly alternate directions, sometimes repeat.
             let direction = rng.chance(0.7) ? -previousDirection : previousDirection
             previousDirection = direction
