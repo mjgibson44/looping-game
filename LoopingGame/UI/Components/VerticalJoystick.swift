@@ -36,3 +36,40 @@ struct VerticalJoystick: View {
         )
     }
 }
+
+/// The horizontal twin of `VerticalJoystick`: drag left/right to set `value` in -1...1 (right is
+/// positive); it springs back to 0 when released.
+struct HorizontalJoystick: View {
+    @Binding var value: Double
+    var width: CGFloat = 170
+    var height: CGFloat = 64
+
+    @State private var isDragging = false
+
+    var body: some View {
+        let travel = (width - height) / 2
+        ZStack {
+            Capsule().fill(Theme.surface)
+            Capsule().stroke(Theme.surfaceStrong, lineWidth: 2)
+            Image(systemName: "chevron.left").offset(x: -width / 2 + 16).foregroundStyle(Theme.mutedInk)
+            Image(systemName: "chevron.right").offset(x: width / 2 - 16).foregroundStyle(Theme.mutedInk)
+            Circle()
+                .fill(Theme.accent)
+                .frame(width: height - 8, height: height - 8)
+                .offset(x: value * travel)
+        }
+        .frame(width: width, height: height)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    if !isDragging { isDragging = true; Haptics.tap() }
+                    value = max(-1, min(1, drag.translation.width / travel))
+                }
+                .onEnded { _ in
+                    isDragging = false
+                    withAnimation(.spring(duration: 0.2)) { value = 0 }
+                }
+        )
+    }
+}

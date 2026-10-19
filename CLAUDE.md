@@ -22,7 +22,8 @@ iOS (iPhone, portrait, iOS 18+) SwiftUI game. You get a time bank and play rando
   - `MiniGameScaffold(headline:)`: every game uses it. Mark the top of the part the player works with by `.miniGamePlayArea()` and the headline moves down to sit right above it.
   - `PressButton`: fires on touch-down and supports `onRelease` for holds
   - `NumberPad`: digits, an optional shape key left of 0, Delete/display/Confirm
-  - `VerticalJoystick`: −1...1, springs back
+  - `VerticalJoystick` / `HorizontalJoystick`: −1...1, springs back
+  - `SteerSlider(value:symbol:onSteer:)`: a horizontal 0...1 slider that stays where it's left (Slalom, Bricks)
   - `Theme`: colours and `Haptics`
 - `LoopingGame/UI/Screens/`:
   - `RunView`: HUD, plus a result card and game over

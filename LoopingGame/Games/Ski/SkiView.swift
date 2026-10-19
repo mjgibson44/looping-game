@@ -21,7 +21,7 @@ struct SkiView: View {
                     .background(Theme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                SkiSteerSlider(value: model.targetFraction) { model.steer(toFraction: $0) }
+                SteerSlider(value: model.targetFraction, symbol: "figure.skiing.downhill") { model.steer(toFraction: $0) }
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
@@ -199,65 +199,5 @@ struct SkiView: View {
         k.fill(Path(roundedRect: body, cornerRadius: 0.1 * s), with: .color(jacket))
         let head = 0.085 * s
         k.fill(Path(ellipseIn: CGRect(x: -head, y: -0.06 * s - head, width: head * 2, height: head * 2)), with: .color(Theme.ink))
-    }
-}
-
-/// A plain (not spring-loaded) horizontal slider. Its position is the skier's target: dragging
-/// the thumb moves it with the finger, and touching elsewhere on the track jumps it there.
-private struct SkiSteerSlider: View {
-    /// 0...1.
-    let value: Double
-    let onSteer: (Double) -> Void
-
-    /// Thumb centre minus the touch's start x, so grabbing the thumb off-centre doesn't jump it.
-    @State private var grabOffset: CGFloat?
-
-    private let thumb: CGFloat = 48
-
-    var body: some View {
-        GeometryReader { proxy in
-            let usable = max(proxy.size.width - thumb, 1)
-            let thumbX = thumb / 2 + CGFloat(min(max(value, 0), 1)) * usable
-            ZStack {
-                Capsule()
-                    .fill(Theme.surfaceStrong)
-                    .frame(height: 12)
-                    .padding(.horizontal, thumb / 2 - 6)
-
-                HStack {
-                    Image(systemName: "chevron.left")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                }
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Theme.mutedInk.opacity(0.6))
-                .padding(.horizontal, 4)
-
-                Circle()
-                    .fill(Theme.accent)
-                    .overlay(
-                        Image(systemName: "figure.skiing.downhill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.white)
-                    )
-                    .frame(width: thumb, height: thumb)
-                    .position(x: thumbX, y: proxy.size.height / 2)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        if grabOffset == nil {
-                            let offset = thumbX - drag.startLocation.x
-                            grabOffset = abs(offset) <= thumb / 2 + 8 ? offset : 0
-                        }
-                        let x = drag.location.x + (grabOffset ?? 0)
-                        onSteer(Double(min(max((x - thumb / 2) / usable, 0), 1)))
-                    }
-                    .onEnded { _ in grabOffset = nil }
-            )
-        }
-        .frame(height: thumb + 8)
     }
 }
