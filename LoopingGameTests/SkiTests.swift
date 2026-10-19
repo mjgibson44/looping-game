@@ -115,7 +115,7 @@ struct SkiTests {
                         - obstacle.radius - tune.skierHitRadius
                     #expect(bonusClearance >= tune.diamondMargin - 1e-9, "seed \(seed)")
                 }
-                #expect(obstacle.y >= tune.startClear && obstacle.y <= course.finishY)
+                #expect(obstacle.y >= tune.startClear(for: p) && obstacle.y <= course.finishY)
                 #expect(obstacle.kind == .tree ? obstacle.shape.isEmpty : obstacle.shape.count == 7)
                 let range = obstacle.kind == .tree ? SkiGenerator.treeRadius
                                                    : SkiGenerator.rockRadius.lowerBound...SkiGenerator.boulderRadius.upperBound
@@ -243,7 +243,7 @@ struct SkiTests {
             for seed in UInt64(0)..<200 { total += puzzle(seed: seed, difficulty: tier.difficulty).duration }
             let average = total / 200
             print("Ski tier \(tier.rawValue) average course \(average)s")
-            #expect((4.5...6).contains(average), "tier \(tier.rawValue) average \(average)")
+            #expect((4.5...6.5).contains(average), "tier \(tier.rawValue) average \(average)")
         }
     }
 

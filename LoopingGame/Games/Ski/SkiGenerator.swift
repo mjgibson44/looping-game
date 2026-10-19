@@ -24,11 +24,15 @@ enum SkiTuning {
     static let passInset = 0.1
 
     /// Seconds from the start to the first gate.
-    static let leadIn = 1.1
+    static let leadIn = 1.5
     /// Seconds from the last gate to the finish line.
     static let finishTail = 0.6
-    /// No obstacles in the first stretch of course.
-    static let startClear = 2.5
+    /// No obstacles in the first stretch of course: this many seconds of skiing, so there's a
+    /// moment to get ready at any speed.
+    static let startClearTime = 1.2
+
+    /// Where obstacles may start (units down the course) at this tier's speed.
+    static func startClear(for p: SkiGenerator.Params) -> Double { p.speed * startClearTime }
     /// Obstacles keep at least this far (edge to centre) from a gate's poles and the line between them,
     /// and from the finish line.
     static let gateClearance = 0.3
@@ -323,7 +327,7 @@ enum SkiGenerator {
                 let range = isTree ? treeRadius : rockRadius
                 let radius = Double.lerp(range.lowerBound, range.upperBound, rng.unit())
                 let (x, oy) = candidate(&rng, radius)
-                guard x > 0.2, x < tune.width - 0.2, oy >= tune.startClear, oy <= finishY - 0.4,
+                guard x > 0.2, x < tune.width - 0.2, oy >= tune.startClear(for: p), oy <= finishY - 0.4,
                       fits(x: x, y: oy, radius: radius, course: course, margin: p.corridorMargin, others: obstacles)
                 else { continue }
                 let shape: [Double] = isTree ? [] : rockShape(&rng)
@@ -346,14 +350,14 @@ enum SkiGenerator {
             let before = obstacles.count
             if rng.chance(lineHuggingShare) {
                 place { rng, radius in
-                    let y = Double.lerp(tune.startClear, finishY - 0.4, rng.unit())
+                    let y = Double.lerp(tune.startClear(for: p), finishY - 0.4, rng.unit())
                     let side: Double = rng.chance(0.5) ? -1 : 1
                     let gap = radius + tune.skierHitRadius + p.corridorMargin + Double.lerp(0.02, 0.6, rng.unit())
                     return (course.pathX(at: y) + side * gap, y)
                 }
             } else {
                 place { rng, _ in
-                    (Double.lerp(0.2, tune.width - 0.2, rng.unit()), Double.lerp(tune.startClear, finishY - 0.4, rng.unit()))
+                    (Double.lerp(0.2, tune.width - 0.2, rng.unit()), Double.lerp(tune.startClear(for: p), finishY - 0.4, rng.unit()))
                 }
             }
             if obstacles.count == before { failures += 1 }
@@ -406,7 +410,7 @@ enum SkiGenerator {
         let from = SkiPoint(x: a.x, y: a.y), to = SkiPoint(x: b.x, y: b.y)
         for f in fractions {
             let bx = a.x + (b.x - a.x) * f, by = a.y + (b.y - a.y) * f
-            guard by >= tune.startClear else { continue }
+            guard by >= tune.startClear(for: p) else { continue }
             for side in sides {
                 var d = radius + tune.skierHitRadius + p.corridorMargin
                 while d < 1.8 {
