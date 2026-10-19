@@ -67,8 +67,8 @@ struct LedgesView: View {
 
     /// Columns visible across the board, and where the car's front bumper is (in columns from the
     /// left edge): the moment an edge reaches it is the moment the heights must match.
-    private static let visibleColumns = 2.1
-    private static let playerColumns = 0.6
+    private static let visibleColumns = 2.4
+    private static let playerColumns = 0.5
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let puzzle = model.puzzle
@@ -113,7 +113,7 @@ struct LedgesView: View {
     /// a cabin with a window, and two wheels that spin. It turns red if it crashes.
     private func drawCar(in context: inout GraphicsContext, frontX: CGFloat, groundY: CGFloat, height h: CGFloat) {
         let colour = model.outcome == .lost ? Theme.failure : Theme.accent
-        let length = h * 2.1
+        let length = h * 1.6
         let back = frontX - length
         let wheel = h * 0.21
         let wheelY = groundY - wheel
