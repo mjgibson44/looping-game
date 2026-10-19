@@ -24,10 +24,11 @@ struct RoadCrossingView: View {
                 }
                 .miniGamePlayArea()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Back on the left, the forward hop on the right, the same width.
+                // Step left, hop forward, step right, all the same width. There's no going back.
                 HStack(spacing: 10) {
-                    moveButton(.back, label: "Back", symbol: "arrow.down")
+                    moveButton(.left, label: "Left", symbol: "arrow.left")
                     moveButton(.forward, label: "Hop", symbol: "arrow.up")
+                    moveButton(.right, label: "Right", symbol: "arrow.right")
                 }
             }
         }

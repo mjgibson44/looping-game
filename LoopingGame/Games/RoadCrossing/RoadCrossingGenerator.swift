@@ -1,11 +1,12 @@
 import Foundation
 
 /// World units: one lane is 1 unit tall and the road is `width` units wide, split into one
-/// column per unit. The player hops forward and back between rows in the middle column, at
-/// x = `playerX`. Row 0 is the bottom (start) row.
+/// column per unit. The player hops forward and sideways between cell centres and starts in the
+/// middle column, at x = `playerX`. Row 0 is the bottom (start) row.
 enum RoadCrossingTuning {
     static let width = 7.0
     static let columns = 7
+    static let startColumn = 3
     static let playerX = 3.5
     static let playerWidth = 0.75
     static let playerHitHalfWidth = 0.3
@@ -145,17 +146,17 @@ enum RoadCrossingGenerator {
     static func params(for tier: Tier) -> Params {
         //               lanes  safe  speed       car         margin  extra    bonus
         tier.pick(
-            /* tier 1 */ Params(trafficLanes: 8, safeEvery: 4, speed: 1.4...2.7, carLength: 1.0...1.8,
+            /* tier 1 */ Params(trafficLanes: 8, safeEvery: 4, speed: 1.54...2.97, carLength: 1.0...2.0,
                                 gapMargin: 1.0, extraGap: 0...2.3, bonusChance: 0.5),
-            /* tier 2 */ Params(trafficLanes: 10, safeEvery: 5, speed: 1.5...3.0, carLength: 1.0...2.0,
+            /* tier 2 */ Params(trafficLanes: 10, safeEvery: 5, speed: 1.65...3.3, carLength: 1.0...2.2,
                                 gapMargin: 0.9, extraGap: 0...2.15, bonusChance: 0.5),
-            /* tier 3 */ Params(trafficLanes: 11, safeEvery: 6, speed: 1.7...3.3, carLength: 1.0...2.15,
+            /* tier 3 */ Params(trafficLanes: 11, safeEvery: 6, speed: 1.87...3.63, carLength: 1.0...2.35,
                                 gapMargin: 0.9, extraGap: 0...1.95, bonusChance: 0.5),
-            /* tier 4 */ Params(trafficLanes: 13, safeEvery: 0, speed: 1.8...3.5, carLength: 1.0...2.3,
+            /* tier 4 */ Params(trafficLanes: 13, safeEvery: 0, speed: 1.98...3.85, carLength: 1.0...2.5,
                                 gapMargin: 0.85, extraGap: 0...2.4, bonusChance: 0.5),
-            /* tier 5 */ Params(trafficLanes: 14, safeEvery: 0, speed: 2.0...3.8, carLength: 1.0...2.4,
+            /* tier 5 */ Params(trafficLanes: 14, safeEvery: 0, speed: 2.2...4.18, carLength: 1.0...2.6,
                                 gapMargin: 0.85, extraGap: 0...2.2, bonusChance: 0.5),
-            /* tier 6 */ Params(trafficLanes: 14, safeEvery: 0, speed: 2.1...3.9, carLength: 1.0...2.5,
+            /* tier 6 */ Params(trafficLanes: 14, safeEvery: 0, speed: 2.31...4.29, carLength: 1.0...2.7,
                                 gapMargin: 0.85, extraGap: 0...2.5, bonusChance: 0.5)
         )
     }

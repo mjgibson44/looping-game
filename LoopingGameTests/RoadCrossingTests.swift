@@ -11,8 +11,8 @@ struct RoadCrossingTests {
         let rows = Tier.allCases.map { RoadCrossingGenerator.params(for: $0) }
         #expect(rows.map(\.trafficLanes) == [8, 10, 11, 13, 14, 14])
         #expect(rows.map(\.safeEvery) == [4, 5, 6, 0, 0, 0], "no resting on high tiers")
-        #expect(rows.map(\.speed) == [1.4...2.7, 1.5...3.0, 1.7...3.3, 1.8...3.5, 2.0...3.8, 2.1...3.9])
-        #expect(rows.map(\.carLength.upperBound) == [1.8, 2.0, 2.15, 2.3, 2.4, 2.5])
+        #expect(rows.map(\.speed) == [1.54...2.97, 1.65...3.3, 1.87...3.63, 1.98...3.85, 2.2...4.18, 2.31...4.29])
+        #expect(rows.map(\.carLength.upperBound) == [2.0, 2.2, 2.35, 2.5, 2.6, 2.7])
         #expect(rows.map(\.gapMargin) == [1.0, 0.9, 0.9, 0.85, 0.85, 0.85])
         #expect(RoadCrossingGenerator.params(difficulty: Tier.six.difficulty) == rows[5])
         // Each tier is at least as hard as the one before: faster or equal traffic, no more margin.
@@ -72,8 +72,9 @@ struct RoadCrossingTests {
 
     @Test(arguments: difficulties)
     func slowerBotUsuallyWins(difficulty: Double) {
-        // A bot with a much bigger reaction allowance than the one used for validation
-        // should still get across most puzzles (robustness, not a hard guarantee).
+        // A bot with a much bigger reaction allowance than the one used for validation, and no
+        // side steps, should still get across a fair share of puzzles. Players can also step left
+        // and right to find an opening, so they have far more options than this bot.
         var wins = 0
         for seed in 0..<UInt64(200) {
             var rng = SeededRNG(seed: seed)
@@ -81,7 +82,7 @@ struct RoadCrossingTests {
             if RoadCrossingBot.solve(puzzle, dt: Self.dt, reaction: 0.45, timeLimit: 40) != nil { wins += 1 }
         }
         print("RoadCrossing d=\(difficulty) slower bot wins \(wins)/200")
-        #expect(wins >= 100)
+        #expect(wins >= 70)
     }
 
     @Test(arguments: tiers)
@@ -258,47 +259,68 @@ struct RoadCrossingTests {
         while model.isMoving && model.outcome == .playing && model.time < 30 { model.step(dt: Self.dt) }
     }
 
-    @Test func backMovesStayOnTheBoardInOneColumn() {
+    @Test func sideMovesStayOnTheBoard() {
         var model = RoadCrossingModel(puzzle: twoLanePuzzle(car: 8))
-        model.move(.back)  // already on the start row
-        #expect(!model.isMoving && model.row == 0)
-        model.hop()
-        settle(&model)
-        model.move(.back)
-        settle(&model)
-        #expect(model.row == 0)
-        #expect(model.playerX == RoadCrossingTuning.playerX)
+        #expect(model.column == RoadCrossingTuning.startColumn)
+        for _ in 0..<10 {
+            model.move(.left)
+            settle(&model)
+        }
+        #expect(model.column == 0)
+        #expect(model.playerX == 0.5)
+        for _ in 0..<10 {
+            model.move(.right)
+            settle(&model)
+        }
+        #expect(model.column == RoadCrossingTuning.columns - 1)
+        #expect(model.row == 0, "side steps never move you forward or back")
         #expect(model.outcome == .playing)
     }
 
-    @Test func steppingBackOutOfALaneEscapesACar() {
-        // The car drives right towards the player's column in lane 1.
-        var model = RoadCrossingModel(puzzle: twoLanePuzzle(car: 0))
+    @Test func steppingAsideDodgesACar() {
+        // A near-parked car sits on the start column in lane 1; the column beside it is clear.
+        let lane1 = RoadCrossingLane(isSafe: false, speed: 0.01, period: 30,
+                                     cars: [RoadCrossingCar(start: RoadCrossingTuning.playerX - 0.6, length: 1.2)])
+        let puzzle = RoadCrossingPuzzle(lanes: [.safe, lane1, .safe], attempts: 1)
+        var straight = RoadCrossingModel(puzzle: puzzle)
+        straight.hop()
+        settle(&straight)
+        #expect(straight.outcome == .lost)
+
+        var dodging = RoadCrossingModel(puzzle: puzzle)
+        dodging.move(.right)
+        dodging.move(.right)
+        dodging.hop()
+        dodging.hop()
+        while dodging.outcome == .playing && dodging.time < 10 { dodging.step(dt: Self.dt) }
+        #expect(dodging.outcome == .won)
+    }
+
+    @Test func sideStepIntoACarLoses() {
+        // A near-parked car covers the column right of the player in lane 1, clear of the player's own column.
+        let lane1 = RoadCrossingLane(isSafe: false, speed: 0.01, period: 30,
+                                     cars: [RoadCrossingCar(start: 4.1, length: 1.2)])
+        let puzzle = RoadCrossingPuzzle(lanes: [.safe, lane1, .safe], attempts: 1)
+        var model = RoadCrossingModel(puzzle: puzzle)
         model.hop()
         settle(&model)
-        #expect(model.row == 1)
-        // Wait until the car is close, then step back down to the safe start row.
-        while !model.puzzle.lanes[1].isBlocked(from: model.time, duration: 0.25, x: model.playerX) && model.time < 30 {
-            model.step(dt: Self.dt)
-        }
-        model.move(.back)
-        settle(&model)
-        #expect(model.row == 0)
-        for _ in 0..<(120 * 5) { model.step(dt: Self.dt) }
         #expect(model.outcome == .playing)
+        model.move(.right)
+        settle(&model)
+        #expect(model.outcome == .lost)
+        #expect(model.column == RoadCrossingTuning.startColumn + 1)
     }
 
     @Test func queuedMovesPlayOutInOrder() {
         var model = RoadCrossingModel(puzzle: twoLanePuzzle(car: 8))
+        model.move(.right)
+        model.move(.right)
         model.move(.forward)
-        model.move(.back)
-        model.move(.back)  // would leave the board from row 0: ignored
-        #expect(model.queuedMoves == [.back])
-        model.move(.forward)
-        model.move(.forward)
-        #expect(model.queuedMoves == [.back, .forward, .forward])
+        model.move(.left)
+        #expect(model.queuedMoves == [.right, .forward, .left])
         while (model.isMoving || !model.queuedMoves.isEmpty) && model.time < 10 { model.step(dt: Self.dt) }
-        #expect(model.row == 2)
+        #expect(model.row == 1)
+        #expect(model.column == RoadCrossingTuning.startColumn + 1)
     }
 
     @Test func bonusIsCollectedOnceAndDisappears() {
