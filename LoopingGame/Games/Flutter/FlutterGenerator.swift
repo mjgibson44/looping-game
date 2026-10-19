@@ -108,33 +108,35 @@ enum FlutterGenerator {
         var spacing: Double
         /// Largest change in gap height from one gate to the next (before the reach limit).
         var swing: Double
-        /// Chance that a gate's gap bobs up and down, and by how much.
-        var moveChance: Double
-        var moveAmplitude: Double
+        /// Every change is at least this share of `swing` (where the slope allows), so higher tiers
+        /// keep making the bird climb and dive.
+        var minSwing: Double
     }
 
     /// Per-tier tuning. Edit these to tune the game.
     ///
-    /// ┌──────┬───────┬───────┬──────┬─────────┬───────┬─────────┬───────────┐
-    /// │ Tier │ Speed │ Gates │ Gap  │ Spacing │ Swing │ Moving  │ Amplitude │
-    /// ├──────┼───────┼───────┼──────┼─────────┼───────┼─────────┼───────────┤
-    /// │  1   │  3.0  │   4   │ 2.6  │   3.6   │  1.0  │   0     │    –      │
-    /// │  2   │  3.2  │   5   │ 2.4  │   3.6   │  1.3  │   0     │    –      │
-    /// │  3   │  3.4  │   5   │ 2.2  │   3.6   │  1.6  │   0     │    –      │
-    /// │  4   │  3.6  │   6   │ 2.05 │   3.6   │  1.8  │  35%    │   0.4     │
-    /// │  5   │  3.9  │   6   │ 1.9  │   3.9   │  2.0  │  50%    │   0.5     │
-    /// │  6   │  4.2  │   6   │ 1.8  │   4.0   │  2.2  │  60%    │   0.55    │
-    /// └──────┴───────┴───────┴──────┴─────────┴───────┴─────────┴───────────┘
-    /// The course scrolls at a fixed speed, so its length (at most the reward minus 3 s) is set by
-    /// the gate count, spacing and speed.
+    /// ┌──────┬───────┬───────┬──────┬─────────┬───────┬───────────┐
+    /// │ Tier │ Speed │ Gates │ Gap  │ Spacing │ Swing │ Min swing │
+    /// ├──────┼───────┼───────┼──────┼─────────┼───────┼───────────┤
+    /// │  1   │  3.0  │   4   │ 2.5  │   3.6   │  1.2  │   40%     │
+    /// │  2   │  3.2  │   5   │ 2.25 │   3.7   │  1.5  │   50%     │
+    /// │  3   │  3.4  │   5   │ 2.05 │   3.8   │  1.8  │   55%     │
+    /// │  4   │  3.6  │   5   │ 1.85 │   4.0   │  2.1  │   60%     │
+    /// │  5   │  3.8  │   5   │ 1.7  │   4.2   │  2.4  │   65%     │
+    /// │  6   │  4.0  │   6   │ 1.6  │   4.2   │  2.6  │   70%     │
+    /// └──────┴───────┴───────┴──────┴─────────┴───────┴───────────┘
+    /// Gaps never move. A swing is also capped by how far the bird can climb or drop between two
+    /// gates, so wider spacing on high tiers leaves room for the bigger ones. The course scrolls
+    /// at a fixed speed, so its length (at most the reward minus 3 s) is set by the gate count,
+    /// spacing and speed.
     static func params(for tier: Tier) -> Params {
         tier.pick(
-            Params(speed: 3.0, gateCount: 4, gapHeight: 2.6, spacing: 3.6, swing: 1.0, moveChance: 0, moveAmplitude: 0),
-            Params(speed: 3.2, gateCount: 5, gapHeight: 2.4, spacing: 3.6, swing: 1.3, moveChance: 0, moveAmplitude: 0),
-            Params(speed: 3.4, gateCount: 5, gapHeight: 2.2, spacing: 3.6, swing: 1.6, moveChance: 0, moveAmplitude: 0),
-            Params(speed: 3.6, gateCount: 6, gapHeight: 2.05, spacing: 3.6, swing: 1.8, moveChance: 0.35, moveAmplitude: 0.4),
-            Params(speed: 3.9, gateCount: 6, gapHeight: 1.9, spacing: 3.9, swing: 2.0, moveChance: 0.5, moveAmplitude: 0.5),
-            Params(speed: 4.2, gateCount: 6, gapHeight: 1.8, spacing: 4.0, swing: 2.2, moveChance: 0.6, moveAmplitude: 0.55)
+            Params(speed: 3.0, gateCount: 4, gapHeight: 2.5, spacing: 3.6, swing: 1.2, minSwing: 0.4),
+            Params(speed: 3.2, gateCount: 5, gapHeight: 2.25, spacing: 3.7, swing: 1.5, minSwing: 0.5),
+            Params(speed: 3.4, gateCount: 5, gapHeight: 2.05, spacing: 3.8, swing: 1.8, minSwing: 0.55),
+            Params(speed: 3.6, gateCount: 5, gapHeight: 1.85, spacing: 4.0, swing: 2.1, minSwing: 0.6),
+            Params(speed: 3.8, gateCount: 5, gapHeight: 1.7, spacing: 4.2, swing: 2.4, minSwing: 0.65),
+            Params(speed: 4.0, gateCount: 6, gapHeight: 1.6, spacing: 4.2, swing: 2.6, minSwing: 0.7)
         )
     }
 
@@ -158,8 +160,8 @@ enum FlutterGenerator {
 
         for index in 0..<p.gateCount {
             let x = tune.birdX + p.speed * tune.leadIn + Double(index) * p.spacing
-            let amplitude = rng.chance(p.moveChance) ? p.moveAmplitude : 0
-            let phase = rng.unit() * 2 * .pi
+            let amplitude = 0.0
+            let phase = 0.0
             let low = tune.edgeMargin + p.gapHeight / 2 + amplitude
             let high = tune.viewHeight - tune.edgeMargin - p.gapHeight / 2 - amplitude
 
@@ -176,8 +178,8 @@ enum FlutterGenerator {
             if index == 0 {
                 y = Double.lerp(lo, hi, rng.unit())
             } else {
-                // A real swing: at least a third of the tier's swing, up or down, where it fits.
-                let magnitude = Double.lerp(p.swing / 3, p.swing, rng.unit())
+                // A real swing: at least the tier's minimum share of its swing, up or down, where it fits.
+                let magnitude = Double.lerp(p.swing * p.minSwing, p.swing, rng.unit())
                 let roomUp = hi - previousY
                 let roomDown = previousY - lo
                 var goUp = rng.chance(0.5)

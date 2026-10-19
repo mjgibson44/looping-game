@@ -90,16 +90,16 @@ struct FlutterTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { FlutterGenerator.params(for: $0) }
-        #expect(rows.map(\.speed) == [3.0, 3.2, 3.4, 3.6, 3.9, 4.2])
-        #expect(rows.map(\.gateCount) == [4, 5, 5, 6, 6, 6])
-        #expect(rows.map(\.gapHeight) == [2.6, 2.4, 2.2, 2.05, 1.9, 1.8])
-        #expect(rows.map(\.moveChance) == [0, 0, 0, 0.35, 0.5, 0.6])
+        #expect(rows.map(\.speed) == [3.0, 3.2, 3.4, 3.6, 3.8, 4.0])
+        #expect(rows.map(\.gateCount) == [4, 5, 5, 5, 5, 6])
+        #expect(rows.map(\.gapHeight) == [2.5, 2.25, 2.05, 1.85, 1.7, 1.6])
         #expect(FlutterGenerator.params(difficulty: 0) == rows[0])
         #expect(FlutterGenerator.params(difficulty: 1) == rows[5])
         for (a, b) in zip(rows, rows.dropFirst()) {
             #expect(b.speed > a.speed)
             #expect(b.gapHeight < a.gapHeight)
             #expect(b.swing > a.swing)
+            #expect(b.minSwing > a.minSwing)
             #expect(b.gateCount >= a.gateCount)
         }
     }
@@ -122,7 +122,7 @@ struct FlutterTests {
             var previousBob = 0.0
             for (index, gate) in course.gates.enumerated() {
                 #expect(gate.gapHeight == p.gapHeight)
-                #expect(gate.amplitude == 0 || gate.amplitude == p.moveAmplitude)
+                #expect(gate.amplitude == 0, "gaps never move")
                 // The gap, wherever it bobs, stays clear of the floor and the ceiling.
                 #expect(gate.baseY - gate.gapHeight / 2 - gate.amplitude >= tune.edgeMargin - 1e-9, "seed \(seed)")
                 #expect(gate.baseY + gate.gapHeight / 2 + gate.amplitude <= tune.viewHeight - tune.edgeMargin + 1e-9, "seed \(seed)")
