@@ -126,7 +126,7 @@ struct BeatTapView: View {
         context.drawLayer { layer in
             layer.clip(to: Path(layout.lanesArea))
 
-            // Grid lines between the beat rows, stronger every bar of four, scrolling with the tiles.
+            // Light grid lines between the beat rows, scrolling with the tiles.
             let first = Int(((now - chart.firstBeat) / chart.beat).rounded(.down)) - 1
             let last = Int(((now + chart.lookAhead - chart.firstBeat) / chart.beat).rounded(.up)) + 1
             for beat in first...max(first, last) {
@@ -134,8 +134,7 @@ struct BeatTapView: View {
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: lineY))
                 line.addLine(to: CGPoint(x: layout.size.width, y: lineY))
-                let isBar = (beat + 1).isMultiple(of: 4)
-                layer.stroke(line, with: .color(Theme.mutedInk.opacity(isBar ? 0.55 : 0.3)), lineWidth: isBar ? 2 : 1)
+                layer.stroke(line, with: .color(Theme.mutedInk.opacity(0.3)), lineWidth: 1)
             }
 
             for (index, note) in chart.notes.enumerated() {
