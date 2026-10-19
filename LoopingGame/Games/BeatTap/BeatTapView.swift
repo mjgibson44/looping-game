@@ -5,8 +5,8 @@ struct BeatTapView: View {
     let ctx: MiniGameContext
     @State private var model: BeatTapModel
     @State private var reported = false
-    /// Time since the last simulation step, so notes are drawn exactly where they are this frame.
-    @State private var frameLead = 0.0
+    /// The song time the tiles are drawn at, read from the display's frame clock.
+    @State private var clock = BeatTapClock()
     @Environment(\.gameLoopPaused) private var isPaused
 
     init(ctx: MiniGameContext) {
@@ -23,7 +23,12 @@ struct BeatTapView: View {
                 statusRow
                 GeometryReader { proxy in
                     let layout = BeatTapLayout(size: proxy.size)
-                    Canvas { context, _ in draw(in: &context, layout: layout) }
+                    // Redrawn on every display frame and positioned from that frame's own time, so the
+                        // scroll moves the same distance every frame.
+                    TimelineView(.animation(paused: !isPlaying || isPaused)) { timeline in
+                        let now = clock.songTime(at: timeline.date, model: model.time, running: isPlaying && !isPaused)
+                        Canvas { context, _ in draw(in: &context, layout: layout, now: now) }
+                    }
                         .overlay(
                             // Raw UIKit touches, one per finger, so chords and fast tiles land on time.
                             BeatTapTouchSurface { point in handleTap(at: point, layout: layout) }
@@ -33,7 +38,7 @@ struct BeatTapView: View {
                 }
             }
         }
-        .gameLoop(running: isPlaying, step: { dt in model.step(dt: dt) }, frame: { lead in frameLead = lead })
+        .gameLoop(running: isPlaying) { dt in model.step(dt: dt) }
         .onAppear { Sound.prepareTones(BeatTapChart.laneNotes) }
         .onChange(of: model.misses) { _, _ in Haptics.thud() }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
@@ -67,9 +72,10 @@ struct BeatTapView: View {
 
     // MARK: - Input
 
-    /// The song time scrolling past height `y` this frame: the bottom of the lanes is now.
+    /// The song time scrolling past height `y` right now: the bottom of the lanes is now.
     private func songTime(atY y: CGFloat, layout: BeatTapLayout) -> Double {
-        now + Double((layout.lanesBottom - y) / layout.lanesHeight) * model.chart.lookAhead
+        let now = clock.songTime(at: .now, model: model.time, running: isPlaying && !isPaused)
+        return now + Double((layout.lanesBottom - y) / layout.lanesHeight) * model.chart.lookAhead
     }
 
     private func handleTap(at point: CGPoint, layout: BeatTapLayout) {
@@ -98,13 +104,8 @@ struct BeatTapView: View {
     /// Seconds a lane flashes after a stray tap.
     private static let flashTime = 0.2
 
-    /// The time being drawn: the model steps at a fixed rate, so add the time since its last step
-    /// to keep the scroll smooth.
-    private var now: Double { model.time + (isPlaying ? frameLead : 0) }
-
-    private func draw(in context: inout GraphicsContext, layout: BeatTapLayout) {
+    private func draw(in context: inout GraphicsContext, layout: BeatTapLayout, now: Double) {
         let chart = model.chart
-        let now = now
         /// Height in the lanes that song time `t` is scrolling past.
         func y(_ t: Double) -> CGFloat {
             layout.lanesBottom - CGFloat((t - now) / chart.lookAhead) * layout.lanesHeight
@@ -163,6 +164,26 @@ struct BeatTapView: View {
                 }
             }
         }
+    }
+}
+
+/// The song time to draw, from the display's frame clock rather than the game loop's fixed steps,
+/// so it advances by exactly one frame's time each frame. It follows the model's clock and snaps
+/// back to it after a pause or a long hitch.
+private final class BeatTapClock {
+    private var anchor: (song: Double, date: Date)?
+
+    func songTime(at date: Date, model: Double, running: Bool) -> Double {
+        guard running else {
+            anchor = nil
+            return model
+        }
+        if let anchor {
+            let time = anchor.song + date.timeIntervalSince(anchor.date)
+            if abs(time - model) < 0.05 { return time }
+        }
+        anchor = (model, date)
+        return model
     }
 }
 
