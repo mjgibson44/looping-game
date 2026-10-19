@@ -34,8 +34,13 @@ struct JumperModel {
     /// A tap on Duck ducks until this time (`JumperTuning.duckDuration` after the tap).
     /// Holding the button doesn't extend it, and a new duck can't start until it ends.
     private(set) var duckEndTime: Double?
+    /// When Jump was last tapped in the air. Within `JumperTuning.jumpBuffer` of landing, the player
+    /// jumps again as soon as it lands.
+    private(set) var bufferedJump: Double?
     private(set) var outcome: Outcome = .playing
     private(set) var hitObstacleIndex: Int?
+    /// Obstacles before this index are behind the player for good (the world only scrolls forward).
+    private var firstNear = 0
 
     init(puzzle: JumperPuzzle) {
         self.puzzle = puzzle
@@ -52,10 +57,21 @@ struct JumperModel {
     var playerVisualHeight: Double { isDucking ? JumperTuning.duckHeight : JumperTuning.standHeight }
     var playerHitHeight: Double { isDucking ? JumperTuning.duckHitHeight : JumperTuning.standHitHeight }
 
+    /// Jumps from where the player stands. In the air, the tap is remembered for a moment and the
+    /// player jumps on landing (so a tap just before touching down isn't lost).
     mutating func jump() {
-        guard outcome == .playing, !isAirborne else { return }
+        guard outcome == .playing else { return }
+        if isAirborne {
+            bufferedJump = time
+            return
+        }
+        takeOff()
+    }
+
+    private mutating func takeOff() {
         flight = Flight(start: time, height: playerBottom, velocity: JumperTuning.jumpSpeed, isFastFall: false)
         duckEndTime = nil  // jumping cancels a duck
+        bufferedJump = nil
     }
 
     /// The duck timer is running (the player may still be fast-falling into it).
@@ -68,6 +84,7 @@ struct JumperModel {
             // Duck responds instantly even mid-jump: drop straight down.
             flight = Flight(start: time, height: playerBottom, velocity: 0, isFastFall: true)
         }
+        bufferedJump = nil
         duckEndTime = time + JumperTuning.duckDuration
     }
 
@@ -80,12 +97,19 @@ struct JumperModel {
         guard outcome == .playing else { return }
         let t = JumperTuning.self
         time += dt
+        let obstacles = puzzle.obstacles
+        let behind = span.left - 1
+        while firstNear < obstacles.count, obstacles[firstNear].x + obstacles[firstNear].width < behind {
+            firstNear += 1
+        }
         let previous = playerBottom
         if let flight {
             playerBottom = flight.height(at: time)
             if !flight.isRising(at: time), let floor = support(from: previous), playerBottom <= floor {
                 playerBottom = floor
                 self.flight = nil
+                if let pressed = bufferedJump, time - pressed <= t.jumpBuffer + 1e-9 { takeOff() }
+                bufferedJump = nil
             }
         } else if let floor = support(from: previous), floor >= playerBottom - 1e-9 {
             playerBottom = floor  // still on the floor (or up a small lip)
@@ -99,7 +123,7 @@ struct JumperModel {
             return
         }
         if playerBottom < -t.fallDepth {
-            hitObstacleIndex = puzzle.obstacles.firstIndex { $0.kind == .pit && overlaps($0, inset: 0) }
+            hitObstacleIndex = obstacles.firstIndex { $0.kind == .pit && overlaps($0, inset: 0) }
             outcome = .lost
             return
         }
@@ -131,15 +155,23 @@ struct JumperModel {
     /// (tops up to `snapTolerance` above it), or nil over a pit.
     private func support(from height: Double) -> Double? {
         let reach = height + JumperTuning.snapTolerance
-        var floor: Double? = nil
-        if 0 <= reach, !puzzle.obstacles.contains(where: { $0.kind == .pit && isOverPit($0) }) {
-            floor = 0
+        let obstacles = puzzle.obstacles
+        let right = span.right
+        var overPit = false
+        var platform: Double? = nil
+        var index = firstNear
+        while index < obstacles.count, obstacles[index].x < right {
+            let obstacle = obstacles[index]
+            if obstacle.kind == .pit, isOverPit(obstacle) {
+                overPit = true
+            } else if obstacle.kind == .platform, obstacle.height <= reach, overlaps(obstacle, inset: 0) {
+                platform = max(platform ?? obstacle.height, obstacle.height)
+            }
+            index += 1
         }
-        for obstacle in puzzle.obstacles where obstacle.kind == .platform && obstacle.height <= reach
-            && overlaps(obstacle, inset: 0) {
-            floor = max(floor ?? obstacle.height, obstacle.height)
-        }
-        return floor
+        let ground: Double? = 0 <= reach && !overPit ? 0 : nil
+        guard let platform else { return ground }
+        return max(platform, ground ?? platform)
     }
 
     /// Index of an obstacle whose hitbox overlaps the player's, if any.
@@ -148,7 +180,10 @@ struct JumperModel {
         let (_, right) = span
         let bottom = playerBottom
         let top = bottom + playerHitHeight
-        for (index, obstacle) in puzzle.obstacles.enumerated() {
+        let obstacles = puzzle.obstacles
+        var index = firstNear
+        while index < obstacles.count {
+            let obstacle = obstacles[index]
             if obstacle.x + t.hitInset > right { break }  // obstacles are sorted by x
             switch obstacle.kind {
             case .wall:
@@ -161,6 +196,7 @@ struct JumperModel {
                 // Down in the pit and reaching its far side.
                 if bottom < -t.snapTolerance, overlaps(obstacle, inset: 0), !isOverPit(obstacle) { return index }
             }
+            index += 1
         }
         return nil
     }

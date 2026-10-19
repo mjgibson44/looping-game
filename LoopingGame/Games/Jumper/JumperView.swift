@@ -77,8 +77,22 @@ struct JumperView: View {
         }
         let scroll = model.scroll
 
-        // Ground (with gaps for pits), with a dashed guide that scrolls to show the speed.
-        let pits = model.puzzle.obstacles.filter { $0.kind == .pit }
+        // A pillar is a platform standing between pits: it reaches down through the pit.
+        let obstacles = model.puzzle.obstacles
+        func isPit(_ index: Int, touching x: Double) -> Bool {
+            guard obstacles.indices.contains(index), obstacles[index].kind == .pit else { return false }
+            let pit = obstacles[index]
+            return abs(pit.x - x) < 1e-6 || abs(pit.x + pit.width - x) < 1e-6
+        }
+        func isPillar(_ index: Int) -> Bool {
+            let obstacle = obstacles[index]
+            return obstacle.kind == .platform
+                && (isPit(index - 1, touching: obstacle.x) || isPit(index + 1, touching: obstacle.x + obstacle.width))
+        }
+
+        // Ground (with gaps for pits and the pillars in them), with a dashed guide that scrolls to show
+        // the speed.
+        let pits = obstacles.indices.filter { obstacles[$0].kind == .pit || isPillar($0) }.map { obstacles[$0] }
         var ground = Path(CGRect(x: 0, y: groundY, width: size.width, height: size.height - groundY))
         for pit in pits {
             let left = CGFloat(pit.x - scroll) * s
@@ -111,13 +125,13 @@ struct JumperView: View {
             context.draw(flag, at: screen(finishX + 0.35, 1.3))
         }
 
-        // Platforms are ground you can stand on; walls (to jump) and hanging blocks (to duck under, or
-        // not to jump into) are hazards.
+        // Platforms are ground you can stand on (a pillar between pits reaches down through the pit);
+        // walls (to jump) and hanging blocks (to duck under, or not to jump into) are hazards.
         let top = t.viewHeight - t.groundDepth
         var floors = Path()
         var blocks = Path()
         var hit = Path()
-        for (index, obstacle) in model.puzzle.obstacles.enumerated() {
+        for (index, obstacle) in obstacles.enumerated() {
             let left = obstacle.x - scroll
             if left > t.viewWidth { break }
             if left + obstacle.width < 0 { continue }
@@ -125,7 +139,10 @@ struct JumperView: View {
             switch obstacle.kind {
             case .wall, .platform:
                 let a = screen(left, obstacle.height)
-                rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s, height: CGFloat(obstacle.height) * s)
+                // A pillar runs off the bottom of the canvas (so its lower corners are clipped).
+                let bottom = isPillar(index) ? -t.groundDepth - 0.2 : 0
+                rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s,
+                              height: CGFloat(obstacle.height - bottom) * s)
             case .high, .ceiling:
                 let a = screen(left, top)
                 rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s,

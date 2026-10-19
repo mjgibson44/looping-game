@@ -6,7 +6,16 @@ struct JumperTests {
     static let seedCount: UInt64 = 200
     static let dt = 1.0 / 120
 
+    /// Levels for seeds 0..<seedCount at every tier, generated once and shared by the tests.
+    static let levels: [[JumperPuzzle]] = Tier.allCases.map { tier in
+        (0..<seedCount).map { seed in
+            var rng = SeededRNG(seed: seed)
+            return JumperGenerator.generate(difficulty: tier.difficulty, rng: &rng)
+        }
+    }
+
     private func generate(_ difficulty: Double, seed: UInt64) -> JumperPuzzle {
+        if seed < Self.seedCount { return Self.levels[Tier(difficulty: difficulty).rawValue - 1][Int(seed)] }
         var rng = SeededRNG(seed: seed)
         return JumperGenerator.generate(difficulty: difficulty, rng: &rng)
     }
@@ -32,6 +41,23 @@ struct JumperTests {
         return inputs.sorted { $0.time < $1.time }
     }
 
+    /// Plays the whole level with the given plan inputs shifted by -d, 0 or +d in every combination.
+    static func everyCombinationWins(_ puzzle: JumperPuzzle, inputs group: [Int], tolerance d: Double) -> (Bool, Int) {
+        var combinations = 1
+        for _ in group { combinations *= 3 }
+        for code in 0..<combinations {
+            var inputs = puzzle.plan
+            var rest = code
+            for index in group {
+                inputs[index] = inputs[index].shifted(by: Double(rest % 3 - 1) * d)
+                rest /= 3
+            }
+            let model = JumperGenerator.run(puzzle, inputs: inputs.sorted { $0.time < $1.time }, dt: dt)
+            if model.outcome != .won { return (false, code) }
+        }
+        return (true, -1)
+    }
+
     // MARK: - Generator
 
     @Test(arguments: difficulties)
@@ -40,38 +66,40 @@ struct JumperTests {
         let tier = Tier(difficulty: difficulty)
         let p = JumperGenerator.params(difficulty: difficulty)
         let maxTime = JumperGame.descriptor.reward - 3
-        var totalTime = 0.0
-        defer { print("Jumper d=\(difficulty) average level time \(totalTime / Double(Self.seedCount))") }
+        var totalTime = 0.0, longest = 0.0
+        defer {
+            print("Jumper tier \(tier.rawValue) level time average \(totalTime / Double(Self.seedCount)), max \(longest)")
+        }
         for seed in 0..<Self.seedCount {
             let puzzle = generate(difficulty, seed: seed)
             totalTime += puzzle.finishTime
+            longest = max(longest, puzzle.finishTime)
             #expect(puzzle.motion == JumperMotion(speed: p.speed, acceleration: p.acceleration))
             #expect(puzzle.obstacles.count >= 5, "only \(puzzle.obstacles.count), seed \(seed)")
-            #expect(puzzle.finishTime >= 3 && puzzle.finishTime <= maxTime, "finish \(puzzle.finishTime) seed \(seed)")
+            #expect(puzzle.finishTime >= 5 && puzzle.finishTime <= maxTime, "finish \(puzzle.finishTime) seed \(seed)")
             #expect(zip(puzzle.plan, puzzle.plan.dropFirst()).allSatisfy { $0.time < $1.time })
+            // Every level has a combo, and from tier 2 a platform run.
+            #expect(!puzzle.combos.isEmpty, "no combo, seed \(seed)")
+            if tier >= .two { #expect(!puzzle.runs.isEmpty, "no run, seed \(seed)") }
             // Time to react before the first obstacle arrives.
             #expect(puzzle.contactInterval(of: puzzle.obstacles[0]).lowerBound >= 0.8)
             for (a, b) in zip(puzzle.obstacles, puzzle.obstacles.dropFirst()) {
                 #expect(b.x >= a.x + a.width - 1e-9, "obstacles overlap, seed \(seed)")
             }
             for (index, obstacle) in puzzle.obstacles.enumerated() {
-                if tier == .one { #expect([.wall, .high].contains(obstacle.kind)) }
                 guard obstacle.kind == .wall else { continue }
                 if obstacle.height == tune.tallWallHeight {
                     // A tall wall always stands right behind a platform.
                     let platform = puzzle.obstacles[index - 1]
                     #expect(platform.kind == .platform && abs(platform.x + platform.width - obstacle.x) < 1e-9)
                 } else {
-                    // A fixed jump has a comfortable timing window for every ordinary wall.
+                    // A fixed jump has a fair timing window for every ordinary wall.
                     #expect(p.wallHeight.contains(obstacle.height))
                     let clear = (1 - (obstacle.height - tune.wallForgiveness) / tune.jumpPeak).squareRoot()
                     let contact = puzzle.contactInterval(of: obstacle)
                     let window = clear * tune.jumpDuration - (contact.upperBound - contact.lowerBound)
                     #expect(window >= 0.15, "jump window \(window) seed \(seed)")
                 }
-            }
-            if tier >= .two {
-                #expect(puzzle.obstacles.contains { $0.kind == .platform }, "no step, seed \(seed)")
             }
         }
     }
@@ -81,8 +109,13 @@ struct JumperTests {
         // From the ground the jump can't clear it; from a platform it can, with room to spare.
         #expect(tune.tallWallHeight - tune.wallForgiveness > tune.jumpPeak)
         #expect(tune.platformHeight + tune.jumpPeak > tune.tallWallHeight - tune.wallForgiveness + 0.4)
-        // A jump from a platform still fits on screen.
-        #expect(tune.platformHeight + tune.jumpPeak + tune.standHeight < tune.viewHeight - tune.groundDepth)
+        // A jump from a platform or the highest pillar still fits on screen.
+        let screenTop = tune.viewHeight - tune.groundDepth
+        #expect(tune.platformHeight + tune.jumpPeak + tune.standHeight < screenTop)
+        #expect(tune.pillarHeights.upperBound + tune.jumpPeak + tune.standHeight < screenTop)
+        // Even the tallest ordinary wall can be jumped from the ground.
+        let top = JumperGenerator.params(for: .six).wallHeight.upperBound
+        #expect(top - tune.wallForgiveness < tune.jumpPeak - 0.3)
     }
 
     @Test(arguments: difficulties)
@@ -101,53 +134,70 @@ struct JumperTests {
         // Timing errors of ±50 ms on every input must be survivable.
         for seed in 0..<Self.seedCount {
             let puzzle = generate(difficulty, seed: seed)
-            var jitterRNG = SeededRNG(seed: seed &+ 99)
-            let model = Self.runBot(puzzle, jitter: 0.05, rng: &jitterRNG)
-            #expect(model.outcome == .won, "seed \(seed) hit obstacle \(model.hitObstacleIndex ?? -1)")
+            for round in 0..<UInt64(3) {
+                var jitterRNG = SeededRNG(seed: seed &* 7 &+ round &+ 99)
+                let model = Self.runBot(puzzle, jitter: 0.05, rng: &jitterRNG)
+                #expect(model.outcome == .won, "seed \(seed) round \(round) hit obstacle \(model.hitObstacleIndex ?? -1)")
+            }
+        }
+    }
+
+    @Test(arguments: difficulties)
+    func everyLevelIsRobust(difficulty: Double) {
+        // The generator's own check: every input ±60 ms early, late or alternating, and every
+        // combination within each combo and each run.
+        for seed in 0..<UInt64(50) {
+            #expect(JumperGenerator.isRobust(generate(difficulty, seed: seed)), "seed \(seed)")
         }
     }
 
     @Test func tierTable() {
         let rows = Tier.allCases.map { JumperGenerator.params(for: $0) }
-        // Tier 1 plays like the old tier 3.
-        #expect(rows[0].speed == 6.1 && rows[0].slack == 0.21)
-        #expect(rows.map(\.speed) == [6.1, 6.3, 6.5, 6.7, 6.9, 7.1])
-        #expect(rows.map(\.acceleration) == [0, 0, 0, 0.15, 0.25, 0.4])
-        #expect(rows.map(\.stepChance) == [0, 0.15, 0.2, 0.2, 0.25, 0.25])
-        #expect(rows.map(\.ceilingChance) == [0, 0, 0.1, 0.15, 0.15, 0.2])
-        #expect(rows.map(\.comboChance) == [0.1, 0.3, 0.35, 0.4, 0.45, 0.5])
-        #expect(rows.map(\.tripleChance) == [0, 0, 0, 0.25, 0.35, 0.45])
+        #expect(rows.map(\.speed) == [7.0, 7.6, 8.2, 8.8, 9.4, 10.0])
+        #expect(rows.map(\.acceleration) == [0.2, 0.3, 0.4, 0.5, 0.6, 0.7])
+        #expect(rows.map(\.slack) == [0.14, 0.12, 0.10, 0.08, 0.07, 0.06])
+        #expect(rows.map(\.extraGap) == [0...0.12, 0...0.10, 0...0.08, 0...0.06, 0...0.05, 0...0.04])
+        #expect(rows.map(\.wallHeight) == [0.55...0.75, 0.55...0.85, 0.6...0.95, 0.6...1.0, 0.65...1.05, 0.7...1.1])
+        #expect(rows.map(\.ceilingChance) == [0.10, 0.15, 0.15, 0.20, 0.20, 0.25])
+        #expect(rows.map(\.comboChance) == [0.30, 0.35, 0.40, 0.45, 0.50, 0.55])
+        #expect(rows.map(\.tripleChance) == [0, 0.15, 0.25, 0.35, 0.45, 0.55])
+        #expect(rows.map(\.landToBar) == [0.26...0.32, 0.22...0.28, 0.19...0.24, 0.16...0.21, 0.14...0.18, 0.12...0.16])
+        #expect(rows.map(\.barToJump) == [0.15...0.20, 0.13...0.17, 0.12...0.15, 0.10...0.13, 0.09...0.12, 0.08...0.11])
+        // Pits and steps at every tier.
+        #expect(rows.allSatisfy { $0.pitChance > 0 && $0.stepChance > 0 })
+        // Platform runs: from 2 roomy pillars at tier 1 to up to 4 tight ones at tier 6.
+        #expect(rows.map(\.runChance) == [0.15, 0.20, 0.25, 0.30, 0.35, 0.40])
+        #expect(rows.map(\.pillars) == [2...2, 2...3, 2...3, 3...4, 3...4, 3...4])
+        #expect(rows.map(\.stand) == [0.18...0.24, 0.15...0.20, 0.12...0.17, 0.10...0.14, 0.08...0.12, 0.06...0.10])
+        #expect(rows.map(\.runMargin) == [0.08, 0.07, 0.06, 0.05, 0.04, 0.03])
         #expect(JumperGenerator.params(difficulty: Tier.six.difficulty) == rows[5])
         for (a, b) in zip(rows, rows.dropFirst()) {
-            #expect(b.speed > a.speed)
+            #expect(b.speed > a.speed && b.acceleration > a.acceleration)
             #expect(b.slack < a.slack)
-            // Combos get more frequent, longer and tighter.
-            #expect(b.comboChance > a.comboChance && b.tripleChance >= a.tripleChance)
-            #expect(b.landToBar.upperBound < a.landToBar.upperBound && b.landToBar.lowerBound < a.landToBar.lowerBound)
-            #expect(b.barToJump.upperBound < a.barToJump.upperBound && b.barToJump.lowerBound < a.barToJump.lowerBound)
-            #expect(b.extraGap.upperBound < a.extraGap.upperBound)  // the random gap shrinks with tier
-            #expect(b.wallHeight.upperBound > a.wallHeight.upperBound || b.wallHeight == a.wallHeight)
+            #expect(b.comboChance > a.comboChance && b.tripleChance > a.tripleChance)
+            #expect(b.runChance > a.runChance && b.pillars.upperBound >= a.pillars.upperBound)
+            #expect(b.stand.upperBound < a.stand.upperBound && b.runMargin < a.runMargin)
+            #expect(b.rise.upperBound > a.rise.upperBound)
         }
+        // Tier 1 plays at least as fast as the old tier 6.
+        #expect(rows[0].speed >= 7.0 && rows[0].slack <= 0.16)
     }
 
     @Test func tiersGetHarder() {
-        // Higher tiers end faster and have more of the special obstacles (pits, steps, ceilings, combos).
+        // Higher tiers end faster, and more of the inputs are in combos and runs.
         var previousShare = -1.0, previousSpeed = 0.0
         for tier in Tier.allCases {
-            var special = 0, total = 0
+            var grouped = 0, total = 0
             var endSpeed = 0.0
-            for seed in 0..<UInt64(150) {
+            for seed in 0..<Self.seedCount {
                 let puzzle = generate(tier.difficulty, seed: seed)
-                let comboMembers = Set(puzzle.combos.flatMap(\.obstacles))
-                special += puzzle.obstacles.indices.filter {
-                    ![.wall, .high].contains(puzzle.obstacles[$0].kind) || comboMembers.contains($0)
-                }.count
-                total += puzzle.obstacles.count
-                endSpeed += puzzle.motion.speed(at: puzzle.finishTime) / 150
+                grouped += puzzle.combos.map(\.inputs.count).reduce(0, +) + puzzle.runs.map(\.inputs.count).reduce(0, +)
+                total += puzzle.plan.count
+                endSpeed += puzzle.motion.speed(at: puzzle.finishTime) / Double(Self.seedCount)
             }
-            let share = Double(special) / Double(total)
-            print("Jumper tier \(tier.rawValue) special share \(share), end speed \(endSpeed)")
-            #expect(share >= previousShare - 0.02, "tier \(tier.rawValue) share \(share)")
+            let share = Double(grouped) / Double(total)
+            print("Jumper tier \(tier.rawValue): \(share) of inputs in combos and runs, end speed \(endSpeed)")
+            #expect(share > previousShare, "tier \(tier.rawValue) share \(share)")
             #expect(endSpeed > previousSpeed)
             previousShare = share
             previousSpeed = endSpeed
@@ -155,34 +205,31 @@ struct JumperTests {
     }
 
     @Test func specialObstaclesAppear() {
-        var kinds: [Tier: Set<JumperObstacleKind>] = [:]
+        // Every tier has all of them: walls, bars, ceilings, pits, and platforms (steps and pillars).
         for tier in Tier.allCases {
-            for seed in 0..<UInt64(200) {
-                kinds[tier, default: []].formUnion(generate(tier.difficulty, seed: seed).obstacles.map(\.kind))
+            var kinds: Set<JumperObstacleKind> = []
+            var steps = 0
+            for seed in 0..<Self.seedCount {
+                let puzzle = generate(tier.difficulty, seed: seed)
+                kinds.formUnion(puzzle.obstacles.map(\.kind))
+                steps += puzzle.obstacles.filter { $0.height == JumperTuning.tallWallHeight }.count
             }
-        }
-        #expect(kinds[.one] == [.wall, .high])
-        #expect(kinds[.two] == [.wall, .high, .pit, .platform])
-        for tier in [Tier.three, .four, .five, .six] {
-            #expect(kinds[tier] == [.wall, .high, .pit, .platform, .ceiling])
+            #expect(kinds == [.wall, .high, .pit, .platform, .ceiling], "tier \(tier.rawValue)")
+            #expect(steps > 10, "tier \(tier.rawValue) has \(steps) steps")
         }
     }
 
     // MARK: - Jump/duck combos
 
     @Test func combosAppearAtEveryTier() {
-        // Every level has a combo; higher tiers have more, and more of the inputs are in combos.
-        var previousShare = 0.0
         var averages: [Double] = []
         for tier in Tier.allCases {
             let p = JumperGenerator.params(for: tier)
-            var count = 0, triples = 0, comboInputs = 0, inputs = 0
+            var count = 0, triples = 0
             for seed in 0..<Self.seedCount {
                 let puzzle = generate(tier.difficulty, seed: seed)
                 #expect(!puzzle.combos.isEmpty, "tier \(tier.rawValue) seed \(seed) has no combo")
                 count += puzzle.combos.count
-                comboInputs += puzzle.combos.map(\.inputs.count).reduce(0, +)
-                inputs += puzzle.plan.count
                 for combo in puzzle.combos {
                     let beats = combo.pattern.beats
                     if beats.count == 3 { triples += 1 }
@@ -194,8 +241,9 @@ struct JumperTests {
                         #expect(obstacle.kind == (action == .jump ? .wall : .high))
                         #expect(input.isDuck == (action == .duck))
                     }
-                    // The obstacles of a combo come one after another.
+                    // The obstacles and inputs of a combo come one after another.
                     #expect(zip(combo.obstacles, combo.obstacles.dropFirst()).allSatisfy { $1 == $0 + 1 })
+                    #expect(zip(combo.inputs, combo.inputs.dropFirst()).allSatisfy { $1 == $0 + 1 })
                     for (beat, gap) in combo.gaps.enumerated() {
                         let range = beats[beat] == .jump ? p.landToBar : p.barToJump
                         #expect(range.contains(gap))
@@ -203,16 +251,11 @@ struct JumperTests {
                 }
             }
             let average = Double(count) / Double(Self.seedCount)
-            let share = Double(comboInputs) / Double(inputs)
-            print("Jumper tier \(tier.rawValue): \(average) combos per level, \(share) of inputs in combos, \(triples) triples")
-            #expect(share > previousShare, "tier \(tier.rawValue) has fewer combos")
-            #expect(tier >= .four ? triples > 10 : triples == 0)
-            previousShare = share
+            print("Jumper tier \(tier.rawValue): \(average) combos per level, \(triples) triples")
+            #expect(average >= 1.5, "tier \(tier.rawValue)")
+            #expect(tier >= .two ? triples > 10 : triples == 0)
             averages.append(average)
         }
-        // Tier 1 has a few; from tier 2 (where steps and pits take up room too) the count keeps rising.
-        #expect(averages[0] >= 1 && averages[0] < averages[5])
-        #expect(zip(averages.dropFirst(), averages.dropFirst(2)).allSatisfy { $0 <= $1 + 0.02 })
     }
 
     @Test func combosAreTight() {
@@ -238,34 +281,22 @@ struct JumperTests {
                 }
             }
         }
-        // At the top tier there's little time to think: duck within 0.19 s of landing, jump within
-        // 0.13 s (plus the wall's slack) of leaving the bar.
+        // At the top tier there's little time to think: duck within 0.16 s of landing, jump within
+        // 0.11 s (plus the wall's slack) of leaving the bar.
         let top = JumperGenerator.params(for: .six)
-        #expect(top.landToBar.upperBound <= 0.19 && top.barToJump.upperBound <= 0.13)
+        #expect(top.landToBar.upperBound <= 0.16 && top.barToJump.upperBound <= 0.11)
     }
 
     @Test(arguments: difficulties)
     func comboFairness(difficulty: Double) {
         // Every early/on-time/late combination of a combo's inputs (±60 ms) still wins the whole level.
         let d = JumperGenerator.timingTolerance
-        for seed in 0..<UInt64(100) {
+        for seed in 0..<UInt64(40) {
             let puzzle = generate(difficulty, seed: seed)
             for (comboIndex, combo) in puzzle.combos.enumerated() {
                 #expect(JumperGenerator.combosHold(puzzle, combo, tolerance: d))
-                let count = combo.inputs.count
-                var combinations = 1
-                for _ in 0..<count { combinations *= 3 }
-                for code in 0..<combinations {
-                    var inputs = puzzle.plan
-                    var rest = code
-                    for index in combo.inputs {
-                        inputs[index] = inputs[index].shifted(by: Double(rest % 3 - 1) * d)
-                        rest /= 3
-                    }
-                    let model = JumperGenerator.run(puzzle, inputs: inputs.sorted { $0.time < $1.time }, dt: Self.dt)
-                    #expect(model.outcome == .won,
-                            "seed \(seed) combo \(comboIndex) \(combo.pattern) offsets \(code) hit \(model.hitObstacleIndex ?? -1)")
-                }
+                let (won, code) = Self.everyCombinationWins(puzzle, inputs: combo.inputs, tolerance: d)
+                #expect(won, "seed \(seed) combo \(comboIndex) \(combo.pattern) offsets \(code)")
             }
         }
     }
@@ -296,8 +327,8 @@ struct JumperTests {
                     let late = JumperGenerator.run(puzzle, inputs: Self.plan(puzzle, moving: duckIndex, to: bar.lowerBound + 0.02),
                                                    dt: Self.dt)
                     #expect(late.outcome == .lost && late.hitObstacleIndex == barIndex, "seed \(seed)")
-                    // At the top tiers, waiting to land and then reacting (0.25 s) is too slow too.
-                    if tier >= .five {
+                    // From tier 3, waiting to land and then reacting (0.25 s) is too slow too.
+                    if tier >= .three {
                         let landing = puzzle.plan[combo.inputs[beat]].time + JumperTuning.jumpDuration
                         let slow = JumperGenerator.run(puzzle, inputs: Self.plan(puzzle, moving: duckIndex, to: landing + 0.25),
                                                        dt: Self.dt)
@@ -323,8 +354,8 @@ struct JumperTests {
                     let early = JumperGenerator.run(puzzle, inputs: Self.plan(puzzle, moving: jumpIndex, to: bar.upperBound - 0.04),
                                                     dt: Self.dt)
                     #expect(early.outcome == .lost && early.hitObstacleIndex == barIndex, "seed \(seed)")
-                    // Hesitating after leaving the bar hits the wall (tier 1 forgives up to about 0.4 s).
-                    let pause = tier >= .five ? 0.3 : 0.45
+                    // Hesitating after leaving the bar hits the wall.
+                    let pause = tier >= .four ? 0.35 : 0.45
                     let late = JumperGenerator.run(puzzle, inputs: Self.plan(puzzle, moving: jumpIndex, to: bar.upperBound + pause),
                                                    dt: Self.dt)
                     #expect(late.outcome == .lost && late.hitObstacleIndex == wallIndex, "seed \(seed)")
@@ -368,6 +399,171 @@ struct JumperTests {
         #expect(run(level, jumpAt: [1.6], duckAt: 0.85).hitObstacleIndex == 1)
     }
 
+    // MARK: - Platform runs
+
+    @Test func runsAppearFromTierOne() {
+        // Levels are short, so from tier 2 most have one run; higher tiers' runs have more pillars, so
+        // there are more pillar jumps per level.
+        var previousPillars = 0.0
+        var anyUp = false, anyDown = false
+        for tier in Tier.allCases {
+            let p = JumperGenerator.params(for: tier)
+            var runs = 0, runInputs = 0, inputs = 0, pillars = 0
+            for seed in 0..<Self.seedCount {
+                let puzzle = generate(tier.difficulty, seed: seed)
+                runs += puzzle.runs.count
+                inputs += puzzle.plan.count
+                for run in puzzle.runs {
+                    runInputs += run.inputs.count
+                    pillars += run.pillars.count
+                    #expect(p.pillars.contains(run.pillars.count))
+                    #expect(run.pits.count == run.pillars.count + 1 && run.inputs.count == run.pillars.count + 1)
+                    #expect(run.stands.count == run.pillars.count && run.stands.allSatisfy { p.stand.contains($0) })
+                    #expect(zip(run.inputs, run.inputs.dropFirst()).allSatisfy { $1 == $0 + 1 })
+                    #expect(run.inputs.allSatisfy { !puzzle.plan[$0].isDuck })
+                    // Pit, pillar, pit, …, pillar, pit, edge to edge.
+                    var members: [Int] = []
+                    for (i, pillar) in run.pillars.enumerated() { members += [run.pits[i], pillar] }
+                    members.append(run.pits.last!)
+                    #expect(zip(members, members.dropFirst()).allSatisfy { $1 == $0 + 1 }, "seed \(seed)")
+                    for (a, b) in zip(members, members.dropFirst()) {
+                        let left = puzzle.obstacles[a], right = puzzle.obstacles[b]
+                        #expect(abs(left.x + left.width - right.x) < 1e-9)
+                    }
+                    for pit in run.pits {
+                        #expect(puzzle.obstacles[pit].kind == .pit)
+                        #expect(puzzle.obstacles[pit].width >= 0.9, "narrow pit, seed \(seed)")
+                    }
+                    let heights = run.pillars.map { puzzle.obstacles[$0].height }
+                    for (index, height) in zip(run.pillars, heights) {
+                        #expect(puzzle.obstacles[index].kind == .platform)
+                        #expect(JumperTuning.pillarHeights.contains(height))
+                    }
+                    for (a, b) in zip(heights, heights.dropFirst()) {
+                        #expect(abs(b - a) >= p.rise.lowerBound - 1e-9 || [JumperTuning.pillarHeights.lowerBound,
+                                                                          JumperTuning.pillarHeights.upperBound].contains(b))
+                        if b > a { anyUp = true }
+                        if b < a { anyDown = true }
+                    }
+                }
+            }
+            let share = Double(runInputs) / Double(inputs)
+            print("Jumper tier \(tier.rawValue): \(Double(runs) / Double(Self.seedCount)) runs per level, "
+                  + "\(Double(pillars) / Double(max(1, runs))) pillars per run, \(share) of inputs in runs")
+            #expect(runs > (tier == .one ? 30 : Int(Self.seedCount) - 1))
+            let pillarsPerLevel = Double(pillars) / Double(Self.seedCount)
+            #expect(pillarsPerLevel > previousPillars - 0.05, "tier \(tier.rawValue)")
+            previousPillars = pillarsPerLevel
+        }
+        #expect(anyUp && anyDown)
+    }
+
+    @Test(arguments: difficulties)
+    func runFairness(difficulty: Double) {
+        // Every early/on-time/late combination of a run's jumps (±60 ms) gets across, in the generator's
+        // branching check and when the whole level is played.
+        let d = JumperGenerator.timingTolerance
+        for seed in 0..<Self.seedCount {
+            let puzzle = generate(difficulty, seed: seed)
+            for run in puzzle.runs {
+                #expect(JumperGenerator.runHolds(puzzle, run, tolerance: d), "seed \(seed)")
+            }
+        }
+        for seed in 0..<UInt64(6) {
+            let puzzle = generate(difficulty, seed: seed)
+            for (index, run) in puzzle.runs.enumerated() {
+                let (won, code) = Self.everyCombinationWins(puzzle, inputs: run.inputs, tolerance: d)
+                #expect(won, "seed \(seed) run \(index) offsets \(code)")
+            }
+        }
+    }
+
+    @Test(arguments: difficulties)
+    func missingARunJumpFallsIn(difficulty: Double) {
+        // Skipping any jump of a run drops the player into a pit (or into the side of the next pillar,
+        // on the way down).
+        for seed in 0..<UInt64(100) {
+            let puzzle = generate(difficulty, seed: seed)
+            for run in puzzle.runs {
+                for (step, input) in run.inputs.enumerated() {
+                    var inputs = puzzle.plan
+                    inputs.remove(at: input)
+                    let model = JumperGenerator.run(puzzle, inputs: inputs, dt: Self.dt)
+                    #expect(model.outcome == .lost, "seed \(seed) step \(step)")
+                    let from = step == 0 ? 0 : puzzle.obstacles[run.pillars[step - 1]].height
+                    #expect(model.playerBottom < from - 0.05, "seed \(seed) step \(step) didn't fall")
+                    let allowed = [run.pits[step]] + (step < run.pillars.count ? [run.pillars[step]] : [])
+                    #expect(model.hitObstacleIndex.map { allowed.contains($0) } == true,
+                            "seed \(seed) step \(step) hit \(model.hitObstacleIndex ?? -1)")
+                }
+            }
+        }
+    }
+
+    @Test(arguments: difficulties)
+    func runJumpsAreTight(difficulty: Double) {
+        // Jumping off a pillar well after the planned time (past the tolerance and margin) walks off
+        // its edge into the pit.
+        let p = JumperGenerator.params(difficulty: difficulty)
+        let late = JumperGenerator.timingTolerance + p.runMargin + 0.04
+        for seed in 0..<UInt64(100) {
+            let puzzle = generate(difficulty, seed: seed)
+            for run in puzzle.runs {
+                for (step, input) in run.inputs.enumerated() {
+                    let model = JumperGenerator.run(puzzle, inputs: Self.plan(puzzle, moving: input,
+                                                                             to: puzzle.plan[input].time + late),
+                                                    dt: Self.dt)
+                    #expect(model.outcome == .lost, "seed \(seed) step \(step)")
+                }
+            }
+        }
+    }
+
+    /// Ground until t = 0.68, a pit, a pillar 0.6 high from t = 1.0 to 1.8, a pit, and ground again
+    /// from t = 2.1.
+    private var pillar: JumperPuzzle {
+        let tune = JumperTuning.self
+        let speed = 5.0
+        let front = tune.playerX + tune.playerHitHalfWidth - tune.hitInset + speed * 1.0
+        let back = tune.playerX - tune.playerHitHalfWidth + speed * 1.8
+        let pitStart = front - 2.0
+        let groundStart = tune.playerX + tune.playerHitHalfWidth + tune.pitInset + speed * 2.1
+        return JumperPuzzle(motion: JumperMotion(speed: speed),
+                            obstacles: [JumperObstacle(kind: .pit, x: pitStart, width: front - pitStart),
+                                        JumperObstacle(kind: .platform, x: front, width: back - front, height: 0.6),
+                                        JumperObstacle(kind: .pit, x: back, width: groundStart - back)],
+                            finishTime: 3.5)
+    }
+
+    @Test func pillarOverPitsByHand() {
+        // Jump onto the pillar, then off it to the ground beyond.
+        #expect(run(pillar, jumpAt: [0.6, 1.65]).outcome == .won)
+        // No jump: into the first pit. Only the first jump: off the pillar's edge into the second.
+        let idle = run(pillar)
+        #expect(idle.outcome == .lost && idle.hitObstacleIndex == 0)
+        let one = run(pillar, jumpAt: [0.6])
+        #expect(one.outcome == .lost && one.hitObstacleIndex == 2 && one.playerBottom < 0)
+        // Jumping off too late (after stepping off the edge) is ignored.
+        #expect(run(pillar, jumpAt: [0.6, 1.85]).outcome == .lost)
+    }
+
+    @Test func jumpTappedJustBeforeLandingJumpsOnLanding() {
+        var model = JumperModel(puzzle: pillar)
+        model.jump()
+        Self.step(&model) { $0.time < JumperTuning.jumpDuration - 0.08 }
+        model.jump()  // in the air, 80 ms before landing
+        #expect(model.isAirborne)
+        Self.step(&model) { $0.time < JumperTuning.jumpDuration + 0.05 }
+        #expect(model.isAirborne && model.playerBottom > 0.3)  // took off again on landing
+        // Tapped too early, the tap is dropped.
+        var early = JumperModel(puzzle: pillar)
+        early.jump()
+        Self.step(&early) { $0.time < JumperTuning.jumpDuration - 0.2 }
+        early.jump()
+        Self.step(&early) { $0.time < JumperTuning.jumpDuration + 0.05 }
+        #expect(!early.isAirborne && early.playerBottom == 0)
+    }
+
     @Test func idlePlayerLoses() {
         for difficulty in Self.difficulties {
             for seed in 0..<UInt64(50) {
@@ -375,9 +571,11 @@ struct JumperTests {
                 var model = JumperModel(puzzle: puzzle)
                 Self.step(&model) { _ in true }
                 #expect(model.outcome == .lost)
-                // The first obstacle, or the wall after a ceiling (running under a ceiling is safe).
-                let expected = puzzle.obstacles[0].kind == .ceiling ? 1 : 0
-                #expect(model.hitObstacleIndex == expected, "seed \(seed)")
+                // The first obstacle, or the one after it (a pit's far side or the wall after a ceiling).
+                #expect(model.hitObstacleIndex == 0 || model.hitObstacleIndex == 1, "seed \(seed)")
+                if puzzle.obstacles[0].kind != .pit && puzzle.obstacles[0].kind != .ceiling {
+                    #expect(model.hitObstacleIndex == 0, "seed \(seed)")
+                }
             }
         }
     }
@@ -429,10 +627,13 @@ struct JumperTests {
     }
 
     @Test func tallerWallsShrinkTheWindow() {
-        // A jump 80 ms early clears a normal wall but not a tall one of the highest tier.
+        // A jump 120 ms early clears a low wall but not the tallest wall of the top tier.
         let early = 1.0 - JumperTuning.jumpDuration / 2 - 0.12
+        let tallest = JumperGenerator.params(for: .six).wallHeight.upperBound
         #expect(run(puzzle(.wall, height: 0.55), jumpAt: [early]).outcome == .won)
-        #expect(run(puzzle(.wall, height: 0.85), jumpAt: [early]).outcome == .lost)
+        #expect(run(puzzle(.wall, height: tallest), jumpAt: [early]).outcome == .lost)
+        // On time, it clears.
+        #expect(run(puzzle(.wall, height: tallest), jumpAt: [1.0 - JumperTuning.jumpDuration / 2]).outcome == .won)
     }
 
     @Test func tallWallCantBeJumpedFromTheGround() {
@@ -551,13 +752,13 @@ struct JumperTests {
         model.jump()
         model.step(dt: 0.1)
         let flight = model.flight
-        model.jump()  // ignored mid-air
+        model.jump()  // doesn't change the jump in progress
         #expect(model.flight == flight)
         model.setDuck(true)
         #expect(!model.isDucking)
         #expect(model.playerBottom > 0)
         for _ in 0..<30 { model.step(dt: Self.dt) }  // fast-fall lands well within the duck
-        #expect(!model.isAirborne)
+        #expect(!model.isAirborne)  // the duck dropped the remembered jump
         #expect(model.isDucking)
         #expect(model.playerHitHeight == JumperTuning.duckHitHeight)
     }
