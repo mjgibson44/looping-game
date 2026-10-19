@@ -5,8 +5,6 @@ struct BeatTapView: View {
     let ctx: MiniGameContext
     @State private var model: BeatTapModel
     @State private var reported = false
-    /// The song time the tiles are drawn at, read from the display's frame clock.
-    @State private var clock = BeatTapClock()
     @Environment(\.gameLoopPaused) private var isPaused
 
     init(ctx: MiniGameContext) {
@@ -23,17 +21,14 @@ struct BeatTapView: View {
                 statusRow
                 GeometryReader { proxy in
                     let layout = BeatTapLayout(size: proxy.size)
-                    // Redrawn on every display frame and positioned from that frame's own time, so the
-                        // scroll moves the same distance every frame.
-                    TimelineView(.animation(paused: !isPlaying || isPaused)) { timeline in
-                        let now = clock.songTime(at: timeline.date, model: model.time, running: isPlaying && !isPaused)
-                        Canvas { context, _ in draw(in: &context, layout: layout, now: now) }
-                    }
+                    Canvas { context, _ in drawLanes(in: &context, layout: layout) }
                         .overlay(
-                            // Raw UIKit touches, one per finger, so chords and fast tiles land on time.
-                            BeatTapTouchSurface { point in handleTap(at: point, layout: layout) }
-                                .allowsHitTesting(isPlaying)
-                                .accessibilityHidden(true)
+                            // The moving tiles and grid, and the touches on them.
+                            BeatTapField(model: model, running: isPlaying && !isPaused) { lane, songTime in
+                                handleTap(lane: lane, at: songTime)
+                            }
+                            .allowsHitTesting(isPlaying)
+                            .accessibilityHidden(true)
                         )
                 }
             }
@@ -72,15 +67,9 @@ struct BeatTapView: View {
 
     // MARK: - Input
 
-    /// The song time scrolling past height `y` right now: the bottom of the lanes is now.
-    private func songTime(atY y: CGFloat, layout: BeatTapLayout) -> Double {
-        let now = clock.songTime(at: .now, model: model.time, running: isPlaying && !isPaused)
-        return now + Double((layout.lanesBottom - y) / layout.lanesHeight) * model.chart.lookAhead
-    }
-
-    private func handleTap(at point: CGPoint, layout: BeatTapLayout) {
+    private func handleTap(lane: Int, at songTime: Double) {
         guard !isPaused else { return }
-        switch model.tap(lane: layout.lane(atX: point.x), at: songTime(atY: point.y, layout: layout)) {
+        switch model.tap(lane: lane, at: songTime) {
         case let .hit(index):
             let note = model.chart.notes[index]
             Sound.tone(midi: BeatTapChart.laneNotes[note.lane])
@@ -104,86 +93,202 @@ struct BeatTapView: View {
     /// Seconds a lane flashes after a stray tap.
     private static let flashTime = 0.2
 
-    private func draw(in context: inout GraphicsContext, layout: BeatTapLayout, now: Double) {
-        let chart = model.chart
-        /// Height in the lanes that song time `t` is scrolling past.
-        func y(_ t: Double) -> CGFloat {
-            layout.lanesBottom - CGFloat((t - now) / chart.lookAhead) * layout.lanesHeight
-        }
+    /// The board and lanes, behind the moving tiles. A stray tap flashes its lane red.
+    private func drawLanes(in context: inout GraphicsContext, layout: BeatTapLayout) {
         context.fill(Path(roundedRect: layout.bounds, cornerRadius: Theme.cornerRadius), with: .color(Theme.surface))
-
         for lane in 0..<BeatTapChart.laneCount {
-            let rect = layout.laneRect(lane)
-            context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(Theme.surfaceStrong))
-            // A stray tap flashes the lane red.
+            let rect = Path(roundedRect: layout.laneRect(lane), cornerRadius: 8)
+            context.fill(rect, with: .color(Theme.surfaceStrong))
             if let tap = model.lastTaps[lane], !tap.hit {
                 let flash = max(0, 1 - (model.time - tap.time) / Self.flashTime)
-                if flash > 0 {
-                    context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(Theme.failure.opacity(0.35 * flash)))
-                }
-            }
-        }
-
-        // Tiles and the grid, clipped to the lanes so they stream in at the top and out at the bottom.
-        context.drawLayer { layer in
-            layer.clip(to: Path(layout.lanesArea))
-
-            // Light grid lines between the beat rows, scrolling with the tiles.
-            let first = Int(((now - chart.firstBeat) / chart.beat).rounded(.down)) - 1
-            let last = Int(((now + chart.lookAhead - chart.firstBeat) / chart.beat).rounded(.up)) + 1
-            for beat in first...max(first, last) {
-                let lineY = y(chart.firstBeat + (Double(beat) + 0.5) * chart.beat)
-                var line = Path()
-                line.move(to: CGPoint(x: 0, y: lineY))
-                line.addLine(to: CGPoint(x: layout.size.width, y: lineY))
-                layer.stroke(line, with: .color(Theme.mutedInk.opacity(0.3)), lineWidth: 1)
-            }
-
-            for (index, note) in chart.notes.enumerated() {
-                let top = y(note.time + chart.tileLength / 2)
-                let bottom = y(note.time - chart.tileLength / 2)
-                guard bottom > layout.lanesArea.minY, top < layout.lanesBottom + 1 else { continue }
-                let rect = layout.tileRect(lane: note.lane, top: top, bottom: bottom)
-                let shape = Path(roundedRect: rect, cornerRadius: layout.tileCorner)
-                switch model.states[index] {
-                case .hit:
-                    // Tapped: fades out as it scrolls on.
-                    let age = model.time - (model.judgedAt[index] ?? model.time)
-                    layer.fill(shape, with: .color(Theme.accent.opacity(max(0.12, 0.45 - age * 1.5))))
-                case .missed:
-                    let age = model.time - (model.judgedAt[index] ?? model.time)
-                    layer.fill(shape, with: .color(Theme.failure.opacity(max(0, 0.8 - age * 2))))
-                case .pending where note.isGold:
-                    layer.fill(shape, with: .color(Theme.warning))
-                    let label = Text("+\(Int(BeatTapModel.bonusSeconds))")
-                        .font(.system(size: min(rect.height, rect.width) * 0.4, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                    layer.draw(label, at: CGPoint(x: rect.midX, y: rect.midY))
-                case .pending:
-                    layer.fill(shape, with: .color(Theme.accent))
-                }
+                if flash > 0 { context.fill(rect, with: .color(Theme.failure.opacity(0.35 * flash))) }
             }
         }
     }
 }
 
-/// The song time to draw, from the display's frame clock rather than the game loop's fixed steps,
-/// so it advances by exactly one frame's time each frame. It follows the model's clock and snaps
-/// back to it after a pause or a long hitch.
-private final class BeatTapClock {
-    private var anchor: (song: Double, date: Date)?
+/// The scrolling tiles and grid, drawn with Core Animation from a display link of their own. Each
+/// frame is positioned at the song time it will be on screen (`targetTimestamp`), and the layers
+/// are updated inside the display link's callback, so they land in that very frame: the scroll
+/// moves exactly one frame's distance every frame, whatever SwiftUI is doing. The song time follows
+/// the model's clock and snaps back to it after a pause or a long hitch.
+private struct BeatTapField: UIViewRepresentable {
+    let model: BeatTapModel
+    let running: Bool
+    let onTap: (_ lane: Int, _ songTime: Double) -> Void
 
-    func songTime(at date: Date, model: Double, running: Bool) -> Double {
+    func makeUIView(context: Context) -> BeatTapFieldView { BeatTapFieldView() }
+
+    func updateUIView(_ view: BeatTapFieldView, context: Context) {
+        view.model = model
+        view.running = running
+        view.onTap = onTap
+    }
+}
+
+private final class BeatTapFieldView: UIView {
+    var model: BeatTapModel?
+    var running = false
+    var onTap: (Int, Double) -> Void = { _, _ in }
+
+    private var link: CADisplayLink?
+    private var anchor: (song: Double, time: CFTimeInterval)?
+    private let content = CALayer()
+    private let clip = CALayer()
+    private let grid = CAShapeLayer()
+    private let tiles = CAShapeLayer()
+    private let hits = CAShapeLayer()
+    private let misses = CAShapeLayer()
+    private let gold = CAShapeLayer()
+    private let goldLabel = CATextLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isMultipleTouchEnabled = true
+        clip.backgroundColor = UIColor.black.cgColor
+        content.mask = clip
+        layer.addSublayer(content)
+        grid.lineWidth = 1
+        grid.fillColor = nil
+        hits.opacity = 0.3
+        misses.opacity = 0.7
+        goldLabel.alignmentMode = .center
+        for sublayer in [grid, tiles, hits, misses, gold, goldLabel] { content.addSublayer(sublayer) }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        link?.invalidate()
+        link = nil
+        guard window != nil else { return }
+        let link = CADisplayLink(target: WeakTarget(self), selector: #selector(WeakTarget.tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        render(at: songTime(at: CACurrentMediaTime()))
+    }
+
+    fileprivate func tick(_ link: CADisplayLink) {
+        render(at: songTime(at: link.targetTimestamp))
+    }
+
+    /// The song time on screen at host time `time`.
+    private func songTime(at time: CFTimeInterval) -> Double {
+        guard let model else { return 0 }
         guard running else {
             anchor = nil
-            return model
+            return model.time
         }
         if let anchor {
-            let time = anchor.song + date.timeIntervalSince(anchor.date)
-            if abs(time - model) < 0.05 { return time }
+            let song = anchor.song + (time - anchor.time)
+            if abs(song - model.time) < 0.05 { return song }
         }
-        anchor = (model, date)
-        return model
+        anchor = (model.time, time)
+        return model.time
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let model else { return }
+        let layout = BeatTapLayout(size: bounds.size)
+        let now = songTime(at: CACurrentMediaTime())
+        for touch in touches {
+            let point = touch.location(in: self)
+            let song = now + Double((layout.lanesBottom - point.y) / layout.lanesHeight) * model.chart.lookAhead
+            onTap(layout.lane(atX: point.x), song)
+        }
+    }
+
+    private func render(at now: Double) {
+        guard let model, bounds.width > 0 else { return }
+        let chart = model.chart
+        let layout = BeatTapLayout(size: bounds.size)
+        func y(_ t: Double) -> CGFloat {
+            layout.lanesBottom - CGFloat((t - now) / chart.lookAhead) * layout.lanesHeight
+        }
+        func tileRect(_ note: BeatTapNote) -> CGRect {
+            layout.tileRect(lane: note.lane, top: y(note.time + chart.tileLength / 2), bottom: y(note.time - chart.tileLength / 2))
+        }
+        func addTile(_ rect: CGRect, to path: CGMutablePath) {
+            let corner = min(layout.tileCorner, rect.width / 2, rect.height / 2)
+            path.addRoundedRect(in: rect, cornerWidth: corner, cornerHeight: corner)
+        }
+
+        let gridPath = CGMutablePath()
+        let first = Int(((now - chart.firstBeat) / chart.beat).rounded(.down)) - 1
+        let last = Int(((now + chart.lookAhead - chart.firstBeat) / chart.beat).rounded(.up)) + 1
+        for beat in first...max(first, last) {
+            let lineY = y(chart.firstBeat + (Double(beat) + 0.5) * chart.beat)
+            gridPath.move(to: CGPoint(x: 0, y: lineY))
+            gridPath.addLine(to: CGPoint(x: bounds.width, y: lineY))
+        }
+
+        let pending = CGMutablePath(), hit = CGMutablePath(), missed = CGMutablePath(), goldPath = CGMutablePath()
+        var goldRect: CGRect?
+        for (index, note) in chart.notes.enumerated() {
+            let rect = tileRect(note)
+            guard rect.maxY > layout.lanesTop, rect.minY < layout.lanesBottom + 1 else { continue }
+            switch model.states[index] {
+            case .hit:
+                addTile(rect, to: hit)
+            case .missed:
+                if model.time - (model.judgedAt[index] ?? model.time) < 0.4 { addTile(rect, to: missed) }
+            case .pending where note.isGold:
+                addTile(rect, to: goldPath)
+                goldRect = rect
+            case .pending:
+                addTile(rect, to: pending)
+            }
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        content.frame = bounds
+        clip.frame = layout.lanesArea
+        for shape in [grid, tiles, hits, misses, gold] { shape.frame = bounds }
+        let traits = traitCollection
+        func cg(_ color: Color) -> CGColor { UIColor(color).resolvedColor(with: traits).cgColor }
+        grid.strokeColor = cg(Theme.mutedInk.opacity(0.3))
+        tiles.fillColor = cg(Theme.accent)
+        hits.fillColor = cg(Theme.accent)
+        misses.fillColor = cg(Theme.failure)
+        gold.fillColor = cg(Theme.warning)
+        grid.path = gridPath
+        tiles.path = pending
+        hits.path = hit
+        misses.path = missed
+        gold.path = goldPath
+        if let goldRect {
+            let size = min(goldRect.width, goldRect.height) * 0.4
+            let base = UIFont.systemFont(ofSize: size, weight: .heavy)
+            let font = base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? base
+            goldLabel.string = NSAttributedString(string: "+\(Int(BeatTapModel.bonusSeconds))",
+                                                  attributes: [.font: font, .foregroundColor: UIColor.white])
+            goldLabel.contentsScale = traits.displayScale
+            goldLabel.frame = CGRect(x: goldRect.minX, y: goldRect.midY - font.lineHeight / 2,
+                                     width: goldRect.width, height: font.lineHeight)
+            goldLabel.isHidden = false
+        } else {
+            goldLabel.isHidden = true
+        }
+        CATransaction.commit()
+    }
+}
+
+/// Lets the display link call the view without keeping it alive.
+private final class WeakTarget: NSObject {
+    weak var view: BeatTapFieldView?
+    init(_ view: BeatTapFieldView) { self.view = view }
+    @objc func tick(_ link: CADisplayLink) {
+        guard let view else { return link.invalidate() }
+        view.tick(link)
     }
 }
 
@@ -220,31 +325,5 @@ private struct BeatTapLayout {
         let pitch = laneWidth + Self.gap
         let index = Int(((x - Self.inset + Self.gap / 2) / pitch).rounded(.down))
         return min(BeatTapChart.laneCount - 1, max(0, index))
-    }
-}
-
-/// A transparent view that reports every finger's landing point immediately, several at once.
-private struct BeatTapTouchSurface: UIViewRepresentable {
-    let onDown: (CGPoint) -> Void
-
-    func makeUIView(context: Context) -> TouchView {
-        let view = TouchView()
-        view.backgroundColor = .clear
-        view.isMultipleTouchEnabled = true
-        return view
-    }
-
-    func updateUIView(_ view: TouchView, context: Context) {
-        view.onDown = onDown
-    }
-
-    final class TouchView: UIView {
-        var onDown: (CGPoint) -> Void = { _ in }
-
-        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-            for touch in touches {
-                onDown(touch.location(in: self))
-            }
-        }
     }
 }
