@@ -3,7 +3,7 @@ import Foundation
 struct TetrisPuzzle: Equatable {
     static let width = 10
     static let height = 16
-    /// Rows at or above this index are off-limits once a piece locks. Rows above it are where the piece waits.
+    /// Rows at or above this index are off-limits once a piece locks. Rows above it are the spawn/sweep zone.
     static let dangerRow = 12
 
     /// The half-built stack.
@@ -12,6 +12,10 @@ struct TetrisPuzzle: Equatable {
     let pieces: [TetrisShape]
     /// Canonical solution: the column (left edge) to drop each piece at.
     let solution: [Int]
+    /// Whether each piece starts its sweep at the left edge (moving right) or the right edge.
+    let startsFromLeft: [Bool]
+    /// Seconds per one-column sweep step.
+    let stepInterval: Double
     /// False only if every carving attempt failed and the trivial fallback was used.
     let isCarved: Bool
     /// Clearing this many lines wins. Pieces keep coming until then (or until the stack overflows).
@@ -32,30 +36,32 @@ enum TetrisPlacementGenerator {
         let carvedPieces: Int
         /// Surface top row of the finished stack (danger row is 12; 11 leaves one spare row).
         let stackTop: Int
+        /// Seconds per one-column sweep step.
+        let stepInterval: Double
         /// Lines to clear to win. The canonical solution always clears at least this many.
         let requiredLines: Int
         /// Upcoming pieces shown in the queue.
         let previewCount: Int
     }
 
-    /// ┌──────┬────────┬───────────┬───────┬─────────┐
-    /// │ Tier │ Carved │ Stack top │ Lines │ Preview │
-    /// ├──────┼────────┼───────────┼───────┼─────────┤
-    /// │  1   │   5    │ 11        │   2   │    4    │
-    /// │  2   │   6    │ 11        │   2   │    4    │
-    /// │  3   │   6    │ 12        │   3   │    4    │
-    /// │  4   │   7    │ 12        │   3   │    3    │
-    /// │  5   │   7    │ 12        │   3   │    2    │
-    /// │  6   │   8    │ 12        │   4   │    2    │
-    /// └──────┴────────┴───────────┴───────┴─────────┘
+    /// ┌──────┬────────┬───────────┬───────┬───────┬─────────┐
+    /// │ Tier │ Carved │ Stack top │ Sweep │ Lines │ Preview │
+    /// ├──────┼────────┼───────────┼───────┼───────┼─────────┤
+    /// │  1   │   5    │ 11        │ 0.26s │   2   │    4    │
+    /// │  2   │   6    │ 11        │ 0.24s │   2   │    4    │
+    /// │  3   │   6    │ 12        │ 0.22s │   3   │    4    │
+    /// │  4   │   7    │ 12        │ 0.20s │   3   │    3    │
+    /// │  5   │   7    │ 12        │ 0.18s │   3   │    2    │
+    /// │  6   │   8    │ 12        │ 0.16s │   4   │    2    │
+    /// └──────┴────────┴───────────┴───────┴───────┴─────────┘
     static func tuning(for tier: Tier) -> Tuning {
         tier.pick(
-            Tuning(carvedPieces: 5, stackTop: 11, requiredLines: 2, previewCount: 4),
-            Tuning(carvedPieces: 6, stackTop: 11, requiredLines: 2, previewCount: 4),
-            Tuning(carvedPieces: 6, stackTop: 12, requiredLines: 3, previewCount: 4),
-            Tuning(carvedPieces: 7, stackTop: 12, requiredLines: 3, previewCount: 3),
-            Tuning(carvedPieces: 7, stackTop: 12, requiredLines: 3, previewCount: 2),
-            Tuning(carvedPieces: 8, stackTop: 12, requiredLines: 4, previewCount: 2)
+            Tuning(carvedPieces: 5, stackTop: 11, stepInterval: 0.26, requiredLines: 2, previewCount: 4),
+            Tuning(carvedPieces: 6, stackTop: 11, stepInterval: 0.24, requiredLines: 2, previewCount: 4),
+            Tuning(carvedPieces: 6, stackTop: 12, stepInterval: 0.22, requiredLines: 3, previewCount: 4),
+            Tuning(carvedPieces: 7, stackTop: 12, stepInterval: 0.20, requiredLines: 3, previewCount: 3),
+            Tuning(carvedPieces: 7, stackTop: 12, stepInterval: 0.18, requiredLines: 3, previewCount: 2),
+            Tuning(carvedPieces: 8, stackTop: 12, stepInterval: 0.16, requiredLines: 4, previewCount: 2)
         )
     }
 
@@ -63,6 +69,8 @@ enum TetrisPlacementGenerator {
         let tuning = tuning(for: Tier(difficulty: difficulty))
         let count = tuning.carvedPieces
         let top = tuning.stackTop
+        let starts = (0..<count).map { _ in rng.chance(0.5) }
+        let stepInterval = tuning.stepInterval
         let requiredLines = tuning.requiredLines
         let extraPieceSeed = rng.next()
 
@@ -71,15 +79,16 @@ enum TetrisPlacementGenerator {
                let lines = TetrisRules.linesCleared(board: board, pieces: pieces, columns: solution, dangerRow: TetrisPuzzle.dangerRow),
                lines >= requiredLines {
                 return TetrisPuzzle(
-                    board: board, pieces: pieces, solution: solution, isCarved: true, requiredLines: requiredLines,
+                    board: board, pieces: pieces, solution: solution, startsFromLeft: starts,
+                    stepInterval: stepInterval, isCarved: true, requiredLines: requiredLines,
                     extraPieceSeed: extraPieceSeed, previewCount: tuning.previewCount
                 )
             }
         }
         let fallback = fallbackPuzzle(count: count)
         return TetrisPuzzle(
-            board: fallback.board, pieces: fallback.pieces, solution: fallback.solution,
-            isCarved: false, requiredLines: min(requiredLines, 4),
+            board: fallback.board, pieces: fallback.pieces, solution: fallback.solution, startsFromLeft: starts,
+            stepInterval: stepInterval, isCarved: false, requiredLines: min(requiredLines, 4),
             extraPieceSeed: extraPieceSeed, previewCount: tuning.previewCount
         )
     }
