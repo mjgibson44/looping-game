@@ -128,16 +128,15 @@ private final class SoundEngine {
         }
     }
 
+    /// Audio calls run here, not on the main thread: stopping a player waits on the audio thread,
+    /// which could otherwise hold up a frame.
+    private let queue = DispatchQueue(label: "Looping.Sound", qos: .userInteractive)
+
     func play(_ buffer: AVAudioPCMBuffer?) {
         guard let buffer else { return }
-        if !engine.isRunning { try? engine.start() }
-        guard engine.isRunning else { return }
-        let player = players[nextPlayer]
+        let job = PlayJob(engine: engine, player: players[nextPlayer], buffer: buffer)
         nextPlayer = (nextPlayer + 1) % players.count
-        // Interrupt whatever this player had queued so a sound is never late.
-        player.stop()
-        player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
-        player.play()
+        queue.async { job.run() }
     }
 
     // MARK: Synthesis
@@ -247,5 +246,22 @@ private struct NoiseSource {
         state ^= state >> 17
         state ^= state << 5
         return Double(state) / Double(UInt32.max) * 2 - 1
+    }
+}
+
+/// One sound to start on the audio queue. The engine, player and buffer are only touched there
+/// once handed over (each player plays one sound at a time, in order).
+private nonisolated struct PlayJob: @unchecked Sendable {
+    let engine: AVAudioEngine
+    let player: AVAudioPlayerNode
+    let buffer: AVAudioPCMBuffer
+
+    func run() {
+        if !engine.isRunning { try? engine.start() }
+        guard engine.isRunning else { return }
+        // Interrupt whatever this player had queued so a sound is never late.
+        player.stop()
+        player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+        player.play()
     }
 }
