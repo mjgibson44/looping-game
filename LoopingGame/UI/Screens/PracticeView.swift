@@ -54,7 +54,7 @@ struct PracticeView: View {
                     } header: {
                         Text("Tiers")
                     } footer: {
-                        Text("Each game is played at one of these tiers, picked at random.")
+                        Text("Every game is played at the lowest tier, then every game at the next tier, and so on.")
                     }
                 }
                 Section {
@@ -200,14 +200,18 @@ struct PracticePlan: Identifiable {
     let tiers: [Tier]
 }
 
-/// Plays the chosen games back to back in a random cycle, each at a random chosen tier.
+/// Plays every chosen game once, in random order, at the lowest chosen tier, then every game again
+/// at the next tier, and so on. After the highest tier it starts over at the lowest.
 private struct PracticeSessionView: View {
     let plan: PracticePlan
 
     @State private var selector: GameSelector
     @State private var rng: SeededRNG
     @State private var game: MiniGameID
-    @State private var tier: Tier
+    /// Index into `plan.tiers` (which is sorted low to high).
+    @State private var tierIndex = 0
+    /// Games played at the current tier so far.
+    @State private var playedAtTier = 1
     @State private var round = 0
     @State private var played = 0
     @State private var wins = 0
@@ -217,7 +221,6 @@ private struct PracticeSessionView: View {
         var rng = SeededRNG(seed: UInt64.random(in: .min ... .max))
         var selector = GameSelector(pool: plan.games)
         _game = State(initialValue: selector.next(using: &rng))
-        _tier = State(initialValue: Self.randomTier(plan.tiers, using: &rng))
         _selector = State(initialValue: selector)
         _rng = State(initialValue: rng)
     }
@@ -237,14 +240,18 @@ private struct PracticeSessionView: View {
         .id(round)
     }
 
-    private func next() {
-        game = selector.next(using: &rng)
-        tier = Self.randomTier(plan.tiers, using: &rng)
-        round += 1
-    }
+    private var tier: Tier { plan.tiers[tierIndex] }
 
-    private static func randomTier(_ tiers: [Tier], using rng: inout SeededRNG) -> Tier {
-        tiers[Int(rng.next() % UInt64(tiers.count))]
+    private func next() {
+        // The selector starts a fresh cycle once every game has been played, which is when the
+        // tier steps up.
+        if playedAtTier >= plan.games.count {
+            tierIndex = (tierIndex + 1) % plan.tiers.count
+            playedAtTier = 0
+        }
+        game = selector.next(using: &rng)
+        playedAtTier += 1
+        round += 1
     }
 }
 
