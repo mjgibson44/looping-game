@@ -102,23 +102,16 @@ struct TetrisPlacementView: View {
 
         guard let piece = model.current, model.outcome == .playing else { return }
 
-        // Ghost: where the piece lands if dropped now, with a faint guide down to it.
-        if let ghostY = model.ghostY {
-            var ghost = Path()
-            for cellOffset in piece.cells {
-                ghost.addPath(block(rect(model.x + cellOffset.x, Double(ghostY + cellOffset.y))))
-            }
+        // Guides: a dashed line down each of the piece's columns to where it would land.
+        if let landingY = model.landingY {
             var guide = Path()
             for dx in 0..<piece.width {
                 let span = piece.columnSpan(dx)
                 let x = (CGFloat(model.x + dx) + 0.5) * cell
                 guide.move(to: CGPoint(x: x, y: rect(0, model.pieceY + Double(span.bottom)).maxY + inset))
-                guide.addLine(to: CGPoint(x: x, y: rect(0, Double(ghostY + span.top)).minY - inset))
+                guide.addLine(to: CGPoint(x: x, y: rect(0, Double(landingY + span.top)).minY - inset))
             }
-            context.stroke(guide, with: .color(Theme.mutedInk.opacity(0.5)), style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
-            context.fill(ghost, with: .color(Theme.accent.opacity(0.28)))
-            // A hairline edge keeps it as clear on a dark well as on a light one.
-            context.stroke(ghost, with: .color(Theme.accent.opacity(0.7)), lineWidth: 1.5)
+            context.stroke(guide, with: .color(Theme.mutedInk.opacity(0.6)), style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
         }
 
         var active = Path()

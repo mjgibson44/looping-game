@@ -59,7 +59,7 @@ struct TetrisPlacementModel {
     var spawnY: Int { TetrisPuzzle.height - (current?.height ?? 0) }
 
     /// Row the current piece would land on if dropped now.
-    var ghostY: Int? {
+    var landingY: Int? {
         guard let current, phase == .aiming else { return nil }
         return board.landingY(current, x: x, fromY: spawnY)
     }
@@ -126,8 +126,8 @@ struct TetrisPlacementModel {
         if let previousX, timeSinceAdvance < Self.dropGraceWindow {
             x = previousX
         }
-        guard let ghostY else { return false }
-        phase = .falling(y: Double(spawnY), targetY: ghostY)
+        guard let landingY else { return false }
+        phase = .falling(y: Double(spawnY), targetY: landingY)
         return true
     }
 
