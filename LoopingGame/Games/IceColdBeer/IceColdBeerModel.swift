@@ -17,6 +17,8 @@ struct IceColdBeerModel {
     private(set) var time: Double = 0
     private(set) var outcome: Outcome = .playing
     private(set) var loss: Loss?
+    /// Whether the ball has dropped into the bonus hole (worth `IceColdBeerPuzzle.bonusSeconds`, once).
+    private(set) var bonusCollected = false
 
     init(puzzle: IceColdBeerPuzzle) {
         self.puzzle = puzzle
@@ -82,6 +84,11 @@ struct IceColdBeerModel {
         if let index = puzzle.holes.firstIndex(where: { ball.distance(to: $0) < capture }) {
             outcome = .lost
             loss = .hole(index)
+            return
+        }
+        // The bonus hole pays out once and closes; the ball stays on the bar and play goes on.
+        if !bonusCollected, let bonus = puzzle.bonus, ball.distance(to: bonus) < capture {
+            bonusCollected = true
         }
     }
 }

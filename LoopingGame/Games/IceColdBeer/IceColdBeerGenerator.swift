@@ -15,6 +15,9 @@ struct IceColdBeerPuzzle: Equatable {
     let holes: [Point]
     /// The lit hole in the top band.
     let target: Point
+    /// The optional bonus hole about halfway up, or nil if none could be placed. Sinking the ball
+    /// in it awards `bonusSeconds` and the ball carries on along the bar; it never ends the round.
+    var bonus: Point? = nil
     /// Where the ball starts along the bar (the bar starts level at the bottom).
     let startX: Double
     /// Gravity in units/s², before the rolling factor.
@@ -35,11 +38,16 @@ struct IceColdBeerPuzzle: Equatable {
     /// Maximum height difference between the two ends.
     static let maxTilt = 0.3
     /// Speed of a bar end at full stick deflection (units/s).
-    static let endSpeed = 0.42
+    static let endSpeed = 0.5
     /// Solid-sphere rolling factor: a = 5/7 · g · sinθ.
     static let rollingFactor = 5.0 / 7.0
-    /// Linear rolling resistance (1/s).
-    static let friction = 0.4
+    /// Linear rolling resistance (1/s). High, so the ball settles quickly and a counter-tilt pulls
+    /// it back within a fraction of a second: it follows the bar more than it coasts.
+    static let friction = 3.0
+    /// Seconds the bonus hole is worth.
+    static let bonusSeconds = 3.0
+    /// The band the bonus hole is placed in, around halfway up the board.
+    static let bonusBand = 0.58...0.72
 
     /// The band the target is placed in.
     static let targetBand = (height - 0.2)...(height - 0.1)
@@ -63,7 +71,7 @@ enum IceColdBeerGenerator {
 
     /// Gravity in units/s² (before the rolling factor). The same at every tier so the ball always
     /// handles the same way; only the board gets harder.
-    static let gravity = 3.8
+    static let gravity = 6.0
 
     // MARK: - Tuning table (one row per difficulty tier)
 
@@ -72,10 +80,12 @@ enum IceColdBeerGenerator {
     static func settings(for tier: Tier) -> Settings {
         //               holes  blockers  clearance  spacing
         tier.pick(
-            /* tier 1 */ Settings(holeCount: 15, blockers: 2, clearance: 0.040, minSpacing: 0.17),
-            /* tier 2 */ Settings(holeCount: 18, blockers: 3, clearance: 0.036, minSpacing: 0.16),
-            /* tier 3 */ Settings(holeCount: 21, blockers: 4, clearance: 0.032, minSpacing: 0.15),
-            /* tier 4 */ Settings(holeCount: 23, blockers: 4, clearance: 0.029, minSpacing: 0.14)
+            /* tier 1 */ Settings(holeCount: 10, blockers: 1, clearance: 0.050, minSpacing: 0.20),
+            /* tier 2 */ Settings(holeCount: 12, blockers: 2, clearance: 0.046, minSpacing: 0.19),
+            /* tier 3 */ Settings(holeCount: 14, blockers: 2, clearance: 0.042, minSpacing: 0.18),
+            /* tier 4 */ Settings(holeCount: 16, blockers: 3, clearance: 0.038, minSpacing: 0.17),
+            /* tier 5 */ Settings(holeCount: 18, blockers: 3, clearance: 0.034, minSpacing: 0.16),
+            /* tier 6 */ Settings(holeCount: 20, blockers: 4, clearance: 0.031, minSpacing: 0.15)
         )
     }
 
@@ -100,28 +110,53 @@ enum IceColdBeerGenerator {
             let startX = Double.lerp(0.25, 0.75, rng.unit())
             // The lit hole is never straight above the start.
             guard abs(target.x - startX) >= 0.3 else { continue }
+            let bonus = bonusSpot(target: target, startX: startX, rng: &rng)
             let holes = placeHoles(
-                count: count, spacing: spacing, target: target, startX: startX, blockers: blockerCount, rng: &rng
+                count: count, spacing: spacing, target: target, bonus: bonus, startX: startX, blockers: blockerCount,
+                rng: &rng
             )
             guard holes.count == count else { continue }
-            let puzzle = IceColdBeerPuzzle(
+            var puzzle = IceColdBeerPuzzle(
                 holes: holes, target: target, startX: startX, gravity: gravity, clearance: clearance
             )
             if fallback == nil { fallback = puzzle }
-            if path(for: puzzle) != nil { return puzzle }
+            guard path(for: puzzle) != nil else { continue }
+            // The bonus must be reachable from the start, and the target from it; otherwise try the
+            // next board. It never blocks the way, since rolling into it doesn't end the round.
+            if path(for: puzzle, from: puzzle.start, to: bonus) != nil, path(for: puzzle, from: bonus, to: target) != nil {
+                puzzle.bonus = bonus
+                return puzzle
+            }
         }
         // Practically unreachable (tests check thousands of seeds); return something playable-looking.
         return fallback ?? IceColdBeerPuzzle(holes: [], target: .init(x: 0.5, y: 1.15), startX: 0.5, gravity: gravity, clearance: clearance)
     }
 
+    /// A spot for the bonus hole about halfway up, off to one side of the straight line from the start
+    /// to the target, so going for it is a detour through the holes.
+    private static func bonusSpot(target: IceColdBeerPuzzle.Point, startX: Double, rng: inout SeededRNG) -> IceColdBeerPuzzle.Point {
+        let band = IceColdBeerPuzzle.bonusBand
+        var spot = IceColdBeerPuzzle.Point(x: 0.5, y: (band.lowerBound + band.upperBound) / 2)
+        for _ in 0..<40 {
+            spot = IceColdBeerPuzzle.Point(
+                x: Double.lerp(0.12, IceColdBeerPuzzle.width - 0.12, rng.unit()),
+                y: Double.lerp(band.lowerBound, band.upperBound, rng.unit())
+            )
+            let f = (spot.y - IceColdBeerPuzzle.barMin) / (target.y - IceColdBeerPuzzle.barMin)
+            if abs(spot.x - Double.lerp(startX, target.x, f)) >= 0.2 { break }
+        }
+        return spot
+    }
+
     /// Dart-throwing Poisson-disc sampling, seeded with a few "blocker" holes on the direct line.
+    /// Holes keep their spacing from the target and the bonus hole too.
     private static func placeHoles(
-        count: Int, spacing: Double, target: IceColdBeerPuzzle.Point, startX: Double, blockers: Int,
-        rng: inout SeededRNG
+        count: Int, spacing: Double, target: IceColdBeerPuzzle.Point, bonus: IceColdBeerPuzzle.Point, startX: Double,
+        blockers: Int, rng: inout SeededRNG
     ) -> [IceColdBeerPuzzle.Point] {
         let xRange = 0.06...(IceColdBeerPuzzle.width - 0.06)
         let yRange = IceColdBeerPuzzle.holeFloor...(IceColdBeerPuzzle.height - 0.06)
-        var placed: [IceColdBeerPuzzle.Point] = [target]
+        var placed: [IceColdBeerPuzzle.Point] = [target, bonus]
         var holes: [IceColdBeerPuzzle.Point] = []
 
         func accept(_ p: IceColdBeerPuzzle.Point) -> Bool {
@@ -178,6 +213,13 @@ enum IceColdBeerGenerator {
     /// hole's capture circle is at least `clearance` away. Returns the cell centres from the start
     /// to the target, or nil when the target is unreachable.
     static func path(for puzzle: IceColdBeerPuzzle) -> [IceColdBeerPuzzle.Point]? {
+        path(for: puzzle, from: puzzle.start, to: puzzle.target)
+    }
+
+    /// The same search between any two points on the board (used for the bonus hole's detour).
+    static func path(
+        for puzzle: IceColdBeerPuzzle, from origin: IceColdBeerPuzzle.Point, to goal: IceColdBeerPuzzle.Point
+    ) -> [IceColdBeerPuzzle.Point]? {
         let x0 = sideMargin
         let y0 = IceColdBeerPuzzle.barMin
         let columns = Int(((IceColdBeerPuzzle.width - sideMargin) - x0) / cell) + 1
@@ -200,8 +242,8 @@ enum IceColdBeerGenerator {
             let r = min(max(Int(((p.y - y0) / cell).rounded()), 0), rows - 1)
             return (c, r)
         }
-        let (sc, sr) = nearest(puzzle.start)
-        let (gc, gr) = nearest(puzzle.target)
+        let (sc, sr) = nearest(origin)
+        let (gc, gr) = nearest(goal)
         let startIndex = sr * columns + sc
         let goalIndex = gr * columns + gc
         guard free[startIndex], free[goalIndex] else { return nil }
@@ -230,8 +272,8 @@ enum IceColdBeerGenerator {
         while cells.last! != startIndex { cells.append(parent[cells.last!]) }
         var result = cells.reversed().map { point($0 % columns, $0 / columns) }
         // Start exactly at the ball and end exactly at the hole.
-        result[0] = puzzle.start
-        result.append(puzzle.target)
+        result[0] = origin
+        result.append(goal)
         return result
     }
 }

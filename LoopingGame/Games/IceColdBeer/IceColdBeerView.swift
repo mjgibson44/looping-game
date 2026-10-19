@@ -22,6 +22,7 @@ struct IceColdBeerView: View {
                     let width = min(proxy.size.width, proxy.size.height * aspect)
                     Canvas { context, size in draw(in: &context, size: size) }
                         .frame(width: max(width, 1), height: max(width, 1) / aspect)
+                        .miniGamePlayArea()
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
                 HStack(alignment: .center) {
@@ -36,6 +37,9 @@ struct IceColdBeerView: View {
             model.step(dt: dt, left: leftStick, right: rightStick)
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
+        .onChange(of: model.bonusCollected) { _, collected in
+            if collected { ctx.bonus(IceColdBeerPuzzle.bonusSeconds) }
+        }
     }
 
     private func report(_ outcome: IceColdBeerModel.Outcome) {
@@ -69,6 +73,15 @@ struct IceColdBeerView: View {
         let holeR = IceColdBeerPuzzle.holeRadius
         for hole in model.puzzle.holes {
             context.fill(disc(hole.x, hole.y, holeR), with: .color(Theme.ink))
+        }
+
+        // The bonus hole, until it's been collected.
+        if let bonus = model.puzzle.bonus, !model.bonusCollected {
+            context.fill(disc(bonus.x, bonus.y, holeR), with: .color(Theme.warning))
+            let label = Text("+\(Int(IceColdBeerPuzzle.bonusSeconds))")
+                .font(.system(size: CGFloat(holeR) * sx * 0.95, weight: .heavy, design: .rounded))
+                .foregroundStyle(.black)
+            context.draw(label, at: point(bonus.x, bonus.y))
         }
 
         // The lit hole: a filled target with one concentric ring.
