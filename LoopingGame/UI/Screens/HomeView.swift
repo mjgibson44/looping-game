@@ -74,6 +74,15 @@ struct HomeView: View {
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView() }
     }
 
+    /// Thinner bars as the log fills up, so 100 runs still fit.
+    private var barWidth: CGFloat {
+        switch runLog.recent.count {
+        case ..<20: 12
+        case ..<50: 5
+        default: 2.5
+        }
+    }
+
     /// Totals and a bar per recent run's score.
     private var runsCard: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -91,7 +100,7 @@ struct HomeView: View {
                 }
             }
             Chart(Array(runLog.recent.enumerated()), id: \.offset) { index, run in
-                BarMark(x: .value("Run", index + 1), y: .value("Score", run.score), width: .ratio(0.7))
+                BarMark(x: .value("Run", Double(index + 1)), y: .value("Score", run.score), width: .fixed(barWidth))
                     .foregroundStyle(run.score == HighScoreStore.best ? Theme.warning : Theme.accent)
             }
             .chartXScale(domain: 0.5...Double(max(runLog.recent.count, 10)) + 0.5)
