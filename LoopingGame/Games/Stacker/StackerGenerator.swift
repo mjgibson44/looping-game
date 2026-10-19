@@ -40,21 +40,26 @@ enum StackerGenerator {
     /// ┌──────┬──────────────────────────────┬────────┬────────────┐
     /// │ Tier │ Width schedule (rows 0→9)    │ s/step │ per-row    │
     /// ├──────┼──────────────────────────────┼────────┼────────────┤
-    /// │  1   │ 3,3,3,2,2,2,1,1,1,1          │ 0.155  │ ×0.963     │
-    /// │  2   │ 2,2,2,1,1,1,1,1,1,1          │ 0.145  │ ×0.963     │
-    /// │  3   │ all 1                        │ 0.145  │ ×0.963     │
-    /// │  4   │ all 1                        │ 0.12   │ ×0.955     │
+    /// │  1   │ 3,3,3,2,2,2,1,1,1,1          │ 0.21   │ ×0.965     │
+    /// │  2   │ 3,3,2,2,2,1,1,1,1,1          │ 0.18   │ ×0.965     │
+    /// │  3   │ 2,2,2,1,1,1,1,1,1,1          │ 0.16   │ ×0.963     │
+    /// │  4   │ all 1                        │ 0.145  │ ×0.963     │
+    /// │  5   │ all 1                        │ 0.13   │ ×0.96      │
+    /// │  6   │ all 1                        │ 0.115  │ ×0.955     │
     /// └──────┴──────────────────────────────┴────────┴────────────┘
     static func tuning(for tier: Tier) -> Tuning {
-        tier.pick(
-            Tuning(widthSchedule: [3, 3, 3, 2, 2, 2, 1, 1, 1, 1], baseStepInterval: 0.155, rowSpeedup: 0.963),
-            Tuning(widthSchedule: [2, 2, 2, 1, 1, 1, 1, 1, 1, 1], baseStepInterval: 0.145, rowSpeedup: 0.963),
-            Tuning(widthSchedule: Array(repeating: 1, count: StackerPuzzle.rows), baseStepInterval: 0.145, rowSpeedup: 0.963),
-            Tuning(widthSchedule: Array(repeating: 1, count: StackerPuzzle.rows), baseStepInterval: 0.12, rowSpeedup: 0.955)
+        let ones = Array(repeating: 1, count: StackerPuzzle.rows)
+        return tier.pick(
+            Tuning(widthSchedule: [3, 3, 3, 2, 2, 2, 1, 1, 1, 1], baseStepInterval: 0.21, rowSpeedup: 0.965),
+            Tuning(widthSchedule: [3, 3, 2, 2, 2, 1, 1, 1, 1, 1], baseStepInterval: 0.18, rowSpeedup: 0.965),
+            Tuning(widthSchedule: [2, 2, 2, 1, 1, 1, 1, 1, 1, 1], baseStepInterval: 0.16, rowSpeedup: 0.963),
+            Tuning(widthSchedule: ones, baseStepInterval: 0.145, rowSpeedup: 0.963),
+            Tuning(widthSchedule: ones, baseStepInterval: 0.13, rowSpeedup: 0.96),
+            Tuning(widthSchedule: ones, baseStepInterval: 0.115, rowSpeedup: 0.955)
         )
     }
 
-    /// The step interval never drops below this (tier 4's top row is ~0.079s, so it rarely bites).
+    /// The step interval never drops below this (tier 6's top row is ~0.075s, so it rarely bites).
     static let minStepInterval = 0.065
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> StackerPuzzle {
