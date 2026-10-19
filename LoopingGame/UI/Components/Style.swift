@@ -45,7 +45,6 @@ extension MiniGameID {
         case .unscramble: "textformat.abc"
         case .reaction: "bolt.fill"
         case .flutter: "bird.fill"
-        case .picturePuzzle: "puzzlepiece.fill"
         case .echo: "square.grid.2x2.fill"
         case .beatTap: "music.note"
         case .ledges: "stairs"
