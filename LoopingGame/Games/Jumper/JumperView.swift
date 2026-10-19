@@ -33,8 +33,7 @@ struct JumperView: View {
                         title: "Jump",
                         systemImage: "arrow.up",
                         isEnabled: model.outcome == .playing,
-                        onPress: { model.pressJump() },
-                        onRelease: { model.releaseJump() }
+                        onPress: { model.jump() }
                     )
                 }
             }
@@ -112,40 +111,25 @@ struct JumperView: View {
             context.draw(flag, at: screen(finishX + 0.35, 1.3))
         }
 
-        // Platforms are ground you can stand on (a platform in a pit stands up from its floor); walls (to
-        // jump) and hanging blocks (to duck under, or not to jump into) are hazards. A moving one has a
-        // faint outline of how far it reaches.
+        // Platforms are ground you can stand on; walls (to jump) and hanging blocks (to duck under, or
+        // not to jump into) are hazards.
         let top = t.viewHeight - t.groundDepth
         var floors = Path()
         var blocks = Path()
         var hit = Path()
-        var guides = Path()
-        func block(_ left: Double, from bottom: Double, to height: Double, width: Double) -> CGRect {
-            let a = screen(left, height)
-            return CGRect(x: a.x, y: a.y, width: CGFloat(width) * s, height: CGFloat(height - bottom) * s)
-        }
         for (index, obstacle) in model.puzzle.obstacles.enumerated() {
             let left = obstacle.x - scroll
             if left > t.viewWidth { break }
             if left + obstacle.width < 0 { continue }
             let rect: CGRect
-            let edge = obstacle.height(at: model.time)
             switch obstacle.kind {
-            case .wall:
-                rect = block(left, from: 0, to: edge, width: obstacle.width)
-                if obstacle.isMoving {
-                    guides.addPath(Path(roundedRect: block(left, from: 0, to: obstacle.height, width: obstacle.width),
-                                        cornerRadius: s * 0.08))
-                }
-            case .platform:
-                let inPit = pits.contains { $0.x <= obstacle.x && obstacle.x + obstacle.width <= $0.x + $0.width }
-                rect = block(left, from: inPit ? -t.groundDepth - 0.1 : 0, to: edge, width: obstacle.width)
+            case .wall, .platform:
+                let a = screen(left, obstacle.height)
+                rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s, height: CGFloat(obstacle.height) * s)
             case .high, .ceiling:
-                rect = block(left, from: edge, to: top, width: obstacle.width)
-                if obstacle.isMoving {
-                    guides.addPath(Path(roundedRect: block(left, from: obstacle.height, to: top, width: obstacle.width),
-                                        cornerRadius: s * 0.08))
-                }
+                let a = screen(left, top)
+                rect = CGRect(x: a.x, y: a.y, width: CGFloat(obstacle.width) * s,
+                              height: CGFloat(top - obstacle.height) * s)
             case .pit:
                 continue
             }
@@ -158,8 +142,6 @@ struct JumperView: View {
                 blocks.addPath(shape)
             }
         }
-        context.stroke(guides, with: .color(Theme.mutedInk.opacity(0.5)),
-                       style: StrokeStyle(lineWidth: line, dash: [s * 0.12, s * 0.1]))
         context.fill(floors, with: .color(Theme.mutedInk.opacity(0.45)))
         context.fill(blocks, with: .color(Theme.ink))
         context.fill(hit, with: .color(Theme.failure))
