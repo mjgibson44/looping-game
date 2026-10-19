@@ -10,10 +10,10 @@ struct RoadCrossingTests {
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { RoadCrossingGenerator.params(for: $0) }
         #expect(rows.map(\.trafficLanes) == [8, 10, 11, 13, 14, 14])
-        #expect(rows.map(\.safeEvery) == [4, 5, 6, 7, 5, 5])
+        #expect(rows.map(\.safeEvery) == [4, 5, 6, 0, 0, 0], "no resting on high tiers")
         #expect(rows.map(\.speed) == [1.4...2.7, 1.5...3.0, 1.7...3.3, 1.8...3.5, 2.0...3.8, 2.1...3.9])
         #expect(rows.map(\.carLength.upperBound) == [1.8, 2.0, 2.15, 2.3, 2.4, 2.5])
-        #expect(rows.map(\.gapMargin) == [1.0, 0.9, 0.9, 0.8, 0.8, 0.8])
+        #expect(rows.map(\.gapMargin) == [1.0, 0.9, 0.9, 0.85, 0.85, 0.85])
         #expect(RoadCrossingGenerator.params(difficulty: Tier.six.difficulty) == rows[5])
         // Each tier is at least as hard as the one before: faster or equal traffic, no more margin.
         for (a, b) in zip(rows, rows.dropFirst()) {

@@ -136,7 +136,7 @@ enum RoadCrossingGenerator {
     /// Per-tier settings. Edit here to tune.
     /// - lanes: traffic lanes (the start and goal rows, and the safe rows between, come on top);
     ///   long roads scroll, with the view following the player
-    /// - safe: a safe row after every this many traffic lanes
+    /// - safe: a safe row after every this many traffic lanes (0: none, so no resting on high tiers)
     /// - speed: car speed range in units/s (each lane picks one speed)
     /// - car: car length range in units
     /// - margin: guaranteed clear time beyond the hop at the player's column for every gap (s)
@@ -151,12 +151,12 @@ enum RoadCrossingGenerator {
                                 gapMargin: 0.9, extraGap: 0...2.15, bonusChance: 0.5),
             /* tier 3 */ Params(trafficLanes: 11, safeEvery: 6, speed: 1.7...3.3, carLength: 1.0...2.15,
                                 gapMargin: 0.9, extraGap: 0...1.95, bonusChance: 0.5),
-            /* tier 4 */ Params(trafficLanes: 13, safeEvery: 7, speed: 1.8...3.5, carLength: 1.0...2.3,
-                                gapMargin: 0.8, extraGap: 0...1.75, bonusChance: 0.5),
-            /* tier 5 */ Params(trafficLanes: 14, safeEvery: 5, speed: 2.0...3.8, carLength: 1.0...2.4,
-                                gapMargin: 0.8, extraGap: 0...2.0, bonusChance: 0.5),
-            /* tier 6 */ Params(trafficLanes: 14, safeEvery: 5, speed: 2.1...3.9, carLength: 1.0...2.5,
-                                gapMargin: 0.8, extraGap: 0...2.0, bonusChance: 0.5)
+            /* tier 4 */ Params(trafficLanes: 13, safeEvery: 0, speed: 1.8...3.5, carLength: 1.0...2.3,
+                                gapMargin: 0.85, extraGap: 0...2.4, bonusChance: 0.5),
+            /* tier 5 */ Params(trafficLanes: 14, safeEvery: 0, speed: 2.0...3.8, carLength: 1.0...2.4,
+                                gapMargin: 0.85, extraGap: 0...2.2, bonusChance: 0.5),
+            /* tier 6 */ Params(trafficLanes: 14, safeEvery: 0, speed: 2.1...3.9, carLength: 1.0...2.5,
+                                gapMargin: 0.85, extraGap: 0...2.5, bonusChance: 0.5)
         )
     }
 
