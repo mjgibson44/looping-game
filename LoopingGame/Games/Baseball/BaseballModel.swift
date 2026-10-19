@@ -3,7 +3,7 @@ import Foundation
 /// A top-down at-bat. Each pitch winds up, flies at the plate, and is resolved as a hit (the
 /// bat's contact moment lands inside the timing window, so the ball goes fair), a foul (contact,
 /// but early or late enough that it goes foul) or a strike (a miss, or no swing). Fouls count
-/// as strikes.
+/// as strikes. A fair hit inside the narrow cone straight up centre field earns a bonus.
 /// Deterministic for a given sequence of `step(dt:)` and `swing()` calls.
 struct BaseballModel {
     enum Outcome: Equatable { case playing, won, lost }
@@ -31,6 +31,10 @@ struct BaseballModel {
     static let foulLineAngle = Double.pi / 4
     /// The widest a foul ball flies from straight up the middle (radians).
     static let maxFoulAngle = 80.0 * Double.pi / 180
+    /// A hit within this angle either side of straight up the middle (radians) is "down the
+    /// middle" and earns `middleBonus`. 10° is the middle quarter of the fair timing window.
+    static let middleConeAngle = 10.0 * Double.pi / 180
+    static let middleBonus: TimeInterval = 2
 
     /// Bat geometry in field units: the hands pivot beside the plate.
     static let batPivot = (x: 0.36, y: 0.82)
@@ -87,6 +91,16 @@ struct BaseballModel {
         case .hit(let timing), .foul(let timing): timing
         default: nil
         }
+    }
+
+    /// The at-bat's hit went down the middle (inside `middleConeAngle`).
+    var hitDownTheMiddle: Bool {
+        guard case .hit(let timing) = result else { return false }
+        return Self.isDownTheMiddle(timing: timing)
+    }
+
+    static func isDownTheMiddle(timing: Double) -> Bool {
+        abs(timing) <= 1 && abs(sprayAngle(timing: timing)) <= middleConeAngle
     }
 
     /// Spray angle from straight up the middle for a contact timing: fair inside ±1, foul beyond.

@@ -3,7 +3,7 @@ import Testing
 @testable import LoopingGame
 
 struct IslandGolfTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1]  // one per tier
     static let dt = 1.0 / 120
 
     private func puzzle(seed: UInt64, difficulty: Double) -> IslandGolfPuzzle {
@@ -11,19 +11,23 @@ struct IslandGolfTests {
         return IslandGolfGenerator.make(difficulty: difficulty, rng: &rng)
     }
 
-    /// The aim and power that leave the ball on the pin with a pure strike, found by correcting
-    /// the shot a few times (the wind makes it non-linear).
-    private func perfectSwing(for p: IslandGolfPuzzle) -> (aim: Double, power: Double) {
-        var aim = p.pinAim
-        var power = p.pinDistance / (1 + IslandGolfModel.rollFraction(carry: p.pinDistance)) / p.club.yards
+    /// The aim and power that leave the ball on `target` (the pin by default) with a pure strike,
+    /// found by correcting the shot a few times (the wind makes it non-linear).
+    private func perfectSwing(for p: IslandGolfPuzzle, to target: IslandGolfPuzzle.Point? = nil) -> (aim: Double, power: Double) {
+        let target = target ?? p.pin
+        let distance = hypot(target.x, target.y)
+        var aim = atan2(target.x, target.y) * 180 / Double.pi
+        var power = distance / (1 + IslandGolfModel.rollFraction(carry: distance)) / p.club.yards
         for _ in 0..<40 {
-            let rest = IslandGolfModel.shot(for: p, aim: aim, power: power, accuracy: 0).rest
+            // Aim past the cup so the ball's own stopping point is what converges.
+            let rest = IslandGolfModel.shot(for: p, aim: aim, power: power, accuracy: 0).end
             let a = aim * Double.pi / 180
-            let ex = p.pin.x - rest.x, ey = p.pin.y - rest.y
+            let carry = distance / (1 + IslandGolfModel.rollFraction(carry: distance))
+            let ex = target.x * carry / distance - rest.x, ey = target.y * carry / distance - rest.y
             let along = ex * sin(a) + ey * cos(a)
             let lateral = ex * cos(a) - ey * sin(a)
             power += along / p.club.yards / 1.0225
-            aim += lateral / p.pinDistance * 180 / Double.pi
+            aim += lateral / distance * 180 / Double.pi
         }
         return (aim, power)
     }
@@ -55,9 +59,9 @@ struct IslandGolfTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { IslandGolfGenerator.settings(for: $0) }
-        #expect(rows.map(\.greenRadius) == [14, 12.5, 11, 10])
-        #expect(rows.map(\.distance.lowerBound) == [95, 110, 125, 140])
-        #expect(rows.map(\.wind.upperBound) == [0, 6, 9, 12])
+        #expect(rows.map(\.greenRadius) == [14, 12.5, 11, 10, 9.2, 8.5])
+        #expect(rows.map(\.distance.lowerBound) == [95, 110, 125, 140, 150, 155])
+        #expect(rows.map(\.wind.upperBound) == [0, 6, 9, 12, 14, 15])
     }
 
     @Test(arguments: difficulties)
@@ -75,12 +79,12 @@ struct IslandGolfTests {
             let swing = perfectSwing(for: p)
             #expect(swing.power > 0.5 && swing.power < 0.97, "seed \(seed) power \(swing.power)")
             let shot = IslandGolfModel.shot(for: p, aim: swing.aim.rounded(), power: swing.power, accuracy: 0)
-            #expect(shot.restsOnGreen, "seed \(seed) d \(difficulty)")
+            #expect(shot.restsOnGreen, "seed \(seed) d \(difficulty) rest \(shot.rest) pin \(p.pin) aim \(swing.aim) power \(swing.power)")
         }
     }
 
     @Test func calmPinMarkerIsExact() {
-        let p = puzzle(seed: 4, difficulty: 0.35)
+        let p = puzzle(seed: 4, difficulty: Tier.one.difficulty)
         #expect(p.windSpeed == 0)
         let model = IslandGolfModel(puzzle: p)
         let power = (IslandGolfModel.sweetSpot - model.pinMarker) / IslandGolfModel.sweetSpot
@@ -91,7 +95,7 @@ struct IslandGolfTests {
     // MARK: - Physics
 
     @Test func accuracyCurvesTheBallAndLongerClubsCurveMore() {
-        let p = puzzle(seed: 1, difficulty: 0.35)
+        let p = puzzle(seed: 1, difficulty: Tier.one.difficulty)
         let pure = IslandGolfModel.shot(for: p, aim: 0, power: 0.8, accuracy: 0)
         let early = IslandGolfModel.shot(for: p, aim: 0, power: 0.8, accuracy: 0.1)
         let late = IslandGolfModel.shot(for: p, aim: 0, power: 0.8, accuracy: -0.1)
@@ -166,5 +170,78 @@ struct IslandGolfTests {
         model.tapSwing()
         model.nudgeAim(by: 5)
         #expect(model.aim == 2)
+    }
+
+    // MARK: - Bonuses
+
+    @Test(arguments: difficulties)
+    func pinSitsClearOfTheBullseye(difficulty: Double) {
+        for seed in UInt64(0)..<300 {
+            let p = puzzle(seed: seed, difficulty: difficulty)
+            #expect(p.pin.distance(to: p.greenCenter) > p.bullseyeRadius * 1.4, "seed \(seed)")
+            #expect(!p.isInBullseye(p.pin))
+        }
+    }
+
+    @Test(arguments: difficulties)
+    func aPureStrikeAtThePinIsAHoleInOne(difficulty: Double) {
+        for seed in UInt64(0)..<100 {
+            let p = puzzle(seed: seed, difficulty: difficulty)
+            let swing = perfectSwing(for: p)
+            let shot = IslandGolfModel.shot(for: p, aim: swing.aim, power: swing.power, accuracy: 0)
+            #expect(shot.holed && shot.restsOnGreen && !shot.bullseye, "seed \(seed)")
+            #expect(shot.rest == p.pin)
+        }
+    }
+
+    @Test(arguments: difficulties)
+    func aPureStrikeAtTheMiddleIsABullseye(difficulty: Double) {
+        var bullseyes = 0
+        for seed in UInt64(0)..<100 {
+            let p = puzzle(seed: seed, difficulty: difficulty)
+            let swing = perfectSwing(for: p, to: p.greenCenter)
+            let shot = IslandGolfModel.shot(for: p, aim: swing.aim, power: swing.power, accuracy: 0)
+            #expect(shot.restsOnGreen)
+            // Rolling over the cup on the way still counts as holed (the bigger bonus).
+            #expect(shot.bullseye || shot.holed, "seed \(seed)")
+            if shot.bullseye { bullseyes += 1 }
+        }
+        #expect(bullseyes >= 60, "\(bullseyes) of 100")
+    }
+
+    @Test func bonusIsPaidOnceTheBallStops() {
+        let p = puzzle(seed: 6, difficulty: Tier.one.difficulty)
+        let pin = perfectSwing(for: p)
+        var model = IslandGolfModel(puzzle: p)
+        let target = IslandGolfModel.sweetSpot * (1 - pin.power)
+        let taps = Int(pin.aim.rounded())
+        for _ in 0..<abs(taps) { model.nudgeAim(by: taps > 0 ? 1 : -1) }
+        model.tapSwing()
+        while model.phase != .done {
+            #expect(model.bonusSeconds == nil)
+            model.step(dt: Self.dt)
+            if model.phase == .backswing, model.marker <= target { model.tapSwing() }
+            if model.phase == .downswing, model.marker >= IslandGolfModel.sweetSpot { model.tapSwing() }
+        }
+        // Whole-degree aim taps rarely hole it; whatever it is, a stopped ball pays at most once.
+        if model.shot?.holed == true {
+            #expect(model.bonusSeconds == IslandGolfModel.holeInOneBonus)
+        } else if model.shot?.bullseye == true {
+            #expect(model.bonusSeconds == IslandGolfModel.bullseyeBonus)
+        } else {
+            #expect(model.bonusSeconds == nil)
+        }
+        #expect(IslandGolfModel.holeInOneBonus > IslandGolfModel.bullseyeBonus)
+
+        let short = play(p, aim: pin.aim, power: pin.power * 0.6)
+        #expect(short.outcome == .lost && short.bonusSeconds == nil)
+    }
+
+    @Test func swingAndFlightFitInsideTheReward() {
+        // Everything after the aim taps runs on its own clock: the longest backswing (out to the
+        // left edge and back to the sweet spot), the downswing, the flight, the roll and the pause.
+        let m = IslandGolfModel.self
+        let longest = m.backswingDuration * 2 + m.downswingDuration + m.flightDuration + m.rollDuration + m.resultPause
+        #expect(longest <= IslandGolfGame.descriptor.reward - 3)
     }
 }

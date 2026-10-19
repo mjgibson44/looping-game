@@ -25,7 +25,10 @@ struct IslandGolfView: View {
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
         .onChange(of: model.phase) { _, phase in
-            if phase == .done, model.shot?.landsOnGreen != true { Haptics.thud() }
+            guard phase == .done else { return }
+            if model.shot?.landsOnGreen != true { Haptics.thud() }
+            // The ball has stopped: a hole in one or the bullseye earns its bonus now.
+            if let bonus = model.bonusSeconds { ctx.bonus(bonus) }
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
@@ -76,7 +79,10 @@ struct IslandGolfView: View {
     // MARK: Drawing
 
     private static let water = Color.cyan.opacity(0.35)
-    private static let sand = Color.yellow.opacity(0.35)
+    /// Brighter in dark mode so the bank reads against the dark water as well as it does in light.
+    private static let sand = Color(uiColor: UIColor { traits in
+        UIColor.systemYellow.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.6 : 0.35)
+    })
     private static let rough = Theme.success.opacity(0.5)
     /// Ripple marks, as fractions of the canvas, fixed so they don't shift between rounds.
     private static let ripplePositions: [(CGFloat, CGFloat)] = [
@@ -135,6 +141,13 @@ struct IslandGolfView: View {
         context.stroke(green, with: .color(Self.sand), lineWidth: 5)
         context.fill(green, with: .color(Theme.success))
 
+        // The bonus bullseye in the middle of the green: rings in the bonus colour.
+        let bullseye = point(puzzle.greenCenter)
+        let ringRadius = CGFloat(puzzle.bullseyeRadius) * scale
+        context.fill(disc(bullseye, ringRadius), with: .color(Theme.warning))
+        context.fill(disc(bullseye, ringRadius * 0.64), with: .color(Theme.success))
+        context.fill(disc(bullseye, ringRadius * 0.3), with: .color(Theme.warning))
+
         // Pin: the cup and a flag.
         let cup = point(puzzle.pin)
         let poleTop = CGPoint(x: cup.x, y: cup.y - 22)
@@ -167,7 +180,10 @@ struct IslandGolfView: View {
         let ball = model.ball
         let ground = point(ball.position)
         let splashed = model.phase == .done && model.shot?.restsOnGreen != true
-        if splashed {
+        let holed = model.phase == .done && model.shot?.holed == true
+        if holed {
+            // In the cup: nothing left to draw.
+        } else if splashed {
             let progress = CGFloat(min(model.phaseTime / IslandGolfModel.resultPause, 1))
             let r = 6 + 14 * progress
             context.stroke(Path(ellipseIn: CGRect(x: ground.x - r, y: ground.y - r * 0.6, width: r * 2, height: r * 1.2)),
@@ -183,7 +199,8 @@ struct IslandGolfView: View {
         }
 
         if model.phase == .done, let shot = model.shot {
-            let word = shot.restsOnGreen ? "On the green!" : shot.whiff ? "Mishit" : shot.landsOnGreen ? "Rolled off" : "Splash!"
+            let word = shot.holed ? "Hole in one!" : shot.bullseye ? "Bullseye!" : shot.restsOnGreen ? "On the green!"
+                : shot.whiff ? "Mishit" : shot.landsOnGreen ? "Rolled off" : "Splash!"
             let color = shot.restsOnGreen ? Theme.success : Theme.failure
             let text = Text(word).font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(color)
             context.draw(text, at: CGPoint(x: size.width / 2, y: size.height * 0.62))

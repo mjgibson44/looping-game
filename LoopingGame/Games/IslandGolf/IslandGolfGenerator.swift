@@ -47,6 +47,13 @@ struct IslandGolfPuzzle: Equatable {
         Club(name: "Wedge", yards: 115),
     ]
 
+    /// The bullseye in the middle of the green: coming to rest inside it earns a bonus.
+    var bullseyeRadius: Double { greenRadius * 0.22 }
+    /// A ball that lands or rolls this close to the pin drops in for a hole in one (yards).
+    static let cupRadius = 1.5
+
+    func isInBullseye(_ p: Point) -> Bool { p.distance(to: greenCenter) <= bullseyeRadius }
+
     var pinDistance: Double { hypot(pin.x, pin.y) }
     /// Aim (degrees) that points straight at the pin.
     var pinAim: Double { atan2(pin.x, pin.y) * 180 / Double.pi }
@@ -89,7 +96,9 @@ enum IslandGolfGenerator {
             /* tier 1 */ Settings(distance: 95...125, greenRadius: 14, wind: 0...0, pinAngle: 3...8),
             /* tier 2 */ Settings(distance: 110...145, greenRadius: 12.5, wind: 2...6, pinAngle: 3...9),
             /* tier 3 */ Settings(distance: 125...160, greenRadius: 11, wind: 4...9, pinAngle: 3...10),
-            /* tier 4 */ Settings(distance: 140...175, greenRadius: 10, wind: 7...12, pinAngle: 3...10)
+            /* tier 4 */ Settings(distance: 140...175, greenRadius: 10, wind: 7...12, pinAngle: 3...10),
+            /* tier 5 */ Settings(distance: 150...180, greenRadius: 9.2, wind: 9...14, pinAngle: 3...11),
+            /* tier 6 */ Settings(distance: 155...182, greenRadius: 8.5, wind: 10...15, pinAngle: 3...12)
         )
     }
 
@@ -119,10 +128,12 @@ enum IslandGolfGenerator {
         let radians = angle * Double.pi / 180
         let pin = IslandGolfPuzzle.Point(x: sin(radians) * distance, y: cos(radians) * distance)
 
-        // The pin sits off-centre on the green, never so far that it's near the water.
+        // The pin sits off-centre on the green, clear of the bullseye in the middle. It's at the
+        // back or a side, never the front, so a ball landing short of it to roll up still lands on
+        // the green.
         let r = settings.greenRadius
-        let offsetAngle = rng.unit() * 2 * Double.pi
-        let offset = r * Double.lerp(0, 0.25, rng.unit())
+        let offsetAngle = Double.lerp(-15, 195, rng.unit()) * Double.pi / 180
+        let offset = r * Double.lerp(0.36, 0.45, rng.unit())
         let center = IslandGolfPuzzle.Point(x: pin.x - cos(offsetAngle) * offset, y: pin.y - sin(offsetAngle) * offset)
 
         let lobes = [2, 3].map { k in

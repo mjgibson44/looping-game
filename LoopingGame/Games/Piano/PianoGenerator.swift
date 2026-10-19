@@ -50,7 +50,9 @@ enum PianoGenerator {
             /* tier 1 */ Settings(keys: 5, notes: 4, noteDuration: 0.55),
             /* tier 2 */ Settings(keys: 6, notes: 5, noteDuration: 0.5),
             /* tier 3 */ Settings(keys: 7, notes: 6, noteDuration: 0.45),
-            /* tier 4 */ Settings(keys: 8, notes: 7, noteDuration: 0.4)
+            /* tier 4 */ Settings(keys: 8, notes: 7, noteDuration: 0.4),
+            /* tier 5 */ Settings(keys: 9, notes: 8, noteDuration: 0.37),
+            /* tier 6 */ Settings(keys: 10, notes: 9, noteDuration: 0.34)
         )
     }
 

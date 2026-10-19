@@ -1,7 +1,8 @@
 import Foundation
 
 /// World units are metres-ish: the field is `fieldWidth` × `fieldHeight`, ground at y = 0,
-/// y up. The bow sits at bottom-left and the target somewhere on the right.
+/// y up. The bow sits at bottom-left and the target, a tall board with a bullseye strip across
+/// its middle, somewhere on the right.
 enum TargetPracticeTuning {
     static let fieldWidth = 10.0
     static let fieldHeight = 7.0
@@ -14,8 +15,14 @@ enum TargetPracticeTuning {
     static let minSpeed = 2.0
     static let maxSpeed = 11.5
 
-    /// Extra hit radius beyond the drawn target (arrow tip thickness).
+    /// Half the target board's width. Its height is per tier (`TargetPracticePuzzle.targetHalfHeight`).
+    static let targetHalfWidth = 0.17
+    /// Extra hit margin beyond the drawn target (arrow tip thickness).
     static let hitForgiveness = 0.06
+    /// Extra margin either side of the drawn bullseye strip.
+    static let stripForgiveness = 0.03
+    /// Seconds for hitting the bullseye strip.
+    static let bullseyeBonus: TimeInterval = 2
     /// Pause after a miss before aiming again, and after the last shot before the outcome.
     static let settleTime = 0.45
     /// Safety cap on flight time.
@@ -46,9 +53,13 @@ struct TargetPracticeBarrier: Equatable {
 }
 
 struct TargetPracticePuzzle: Equatable {
+    /// Centre of the target board.
     let targetX: Double
     let targetY: Double
-    let targetRadius: Double
+    /// Half the board's height.
+    let targetHalfHeight: Double
+    /// Half the height of the bullseye strip across the board's middle.
+    let stripHalfHeight: Double
     /// Seconds for the aim line to sweep 5° → 80° → 5°.
     let aimPeriod: Double
     /// Seconds for the power meter to go 0 → 1 → 0.
@@ -70,7 +81,8 @@ struct TargetPracticePuzzle: Equatable {
 
 enum TargetPracticeGenerator {
     struct Params: Equatable {
-        var targetRadius: Double
+        var targetHalfHeight: Double
+        var stripHalfHeight: Double
         var targetX: ClosedRange<Double>
         var targetY: ClosedRange<Double>
         var aimPeriod: Double
@@ -92,37 +104,47 @@ enum TargetPracticeGenerator {
 
     /// Per-tier tuning. Edit these to tune the game.
     /// The aim and power sweeps stay the same on every tier; harder tiers make the target
-    /// placement harder instead (smaller, further, higher, taller barrier nearer the target),
-    /// and tier 4 moves the target up and down its post.
+    /// placement harder instead (shorter board, thinner strip, further, higher, taller barrier nearer
+    /// the target), and from tier 4 the target slides up and down its post.
     ///
-    /// | Tier | Radius | Target x | Target y   | Barrier top above line | Barrier along | Moves     | Shots |
-    /// |------|--------|----------|------------|------------------------|---------------|-----------|-------|
-    /// |  1   |  0.60  | 5.5–8.0  | 1.0–3.8    | 0.9–1.3                | 0.40–0.60     | no        |   3   |
-    /// |  2   |  0.50  | 6.2–8.6  | 1.8–4.6    | 1.2–1.6                | 0.50–0.65     | no        |   3   |
-    /// |  3   |  0.42  | 6.8–9.0  | 2.5–5.2    | 1.4–1.9                | 0.55–0.70     | no        |   3   |
-    /// |  4   |  0.42  | 6.5–9.0  | 2.2–4.4 ±0.9 | 1.4–1.8              | 0.50–0.65     | ±0.9, 3s  |   3   |
+    /// | Tier | Half height | Strip ± | Target x | Target y | Barrier top above line | Barrier along | Moves     | Shots |
+    /// |------|-------------|---------|----------|----------|------------------------|---------------|-----------|-------|
+    /// |  1   |  0.60       | 0.12    | 5.5–8.0  | 1.0–3.8  | 0.9–1.3                | 0.40–0.60     | no        |   3   |
+    /// |  2   |  0.50       | 0.11    | 6.2–8.6  | 1.8–4.6  | 1.2–1.6                | 0.50–0.65     | no        |   3   |
+    /// |  3   |  0.42       | 0.10    | 6.8–9.0  | 2.5–5.2  | 1.4–1.9                | 0.55–0.70     | no        |   3   |
+    /// |  4   |  0.42       | 0.09    | 6.5–9.0  | 2.2–4.4  | 1.4–1.8                | 0.50–0.65     | ±0.9, 3s  |   3   |
+    /// |  5   |  0.38       | 0.085   | 6.8–9.0  | 2.3–4.3  | 1.4–1.9                | 0.55–0.70     | ±1.0, 2.8s |  3   |
+    /// |  6   |  0.34       | 0.08    | 7.0–9.2  | 2.4–4.2  | 1.5–1.9                | 0.55–0.70     | ±1.0, 2.5s |  3   |
     ///
     /// Aim sweep 2.6s and power sweep 2.2s on every tier. Every tier keeps `minAngleSpan` 12° and
     /// `minClearSpan` 6° (reachable over the barrier); a moving target must be reachable at its
     /// centre and both ends of its travel.
     static func params(for tier: Tier) -> Params {
         tier.pick(
-            Params(targetRadius: 0.60, targetX: 5.5...8.0, targetY: 1.0...3.8,
+            Params(targetHalfHeight: 0.60, stripHalfHeight: 0.12, targetX: 5.5...8.0, targetY: 1.0...3.8,
                    aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
                    barrierClearance: 0.9...1.3, minClearSpan: 6, shots: 3,
                    barrierAlong: 0.40...0.60, targetAmplitude: 0, targetPeriod: 3),
-            Params(targetRadius: 0.50, targetX: 6.2...8.6, targetY: 1.8...4.6,
+            Params(targetHalfHeight: 0.50, stripHalfHeight: 0.11, targetX: 6.2...8.6, targetY: 1.8...4.6,
                    aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
                    barrierClearance: 1.2...1.6, minClearSpan: 6, shots: 3,
                    barrierAlong: 0.50...0.65, targetAmplitude: 0, targetPeriod: 3),
-            Params(targetRadius: 0.42, targetX: 6.8...9.0, targetY: 2.5...5.2,
+            Params(targetHalfHeight: 0.42, stripHalfHeight: 0.10, targetX: 6.8...9.0, targetY: 2.5...5.2,
                    aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
                    barrierClearance: 1.4...1.9, minClearSpan: 6, shots: 3,
                    barrierAlong: 0.55...0.70, targetAmplitude: 0, targetPeriod: 3),
-            Params(targetRadius: 0.42, targetX: 6.5...9.0, targetY: 2.2...4.4,
+            Params(targetHalfHeight: 0.42, stripHalfHeight: 0.09, targetX: 6.5...9.0, targetY: 2.2...4.4,
                    aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
                    barrierClearance: 1.4...1.8, minClearSpan: 6, shots: 3,
-                   barrierAlong: 0.50...0.65, targetAmplitude: 0.9, targetPeriod: 3)
+                   barrierAlong: 0.50...0.65, targetAmplitude: 0.9, targetPeriod: 3),
+            Params(targetHalfHeight: 0.38, stripHalfHeight: 0.085, targetX: 6.8...9.0, targetY: 2.3...4.3,
+                   aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
+                   barrierClearance: 1.4...1.9, minClearSpan: 6, shots: 3,
+                   barrierAlong: 0.55...0.70, targetAmplitude: 1.0, targetPeriod: 2.8),
+            Params(targetHalfHeight: 0.34, stripHalfHeight: 0.08, targetX: 7.0...9.2, targetY: 2.4...4.2,
+                   aimPeriod: 2.6, powerPeriod: 2.2, minAngleSpan: 12,
+                   barrierClearance: 1.5...1.9, minClearSpan: 6, shots: 3,
+                   barrierAlong: 0.55...0.70, targetAmplitude: 1.0, targetPeriod: 2.5)
         )
     }
 
@@ -142,7 +164,7 @@ enum TargetPracticeGenerator {
             let y = Double.lerp(p.targetY.lowerBound, p.targetY.upperBound, rng.unit())
             // A moving target must be fair at the centre and both ends of its travel.
             let heights = p.targetAmplitude > 0 ? [y - p.targetAmplitude, y, y + p.targetAmplitude] : [y]
-            guard heights.allSatisfy({ $0 - p.targetRadius > 0.3 && $0 + p.targetRadius < TargetPracticeTuning.fieldHeight }),
+            guard heights.allSatisfy({ $0 - p.targetHalfHeight > 0.3 && $0 + p.targetHalfHeight < TargetPracticeTuning.fieldHeight }),
                   heights.allSatisfy({ feasibleAngleSpan(targetX: x, targetY: $0) >= p.minAngleSpan }) else { continue }
             let barrier = makeBarrier(
                 targetX: x, targetY: y,
@@ -163,7 +185,8 @@ enum TargetPracticeGenerator {
         TargetPracticePuzzle(
             targetX: x,
             targetY: y,
-            targetRadius: p.targetRadius,
+            targetHalfHeight: p.targetHalfHeight,
+            stripHalfHeight: p.stripHalfHeight,
             aimPeriod: p.aimPeriod,
             powerPeriod: p.powerPeriod,
             barrier: barrier,

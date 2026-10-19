@@ -109,7 +109,11 @@ enum NumberOrderGenerator {
             /* tier 3 */ Settings(count: 6, integers: -9...9, fractions: 2, decimals: 0, minNegatives: 2,
                                   denominators: [2, 3, 4], minGap: 0.25, speed: 0.15),
             /* tier 4 */ Settings(count: 7, integers: -9...9, fractions: 2, decimals: 2, minNegatives: 2,
-                                  denominators: [2, 3, 4, 5, 8], minGap: 0.15, speed: 0.18)
+                                  denominators: [2, 3, 4, 5, 8], minGap: 0.15, speed: 0.18),
+            /* tier 5 */ Settings(count: 7, integers: -5...5, fractions: 3, decimals: 2, minNegatives: 3,
+                                  denominators: [2, 3, 4, 5, 6, 8], minGap: 0.12, speed: 0.2),
+            /* tier 6 */ Settings(count: 8, integers: -3...3, fractions: 3, decimals: 3, minNegatives: 3,
+                                  denominators: [2, 3, 4, 5, 6, 8], minGap: 0.1, speed: 0.22)
         )
     }
 

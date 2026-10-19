@@ -4,7 +4,7 @@ enum BaseballGame {
     static let descriptor = MiniGameDescriptor(
         id: .baseball,
         title: "Baseball",
-        reward: 7
+        reward: 9
     ) { ctx in
         AnyView(BaseballView(ctx: ctx))
     }

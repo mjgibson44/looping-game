@@ -2,7 +2,7 @@ import Testing
 @testable import LoopingGame
 
 struct PianoTests {
-    nonisolated static let difficulties: [Double] = [0, 0.35, 0.55, 0.75, 1]
+    nonisolated static let difficulties: [Double] = [0.2, 0.36, 0.52, 0.68, 0.84, 1]  // one per tier
 
     private func puzzle(seed: UInt64, difficulty: Double) -> PianoPuzzle {
         var rng = SeededRNG(seed: seed)
@@ -36,9 +36,9 @@ struct PianoTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { PianoGenerator.settings(for: $0) }
-        #expect(rows.map(\.keys) == [5, 6, 7, 8])
-        #expect(rows.map(\.notes) == [4, 5, 6, 7])
-        #expect(rows.map(\.noteDuration) == [0.55, 0.5, 0.45, 0.4])
+        #expect(rows.map(\.keys) == [5, 6, 7, 8, 9, 10])
+        #expect(rows.map(\.notes) == [4, 5, 6, 7, 8, 9])
+        #expect(rows.map(\.noteDuration) == [0.55, 0.5, 0.45, 0.4, 0.37, 0.34])
         for row in rows {
             #expect(row.keys <= Sound.noteCount)
         }
@@ -65,7 +65,17 @@ struct PianoTests {
         for seed in UInt64(0)..<300 {
             seen.formUnion(puzzle(seed: seed, difficulty: 1).notes)
         }
-        #expect(seen == Set(0..<8))
+        #expect(seen == Set(0..<10))
+    }
+
+    @Test func listeningFitsInsideTheReward() {
+        // The tune plays itself, so the time a win takes beyond the player's own taps is fixed.
+        for tier in Tier.allCases {
+            for seed in UInt64(0)..<50 {
+                let p = puzzle(seed: seed, difficulty: tier.difficulty)
+                #expect(p.playbackDuration <= PianoGame.descriptor.reward - 3, "tier \(tier.rawValue)")
+            }
+        }
     }
 
     // MARK: - Playback

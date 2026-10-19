@@ -64,7 +64,9 @@ enum BaseballGenerator {
             /* tier 1 */ Settings(hitsNeeded: 1, fastball: 0.6...0.75, changeupChance: 0, curveChance: 0, window: 0.05),
             /* tier 2 */ Settings(hitsNeeded: 1, fastball: 0.52...0.66, changeupChance: 0.3, curveChance: 0, window: 0.044),
             /* tier 3 */ Settings(hitsNeeded: 1, fastball: 0.46...0.6, changeupChance: 0.35, curveChance: 0.3, window: 0.038),
-            /* tier 4 */ Settings(hitsNeeded: 1, fastball: 0.4...0.52, changeupChance: 0.4, curveChance: 0.4, window: 0.034)
+            /* tier 4 */ Settings(hitsNeeded: 1, fastball: 0.4...0.52, changeupChance: 0.4, curveChance: 0.4, window: 0.034),
+            /* tier 5 */ Settings(hitsNeeded: 1, fastball: 0.38...0.49, changeupChance: 0.45, curveChance: 0.45, window: 0.031),
+            /* tier 6 */ Settings(hitsNeeded: 1, fastball: 0.37...0.46, changeupChance: 0.5, curveChance: 0.5, window: 0.028)
         )
     }
 

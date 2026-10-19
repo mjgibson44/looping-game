@@ -36,6 +36,7 @@ struct TargetPracticeView: View {
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
         .onChange(of: model.shots.count) { _, _ in
             if model.shots.last?.hit == true { Haptics.success() } else { Haptics.thud() }
+            if model.bonusEarned { ctx.bonus(TargetPracticeTuning.bullseyeBonus) }
         }
     }
 
@@ -105,19 +106,20 @@ struct TargetPracticeView: View {
         context.fill(Path(CGRect(x: 0, y: size.height - groundDepth, width: size.width, height: groundDepth)),
                      with: .color(Theme.surfaceStrong))
 
-        // Target on a post: concentric rings within the hit radius.
+        // Target on a post: a tall board with the bullseye strip across its middle.
         let puzzle = model.puzzle
         var post = Path()
         post.move(to: screen(puzzle.targetX, 0))
         post.addLine(to: screen(puzzle.targetX, model.targetY))
         context.stroke(post, with: .color(Theme.mutedInk.opacity(0.5)), lineWidth: line * 1.5)
         let center = screen(puzzle.targetX, model.targetY)
-        let rings: [(CGFloat, Color)] = [(1, Theme.success), (0.66, Theme.surface), (0.33, Theme.success)]
-        for (fraction, color) in rings {
-            let r = CGFloat(puzzle.targetRadius) * s * fraction
-            context.fill(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)),
-                         with: .color(color))
-        }
+        let halfWidth = CGFloat(tune.targetHalfWidth) * s
+        let board = CGRect(x: center.x - halfWidth, y: center.y - CGFloat(puzzle.targetHalfHeight) * s,
+                           width: halfWidth * 2, height: CGFloat(puzzle.targetHalfHeight * 2) * s)
+        context.fill(Path(roundedRect: board, cornerRadius: halfWidth * 0.6), with: .color(Theme.success))
+        let stripHalf = CGFloat(puzzle.stripHalfHeight) * s
+        context.fill(Path(CGRect(x: board.minX, y: center.y - stripHalf, width: board.width, height: stripHalf * 2)),
+                     with: .color(Theme.warning))
 
         // Floating barrier.
         if let barrier = puzzle.barrier {
