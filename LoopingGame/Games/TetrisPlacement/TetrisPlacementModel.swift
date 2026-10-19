@@ -1,11 +1,12 @@
 import Foundation
 
-/// Game state for Block Fit: the current piece sweeps across the top; Drop hard-drops it.
+/// Game state for Block Fit: the player moves the current piece left and right along the top;
+/// Drop hard-drops it.
 struct TetrisPlacementModel {
     enum Outcome: Equatable { case playing, won, lost }
 
     enum Phase: Equatable {
-        /// Sweeping left/right in the spawn zone.
+        /// Waiting above the well while the player moves it left and right.
         case aiming
         /// Falling toward `targetY`; `y` is the current (fractional) row of the piece's bottom.
         case falling(y: Double, targetY: Int)
@@ -14,34 +15,17 @@ struct TetrisPlacementModel {
 
     /// Rows per second during the hard-drop animation.
     static let fallSpeed = 50.0
-    /// A drop this soon after a sweep step uses the column before the step: one 60 Hz frame,
-    /// so a tap that arrives before the new column could have reached the screen still lands
-    /// where the player saw it. Any longer and a tap on a piece that is visibly in its new column
-    /// drops it back in the old one.
-    static let dropGraceWindow = 1.0 / 60.0
-    /// Extra sweep steps the piece waits at a wall before bouncing back, so the edge
-    /// columns are as easy to hit as the ones in the middle.
-    static let wallPauseSteps = 1
-
     let puzzle: TetrisPuzzle
     private(set) var board: TetrisBoard
     private(set) var pieceIndex = 0
     /// Left column of the current piece.
     private(set) var x = 0
-    private(set) var direction = 1
     private(set) var phase: Phase = .aiming
     private(set) var outcome: Outcome = .playing
     private(set) var linesCleared = 0
-    private var stepTimer: Double = 0
     /// Every piece dealt so far: the carved puzzle pieces, then random ones.
     private(set) var pieces: [TetrisShape]
     private var extraRNG: SeededRNG
-    /// Column before the most recent sweep step, and how long ago that step happened.
-    private var previousX: Int?
-    private var timeSinceAdvance: Double = .infinity
-    /// Sweep steps left to wait at the wall before bouncing.
-    private var wallPause = 0
-
     init(puzzle: TetrisPuzzle) {
         self.puzzle = puzzle
         board = puzzle.board
@@ -73,16 +57,10 @@ struct TetrisPlacementModel {
     }
 
     mutating func step(dt: Double) {
-        guard outcome == .playing, let current else { return }
+        guard outcome == .playing, current != nil else { return }
         switch phase {
         case .aiming:
-            timeSinceAdvance += dt
-            stepTimer += dt
-            while stepTimer >= puzzle.stepInterval {
-                stepTimer -= puzzle.stepInterval
-                // A long frame can run past the move: count the leftover as time since it happened.
-                if advance(width: current.width) { timeSinceAdvance = stepTimer }
-            }
+            break  // the piece only moves when the player moves it
         case .falling(let y, let targetY):
             let next = y - dt * Self.fallSpeed
             if next <= Double(targetY) {
@@ -95,26 +73,13 @@ struct TetrisPlacementModel {
         }
     }
 
-    /// Moves one column, pausing at the walls and then bouncing off them. Returns whether it moved.
+    /// Moves the waiting piece one column left (`-1`) or right (`1`). Ignored at a wall, while
+    /// falling, or once the game is over. Returns whether it moved.
     @discardableResult
-    mutating func advance(width: Int) -> Bool {
-        let maxX = TetrisPuzzle.width - width
-        guard maxX > 0 else { return false }
-        if wallPause > 0 {
-            wallPause -= 1
-            return false
-        }
-        var next = x + direction
-        if next < 0 || next > maxX {
-            direction = -direction
-            next = x + direction
-        }
-        let reachesWall = next == 0 || next == maxX
-        // A tap just as the piece reaches a wall is aimed at the wall: it's about to stay there,
-        // so don't pull the drop back a column the way the touch-latency grace normally does.
-        previousX = reachesWall ? nil : x
-        timeSinceAdvance = 0
-        wallPause = reachesWall ? Self.wallPauseSteps : 0
+    mutating func move(_ dx: Int) -> Bool {
+        guard outcome == .playing, phase == .aiming, let current else { return false }
+        let next = x + dx
+        guard (0...(TetrisPuzzle.width - current.width)).contains(next), board.fits(current, x: next, y: spawnY) else { return false }
         x = next
         return true
     }
@@ -123,9 +88,6 @@ struct TetrisPlacementModel {
     @discardableResult
     mutating func drop() -> Bool {
         guard outcome == .playing, phase == .aiming else { return false }
-        if let previousX, timeSinceAdvance < Self.dropGraceWindow {
-            x = previousX
-        }
         guard let landingY else { return false }
         phase = .falling(y: Double(spawnY), targetY: landingY)
         return true
@@ -164,13 +126,8 @@ struct TetrisPlacementModel {
 
     private mutating func spawn() {
         guard let current else { return }
-        let fromLeft = puzzle.startsFromLeft[pieceIndex % max(1, puzzle.startsFromLeft.count)]
-        x = fromLeft ? 0 : TetrisPuzzle.width - current.width
-        direction = fromLeft ? 1 : -1
-        stepTimer = 0
-        wallPause = 0
-        previousX = nil
-        timeSinceAdvance = .infinity
+        // Each piece starts in the middle.
+        x = (TetrisPuzzle.width - current.width) / 2
         phase = .aiming
         if !board.fits(current, x: x, y: spawnY) {
             phase = .done

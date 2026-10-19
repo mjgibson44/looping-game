@@ -37,8 +37,22 @@ struct TetrisPlacementView: View {
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height)
                 }
-                PressButton(title: "Drop", isEnabled: model.outcome == .playing && model.phase == .aiming) {
-                    model.drop()
+                // Move the waiting piece a column at a time, then drop it.
+                let canAim = model.outcome == .playing && model.phase == .aiming
+                HStack(spacing: 10) {
+                    PressButton(title: "", systemImage: "arrow.left", isEnabled: canAim) {
+                        if model.move(-1) { Haptics.tap() }
+                    }
+                    .frame(width: 86)
+                    .accessibilityLabel("Left")
+                    PressButton(title: "Drop", isEnabled: canAim) {
+                        model.drop()
+                    }
+                    PressButton(title: "", systemImage: "arrow.right", isEnabled: canAim) {
+                        if model.move(1) { Haptics.tap() }
+                    }
+                    .frame(width: 86)
+                    .accessibilityLabel("Right")
                 }
             }
         }
@@ -101,21 +115,6 @@ struct TetrisPlacementView: View {
         context.stroke(line, with: .color(Theme.failure), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
 
         guard let piece = model.current, model.outcome == .playing else { return }
-
-        // While aiming, tint the empty cells under the piece: in each of its columns, from the top
-        // of the stack up to the piece or the top of the well, whichever is lower.
-        if model.landingY != nil {
-            var lane = Path()
-            let pieceRow = Int(model.pieceY.rounded(.down))
-            for dx in 0..<piece.width {
-                let column = model.x + dx
-                let bottom = min(pieceRow + piece.columnSpan(dx).bottom, TetrisPuzzle.dangerRow)
-                for y in model.board.columnHeight(column)..<max(model.board.columnHeight(column), bottom) {
-                    lane.addPath(block(rect(column, Double(y))))
-                }
-            }
-            context.fill(lane, with: .color(Theme.accent.opacity(0.3)))
-        }
 
         var active = Path()
         for cellOffset in piece.cells {
