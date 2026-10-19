@@ -29,6 +29,7 @@ enum MiniGameID: String, CaseIterable, Identifiable, Hashable {
     case picturePuzzle
     case echo
     case beatTap
+    case ledges
 
     var id: String { rawValue }
 }

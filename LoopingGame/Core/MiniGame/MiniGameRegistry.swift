@@ -30,6 +30,7 @@ enum MiniGameRegistry {
         PicturePuzzleGame.descriptor,
         EchoGame.descriptor,
         BeatTapGame.descriptor,
+        LedgesGame.descriptor,
     ]
 
     static func descriptor(for id: MiniGameID) -> MiniGameDescriptor {
