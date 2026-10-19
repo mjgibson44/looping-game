@@ -1,6 +1,7 @@
 import Foundation
 
-/// One note to tap: it reaches the hit line at `time` (seconds of song time).
+/// One tile to tap. Its centre reaches the bottom of the lanes at `time` (seconds of song time);
+/// it can be tapped anywhere on it while it's on screen.
 struct BeatTapNote: Equatable {
     let time: Double
     let lane: Int
@@ -15,18 +16,18 @@ struct BeatTapChart: Equatable {
     static let laneCount = 4
 
     let notes: [BeatTapNote]
-    /// Seconds a note takes to fall from the top of its lane to the hit line.
+    /// Seconds a point takes to scroll from the top of the lanes to the bottom.
     let lookAhead: Double
-    /// A tap counts when it's within this many seconds of a note reaching the line.
-    let window: Double
+    /// Seconds of song time one tile spans (its height on screen is `tileLength / lookAhead` of a lane).
+    let tileLength: Double
     /// Misses the player can take; the last one loses.
     let hearts: Int
     /// Seconds between rhythm slots, and when the first slot reaches the hit line: the beat grid.
     var beat: Double = 0.5
     var firstBeat: Double = 0
 
-    /// When the last note has been judged at the latest (hit or let through).
-    var endTime: Double { (notes.last?.time ?? 0) + window }
+    /// When the last tile has been judged at the latest: it has scrolled fully off the bottom.
+    var endTime: Double { (notes.last?.time ?? 0) + tileLength / 2 }
 }
 
 enum BeatTapGenerator {
@@ -38,9 +39,11 @@ enum BeatTapGenerator {
         /// Chance that a note is a two-lane chord.
         let chordChance: Double
         let lookAhead: Double
-        let window: Double
         let hearts: Int
     }
+
+    /// A tile spans this share of a beat, so tiles fill their rows of the grid with a small gap.
+    static let tileFraction = 0.9
 
     /// The whole round, from the first frame to reporting the win, fits in this many seconds.
     static let songLength: Double = 8
@@ -57,14 +60,14 @@ enum BeatTapGenerator {
 
     /// Per-tier settings. Edit here to tune.
     static func settings(for tier: Tier) -> Settings {
-        //               beat  density chords  fall   window  hearts
+        //               beat  density chords  scroll  hearts
         tier.pick(
-            /* tier 1 */ Settings(beat: 0.5, density: 0.8, chordChance: 0, lookAhead: 1.7, window: 0.16, hearts: 5),
-            /* tier 2 */ Settings(beat: 0.44, density: 0.82, chordChance: 0, lookAhead: 1.5, window: 0.145, hearts: 5),
-            /* tier 3 */ Settings(beat: 0.38, density: 0.84, chordChance: 0, lookAhead: 1.35, window: 0.13, hearts: 4),
-            /* tier 4 */ Settings(beat: 0.33, density: 0.84, chordChance: 0.12, lookAhead: 1.2, window: 0.12, hearts: 4),
-            /* tier 5 */ Settings(beat: 0.29, density: 0.86, chordChance: 0.18, lookAhead: 1.05, window: 0.11, hearts: 3),
-            /* tier 6 */ Settings(beat: 0.25, density: 0.88, chordChance: 0.24, lookAhead: 0.95, window: 0.1, hearts: 3)
+            /* tier 1 */ Settings(beat: 0.5, density: 0.8, chordChance: 0, lookAhead: 1.7, hearts: 5),
+            /* tier 2 */ Settings(beat: 0.44, density: 0.82, chordChance: 0, lookAhead: 1.5, hearts: 5),
+            /* tier 3 */ Settings(beat: 0.38, density: 0.84, chordChance: 0, lookAhead: 1.35, hearts: 4),
+            /* tier 4 */ Settings(beat: 0.33, density: 0.84, chordChance: 0.12, lookAhead: 1.2, hearts: 4),
+            /* tier 5 */ Settings(beat: 0.29, density: 0.86, chordChance: 0.18, lookAhead: 1.05, hearts: 3),
+            /* tier 6 */ Settings(beat: 0.25, density: 0.88, chordChance: 0.24, lookAhead: 0.95, hearts: 3)
         )
     }
 
@@ -80,8 +83,10 @@ enum BeatTapGenerator {
     /// rests and (on higher tiers) a harmony note a fifth away in another lane.
     static func make(difficulty: Double, rng: inout SeededRNG) -> BeatTapChart {
         let s = settings(difficulty: difficulty)
-        let firstTime = leadIn + s.lookAhead
-        let lastTime = songLength - finishDelay - s.window
+        let tileLength = s.beat * tileFraction
+        // The first tile starts just above the lanes; the last one leaves the bottom in time.
+        let firstTime = leadIn + s.lookAhead + tileLength / 2
+        let lastTime = songLength - finishDelay - tileLength / 2
         let slotCount = Int(((lastTime - firstTime) / s.beat).rounded(.down)) + 1
 
         var notes: [BeatTapNote] = []
@@ -137,7 +142,7 @@ enum BeatTapGenerator {
             let note = notes[gold]
             notes[gold] = BeatTapNote(time: note.time, lane: note.lane, pitch: note.pitch, isGold: true)
         }
-        return BeatTapChart(notes: notes, lookAhead: s.lookAhead, window: s.window, hearts: s.hearts,
+        return BeatTapChart(notes: notes, lookAhead: s.lookAhead, tileLength: tileLength, hearts: s.hearts,
                             beat: s.beat, firstBeat: firstTime)
     }
 }

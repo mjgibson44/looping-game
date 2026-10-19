@@ -1,21 +1,22 @@
 import Foundation
 
-/// Notes fall down four lanes; tap a lane as its note crosses the hit line. A tap that finds no
-/// note in its window, or a note that slips past, is a miss and costs a heart. Wins when the song
-/// ends with a heart left; loses when the hearts run out. Hitting the gold note earns a bonus.
+/// Tiles stream down four lanes, Piano Tiles style: tap each tile anywhere on it while it's on
+/// screen. A tap on empty space, or a tile that scrolls off the bottom untapped, is a miss and costs
+/// a heart. Wins once every tile is dealt with and a heart is left; loses when the hearts run out.
+/// Hitting the gold tile earns a bonus.
 struct BeatTapModel: Equatable {
     enum Outcome: Equatable { case playing, won, lost }
     enum NoteState: Equatable { case pending, hit, missed }
     enum TapResult: Equatable {
         /// Hit `chart.notes[index]`.
         case hit(Int)
-        /// No note in the window: a miss.
+        /// Empty space: a miss.
         case stray
         /// The round is over, or the lane doesn't exist.
         case ignored
     }
 
-    /// The last tap in a lane, for lighting its pad.
+    /// The last tap in a lane, for flashing it.
     struct LaneTap: Equatable {
         let time: Double
         let hit: Bool
@@ -23,6 +24,9 @@ struct BeatTapModel: Equatable {
 
     /// Seconds added for hitting the gold note.
     static let bonusSeconds: Double = 2
+    /// A tap this close (in song time) beyond a tile's edge still counts, for fingers that land
+    /// just off it.
+    static let touchSlop: Double = 0.05
 
     let chart: BeatTapChart
     private(set) var time: Double = 0
@@ -45,16 +49,11 @@ struct BeatTapModel: Equatable {
     /// 0 at the start, 1 once the last note has been judged.
     var progress: Double { min(1, time / max(chart.endTime, 0.01)) }
 
-    /// How far a note has fallen: 0 at the top of the lane, 1 on the hit line, more once past it.
-    func fall(of index: Int) -> Double {
-        let note = chart.notes[index]
-        return 1 - (note.time - time) / chart.lookAhead
-    }
-
     mutating func step(dt: Double) {
         guard outcome == .playing else { return }
         time += dt
-        for index in states.indices where states[index] == .pending && time > chart.notes[index].time + chart.window {
+        // A tile is missed once it has scrolled fully off the bottom.
+        for index in states.indices where states[index] == .pending && time > chart.notes[index].time + chart.tileLength / 2 {
             states[index] = .missed
             judgedAt[index] = time
             misses += 1
@@ -62,15 +61,18 @@ struct BeatTapModel: Equatable {
         settle()
     }
 
-    /// A finger landed on `lane`. Judges it against the closest unjudged note in that lane.
+    /// A finger landed on `lane`, on the spot that `songTime` is scrolling past (the bottom of the
+    /// lanes is the current time, the top is `lookAhead` later). Hits the unjudged tile there.
     @discardableResult
-    mutating func tap(lane: Int) -> TapResult {
+    mutating func tap(lane: Int, at songTime: Double) -> TapResult {
         guard outcome == .playing, (0..<BeatTapChart.laneCount).contains(lane) else { return .ignored }
+        let reach = chart.tileLength / 2 + Self.touchSlop
         let candidates = chart.notes.indices.filter { index in
             states[index] == .pending && chart.notes[index].lane == lane
-                && abs(chart.notes[index].time - time) <= chart.window
+                && abs(chart.notes[index].time - songTime) <= reach
         }
-        guard let index = candidates.min(by: { abs(chart.notes[$0].time - time) < abs(chart.notes[$1].time - time) }) else {
+        let notes = chart.notes
+        guard let index = candidates.min(by: { abs(notes[$0].time - songTime) < abs(notes[$1].time - songTime) }) else {
             lastTaps[lane] = LaneTap(time: time, hit: false)
             misses += 1
             settle()

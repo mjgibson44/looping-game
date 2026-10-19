@@ -18,15 +18,15 @@ struct BeatTapView: View {
     private var isPlaying: Bool { model.outcome == .playing }
 
     var body: some View {
-        MiniGameScaffold(headline: "Tap on the beat") {
+        MiniGameScaffold(headline: "Tap the tiles") {
             VStack(spacing: 12) {
                 statusRow
                 GeometryReader { proxy in
                     let layout = BeatTapLayout(size: proxy.size)
                     Canvas { context, _ in draw(in: &context, layout: layout) }
                         .overlay(
-                            // Raw UIKit touches, one per finger, so chords and fast notes land on time.
-                            BeatTapTouchSurface { point in handleTap(lane: layout.lane(atX: point.x)) }
+                            // Raw UIKit touches, one per finger, so chords and fast tiles land on time.
+                            BeatTapTouchSurface { point in handleTap(at: point, layout: layout) }
                                 .allowsHitTesting(isPlaying)
                                 .accessibilityHidden(true)
                         )
@@ -66,9 +66,14 @@ struct BeatTapView: View {
 
     // MARK: - Input
 
-    private func handleTap(lane: Int) {
+    /// The song time scrolling past height `y` this frame: the bottom of the lanes is now.
+    private func songTime(atY y: CGFloat, layout: BeatTapLayout) -> Double {
+        now + Double((layout.lanesBottom - y) / layout.lanesHeight) * model.chart.lookAhead
+    }
+
+    private func handleTap(at point: CGPoint, layout: BeatTapLayout) {
         guard !isPaused else { return }
-        switch model.tap(lane: lane) {
+        switch model.tap(lane: layout.lane(atX: point.x), at: songTime(atY: point.y, layout: layout)) {
         case let .hit(index):
             let note = model.chart.notes[index]
             Sound.note(note.pitch)
@@ -89,88 +94,80 @@ struct BeatTapView: View {
 
     // MARK: - Drawing
 
-    /// Seconds a pad or the hit marker stays lit after a tap.
-    private static let flashTime = 0.18
+    /// Seconds a lane flashes after a stray tap.
+    private static let flashTime = 0.2
 
-    /// How far a moment of song time has fallen at the drawn time (see `BeatTapModel.fall(of:)`).
-    private func fall(at songTime: Double, now: Double) -> Double {
-        1 - (songTime - now) / model.chart.lookAhead
-    }
+    /// The time being drawn: the model steps at a fixed rate, so add the time since its last step
+    /// to keep the scroll smooth.
+    private var now: Double { model.time + (isPlaying ? frameLead : 0) }
 
     private func draw(in context: inout GraphicsContext, layout: BeatTapLayout) {
         let chart = model.chart
-        // The model steps at a fixed rate; drawing at the true time in between keeps the scroll smooth.
-        let now = model.time + (isPlaying ? frameLead : 0)
+        let now = now
+        /// Height in the lanes that song time `t` is scrolling past.
+        func y(_ t: Double) -> CGFloat {
+            layout.lanesBottom - CGFloat((t - now) / chart.lookAhead) * layout.lanesHeight
+        }
         context.fill(Path(roundedRect: layout.bounds, cornerRadius: Theme.cornerRadius), with: .color(Theme.surface))
 
         for lane in 0..<BeatTapChart.laneCount {
-            context.fill(Path(roundedRect: layout.laneRect(lane), cornerRadius: 8), with: .color(Theme.surfaceStrong))
-
-            // The pad lights accent on a hit and red on a stray tap, fading out.
-            var flash = 0.0, hit = true
-            if let tap = model.lastTaps[lane] {
-                flash = max(0, 1 - (model.time - tap.time) / Self.flashTime)
-                hit = tap.hit
+            let rect = layout.laneRect(lane)
+            context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(Theme.surfaceStrong))
+            // A stray tap flashes the lane red.
+            if let tap = model.lastTaps[lane], !tap.hit {
+                let flash = max(0, 1 - (model.time - tap.time) / Self.flashTime)
+                if flash > 0 {
+                    context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(Theme.failure.opacity(0.35 * flash)))
+                }
             }
-            let pad = Path(roundedRect: layout.padRect(lane), cornerRadius: 10)
-            context.fill(pad, with: .color(Theme.surfaceStrong))
-            if flash > 0 {
-                context.fill(pad, with: .color((hit ? Theme.accent : Theme.failure).opacity(flash)))
-            }
-
-            // The hit marker: where a note should be when you tap.
-            let marker = layout.noteRect(lane: lane, fall: 1)
-            if flash > 0, hit {
-                context.fill(Path(roundedRect: marker, cornerRadius: layout.noteCorner),
-                             with: .color(Theme.accent.opacity(0.5 * flash)))
-            }
-            context.stroke(Path(roundedRect: marker, cornerRadius: layout.noteCorner),
-                           with: .color(Theme.mutedInk.opacity(0.7)), lineWidth: 1.5)
         }
 
-        // Notes and the beat grid, clipped to the lanes so they slide in from the top and out at the bottom.
-        context.drawLayer { notes in
-            notes.clip(to: Path(layout.lanesArea))
+        // Tiles and the grid, clipped to the lanes so they stream in at the top and out at the bottom.
+        context.drawLayer { layer in
+            layer.clip(to: Path(layout.lanesArea))
 
-            // One line per beat, a stronger one every bar of four, scrolling with the notes. A note
-            // sits on a line, and the lines cross the hit marker exactly on the beat.
-            let firstVisible = Int(((now - chart.firstBeat - chart.lookAhead * 0.25) / chart.beat).rounded(.down))
-            let lastVisible = Int(((now - chart.firstBeat + chart.lookAhead * 1.1) / chart.beat).rounded(.up))
-            for beat in firstVisible...max(firstVisible, lastVisible) {
-                let y = layout.noteRect(lane: 0, fall: fall(at: chart.firstBeat + Double(beat) * chart.beat, now: now)).midY
+            // Grid lines between the beat rows, stronger every bar of four, scrolling with the tiles.
+            let first = Int(((now - chart.firstBeat) / chart.beat).rounded(.down)) - 1
+            let last = Int(((now + chart.lookAhead - chart.firstBeat) / chart.beat).rounded(.up)) + 1
+            for beat in first...max(first, last) {
+                let lineY = y(chart.firstBeat + (Double(beat) + 0.5) * chart.beat)
                 var line = Path()
-                line.move(to: CGPoint(x: 0, y: y))
-                line.addLine(to: CGPoint(x: layout.size.width, y: y))
-                let isBar = beat.isMultiple(of: 4)
-                notes.stroke(line, with: .color(Theme.mutedInk.opacity(isBar ? 0.55 : 0.3)), lineWidth: isBar ? 2 : 1)
+                line.move(to: CGPoint(x: 0, y: lineY))
+                line.addLine(to: CGPoint(x: layout.size.width, y: lineY))
+                let isBar = (beat + 1).isMultiple(of: 4)
+                layer.stroke(line, with: .color(Theme.mutedInk.opacity(isBar ? 0.55 : 0.3)), lineWidth: isBar ? 2 : 1)
             }
 
-            for index in chart.notes.indices {
-                let state = model.states[index]
-                guard state != .hit else { continue }
-                let fall = fall(at: chart.notes[index].time, now: now)
-                guard fall > -0.2, fall < 1.6 else { continue }
-                let note = chart.notes[index]
-                let rect = layout.noteRect(lane: note.lane, fall: fall)
-                let shape = Path(roundedRect: rect, cornerRadius: layout.noteCorner)
-                if state == .missed {
+            for (index, note) in chart.notes.enumerated() {
+                let top = y(note.time + chart.tileLength / 2)
+                let bottom = y(note.time - chart.tileLength / 2)
+                guard bottom > layout.lanesArea.minY, top < layout.lanesBottom + 1 else { continue }
+                let rect = layout.tileRect(lane: note.lane, top: top, bottom: bottom)
+                let shape = Path(roundedRect: rect, cornerRadius: layout.tileCorner)
+                switch model.states[index] {
+                case .hit:
+                    // Tapped: fades out as it scrolls on.
                     let age = model.time - (model.judgedAt[index] ?? model.time)
-                    notes.fill(shape, with: .color(Theme.failure.opacity(max(0, 0.8 - age * 2))))
-                } else if note.isGold {
-                    notes.fill(shape, with: .color(Theme.warning))
+                    layer.fill(shape, with: .color(Theme.accent.opacity(max(0.12, 0.45 - age * 1.5))))
+                case .missed:
+                    let age = model.time - (model.judgedAt[index] ?? model.time)
+                    layer.fill(shape, with: .color(Theme.failure.opacity(max(0, 0.8 - age * 2))))
+                case .pending where note.isGold:
+                    layer.fill(shape, with: .color(Theme.warning))
                     let label = Text("+\(Int(BeatTapModel.bonusSeconds))")
-                        .font(.system(size: rect.height * 0.55, weight: .heavy, design: .rounded))
+                        .font(.system(size: min(rect.height, rect.width) * 0.4, weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
-                    notes.draw(label, at: CGPoint(x: rect.midX, y: rect.midY))
-                } else {
-                    notes.fill(shape, with: .color(Theme.accent))
+                    layer.draw(label, at: CGPoint(x: rect.midX, y: rect.midY))
+                case .pending:
+                    layer.fill(shape, with: .color(Theme.accent))
                 }
             }
         }
     }
 }
 
-/// Where the lanes, notes and pads sit in the play area.
+/// Where the lanes and tiles sit in the play area. The lanes run the full height: there's no hit
+/// line, a tile is tapped wherever it is.
 private struct BeatTapLayout {
     let size: CGSize
 
@@ -181,31 +178,20 @@ private struct BeatTapLayout {
     var laneWidth: CGFloat {
         (size.width - Self.inset * 2 - Self.gap * CGFloat(BeatTapChart.laneCount - 1)) / CGFloat(BeatTapChart.laneCount)
     }
-    var padHeight: CGFloat { min(84, size.height * 0.17) }
-    var padTop: CGFloat { size.height - Self.inset - padHeight }
-    var noteHeight: CGFloat { min(laneWidth * 0.7, 56) }
-    var noteCorner: CGFloat { noteHeight * 0.3 }
-    /// Bottom of the lanes, just above the pads.
-    var lanesBottom: CGFloat { padTop - Self.gap }
-    var lanesArea: CGRect { CGRect(x: 0, y: Self.inset, width: size.width, height: lanesBottom - Self.inset) }
-    /// Where a note's centre is when it should be tapped.
-    var hitY: CGFloat { lanesBottom - noteHeight / 2 - 8 }
+    var lanesTop: CGFloat { Self.inset }
+    var lanesBottom: CGFloat { size.height - Self.inset }
+    var lanesHeight: CGFloat { lanesBottom - lanesTop }
+    var lanesArea: CGRect { CGRect(x: 0, y: lanesTop, width: size.width, height: lanesHeight) }
+    var tileCorner: CGFloat { 10 }
 
     func laneX(_ lane: Int) -> CGFloat { Self.inset + CGFloat(lane) * (laneWidth + Self.gap) }
 
     func laneRect(_ lane: Int) -> CGRect {
-        CGRect(x: laneX(lane), y: Self.inset, width: laneWidth, height: lanesBottom - Self.inset)
+        CGRect(x: laneX(lane), y: lanesTop, width: laneWidth, height: lanesHeight)
     }
 
-    func padRect(_ lane: Int) -> CGRect {
-        CGRect(x: laneX(lane), y: padTop, width: laneWidth, height: padHeight)
-    }
-
-    /// A note `fall` of the way down: 0 just above the lane's top, 1 centred on the hit line.
-    func noteRect(lane: Int, fall: Double) -> CGRect {
-        let top = Self.inset - noteHeight / 2
-        let y = top + CGFloat(fall) * (hitY - top)
-        return CGRect(x: laneX(lane) + 5, y: y - noteHeight / 2, width: laneWidth - 10, height: noteHeight)
+    func tileRect(lane: Int, top: CGFloat, bottom: CGFloat) -> CGRect {
+        CGRect(x: laneX(lane) + 3, y: top, width: laneWidth - 6, height: bottom - top)
     }
 
     /// The lane under `x`; touches in a gap go to the nearer lane.

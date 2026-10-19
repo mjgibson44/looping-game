@@ -16,12 +16,12 @@ struct BeatTapTests {
         }
     }
 
-    /// Taps every note the first frame it reaches the hit line, skipping the notes in `skip`.
+    /// Taps every tile on its middle once it's halfway down the lanes, skipping the tiles in `skip`.
     private func play(_ model: inout BeatTapModel, skipping skip: Set<Int> = []) {
         for (index, note) in model.chart.notes.enumerated() {
-            advance(&model, to: note.time)
+            advance(&model, to: note.time - model.chart.lookAhead / 2)
             guard model.outcome == .playing else { return }
-            if !skip.contains(index) { model.tap(lane: note.lane) }
+            if !skip.contains(index) { model.tap(lane: note.lane, at: note.time) }
         }
         advance(&model, to: BeatTapGenerator.songLength)
     }
@@ -33,7 +33,6 @@ struct BeatTapTests {
         for (easier, harder) in zip(rows, rows.dropFirst()) {
             #expect(harder.beat < easier.beat)
             #expect(harder.lookAhead < easier.lookAhead)
-            #expect(harder.window < easier.window)
             #expect(harder.hearts <= easier.hearts)
             #expect(harder.chordChance >= easier.chordChance)
         }
@@ -63,9 +62,10 @@ struct BeatTapTests {
         var chords = 0
         for seed in UInt64(0)..<300 {
             let c = chart(seed: seed, tier: tier)
-            #expect(c.window == settings.window && c.lookAhead == settings.lookAhead && c.hearts == settings.hearts)
+            #expect(c.lookAhead == settings.lookAhead && c.hearts == settings.hearts)
+            #expect(abs(c.tileLength - settings.beat * BeatTapGenerator.tileFraction) < 1e-12)
             #expect(c.notes.count >= 7, "seed \(seed): only \(c.notes.count) notes")
-            #expect(c.notes.first!.time >= c.lookAhead, "the first note starts above the lanes")
+            #expect(c.notes.first!.time - c.tileLength / 2 >= c.lookAhead, "the first tile starts above the lanes")
             #expect(c.notes.filter(\.isGold).count == 1)
             for note in c.notes {
                 #expect((0..<BeatTapChart.laneCount).contains(note.lane))
@@ -83,12 +83,13 @@ struct BeatTapTests {
                     #expect(!hasGold)
                 }
             }
-            // Same-lane notes are far enough apart to tap twice, and their windows never overlap.
+            // Same-lane tiles are far enough apart to tap twice, never touch, and leave room between
+            // their tap areas.
             for lane in 0..<BeatTapChart.laneCount {
                 let times = c.notes.filter { $0.lane == lane }.map(\.time)
                 for (a, b) in zip(times, times.dropFirst()) {
                     #expect(b - a >= BeatTapGenerator.minSameLaneGap - 1e-9)
-                    #expect(b - a > 2 * c.window)
+                    #expect(b - a > c.tileLength)
                 }
             }
             #expect(zip(c.notes, c.notes.dropFirst()).allSatisfy { $0.time <= $1.time }, "sorted by time")
@@ -136,26 +137,31 @@ struct BeatTapTests {
             var rng = SeededRNG(seed: seed &+ 1000)
             while model.outcome == .playing, model.time < BeatTapGenerator.songLength {
                 model.step(dt: 1.0 / 120)
-                if rng.chance(5.0 / 120) { model.tap(lane: Int.random(in: 0..<4, using: &rng)) }
+                if rng.chance(5.0 / 120) {
+                    let spot = model.time + rng.unit() * model.chart.lookAhead
+                    model.tap(lane: Int.random(in: 0..<4, using: &rng), at: spot)
+                }
             }
             #expect(model.outcome == .lost, "seed \(seed)")
         }
     }
 
     @Test(arguments: tiers)
-    func timingWindowBoundaries(tier: Tier) {
+    func aTapCountsAnywhereOnTheTile(tier: Tier) {
         let c = chart(seed: 2, tier: tier)
         let note = c.notes[0]
+        let edge = c.tileLength / 2 + BeatTapModel.touchSlop
         let cases: [(offset: Double, hits: Bool)] = [
-            (-c.window - 0.002, false), (-c.window + 0.002, true), (0, true),
-            (c.window - 0.002, true), (c.window + 0.002, false),
+            (-edge - 0.002, false), (-edge + 0.002, true), (-c.tileLength / 4, true), (0, true),
+            (c.tileLength / 4, true), (edge - 0.002, true), (edge + 0.002, false),
         ]
         for (offset, hits) in cases {
             var model = BeatTapModel(chart: c)
-            model.step(dt: note.time + offset)
-            let result = model.tap(lane: note.lane)
+            // The tile is halfway down the lanes, well on screen.
+            model.step(dt: note.time - c.lookAhead / 2)
+            let result = model.tap(lane: note.lane, at: note.time + offset)
             #expect((result == .hit(0)) == hits, "offset \(offset)")
-            #expect(model.misses == (hits ? 0 : 1) + (offset > c.window ? 1 : 0), "a late note is also let through")
+            #expect(model.misses == (hits ? 0 : 1))
         }
     }
 
@@ -163,25 +169,31 @@ struct BeatTapTests {
         let c = chart(seed: 5, tier: .one)
         var model = BeatTapModel(chart: c)
         model.step(dt: 0.5)
-        #expect(model.tap(lane: 0) == .stray)
+        #expect(model.tap(lane: 0, at: 0.6) == .stray)
         #expect(model.misses == 1)
         #expect(model.lastTaps[0] == BeatTapModel.LaneTap(time: 0.5, hit: false))
-        model.step(dt: c.notes[0].time - model.time)
-        let wrongLane = (c.notes[0].lane + 1) % BeatTapChart.laneCount
-        #expect(model.tap(lane: wrongLane) == .stray)
-        #expect(model.tap(lane: c.notes[0].lane) == .hit(0))
-        #expect(model.tap(lane: c.notes[0].lane) == .stray, "a note can only be hit once")
-        #expect(model.misses == 3)
-        #expect(model.tap(lane: 7) == .ignored)
+        let note = c.notes[0]
+        model.step(dt: note.time - c.lookAhead / 2 - model.time)
+        let wrongLane = (note.lane + 1) % BeatTapChart.laneCount
+        let sameRowTaken = c.notes.contains { $0.time == note.time && $0.lane == wrongLane }
+        if !sameRowTaken { #expect(model.tap(lane: wrongLane, at: note.time) == .stray) }
+        #expect(model.tap(lane: note.lane, at: note.time) == .hit(0))
+        #expect(model.tap(lane: note.lane, at: note.time) == .stray, "a tile can only be hit once")
+        #expect(model.misses == (sameRowTaken ? 2 : 3))
+        #expect(model.tap(lane: 7, at: note.time) == .ignored)
     }
 
-    @Test func fallReachesTheLineOnTime() {
+    @Test func aTileIsMissedOnlyOnceItHasLeftTheBottom() {
         let c = chart(seed: 1, tier: .three)
         var model = BeatTapModel(chart: c)
-        #expect(model.fall(of: 0) <= 0, "the first note starts above the lanes")
-        model.step(dt: c.notes[0].time - c.lookAhead)
-        #expect(abs(model.fall(of: 0)) < 1e-9)
-        model.step(dt: c.lookAhead)
-        #expect(abs(model.fall(of: 0) - 1) < 1e-9)
+        let gone = c.notes[0].time + c.tileLength / 2
+        model.step(dt: gone - 0.01)
+        #expect(model.states[0] == .pending, "still partly on screen, so still tappable")
+        #expect(model.tap(lane: c.notes[0].lane, at: c.notes[0].time) == .hit(0))
+
+        var late = BeatTapModel(chart: c)
+        late.step(dt: gone + 0.01)
+        #expect(late.states[0] == .missed)
+        #expect(late.misses == 1)
     }
 }
