@@ -1,27 +1,18 @@
 import Foundation
 
 enum RoadCrossingMove: Equatable {
-    case forward, back, left, right
+    case forward, back
 
     var rows: Int {
         switch self {
         case .forward: 1
         case .back: -1
-        case .left, .right: 0
-        }
-    }
-
-    var columns: Int {
-        switch self {
-        case .left: -1
-        case .right: 1
-        case .forward, .back: 0
         }
     }
 }
 
-/// Road crossing with hops forward, back and sideways between cells. Deterministic for a given
-/// sequence of `step(dt:)` and moves.
+/// Road crossing with hops forward and back between rows, in a single column. Deterministic for a
+/// given sequence of `step(dt:)` and moves.
 struct RoadCrossingModel {
     enum Outcome: Equatable {
         case playing, won, lost
@@ -29,9 +20,8 @@ struct RoadCrossingModel {
 
     let puzzle: RoadCrossingPuzzle
     private(set) var time: Double = 0
-    /// The cell the player is in or hopping to. During a hop this is already the target cell.
+    /// The row the player is in or hopping to. During a hop this is already the target row.
     private(set) var row = 0
-    private(set) var column = RoadCrossingTuning.startColumn
     /// The hop in progress, if any.
     private(set) var currentMove: RoadCrossingMove?
     private(set) var moveStartTime: Double?
@@ -53,9 +43,8 @@ struct RoadCrossingModel {
         return min(1, max(0, (time - start) / RoadCrossingTuning.hopTime))
     }
 
-    /// The cell being left by the current hop (the current cell when standing still).
+    /// The row being left by the current hop (the current row when standing still).
     private var fromRow: Int { row - (currentMove?.rows ?? 0) }
-    private var fromColumn: Int { column - (currentMove?.columns ?? 0) }
 
     /// For the first half of a hop the player still counts as being in the cell being left,
     /// then in the cell being entered. Matches where the player is drawn.
@@ -64,10 +53,8 @@ struct RoadCrossingModel {
     /// The lane that can hit the player.
     var collisionRow: Int { inFirstHalf ? fromRow : row }
 
-    /// The player's x for collisions (a cell centre).
-    var playerX: Double {
-        RoadCrossingTuning.x(ofColumn: inFirstHalf ? fromColumn : column)
-    }
+    /// The player's x for collisions: the middle column, always.
+    var playerX: Double { RoadCrossingTuning.playerX }
 
     private var eased: Double {
         let p = hopProgress
@@ -76,23 +63,19 @@ struct RoadCrossingModel {
 
     /// Continuous position for drawing.
     var visualRow: Double { Double(fromRow) + Double(row - fromRow) * eased }
-    var visualX: Double {
-        RoadCrossingTuning.x(ofColumn: fromColumn) + Double(column - fromColumn) * eased
-    }
+    var visualX: Double { playerX }
 
     static let maxQueuedMoves = 10
 
     /// Forward hop (kept for the bot and tests).
     mutating func hop() { move(.forward) }
 
-    /// Hops one cell. Moves off the board (below the start row or past the side columns) are ignored.
+    /// Hops one row. A move off the board (below the start row) is ignored.
     mutating func move(_ move: RoadCrossingMove) {
         guard outcome == .playing else { return }
         // Where the player will be once the queue has played out.
-        let landing = queuedMoves.reduce((row, column)) { ($0.0 + $1.rows, $0.1 + $1.columns) }
-        let target = (landing.0 + move.rows, landing.1 + move.columns)
-        guard (0...puzzle.goalRow).contains(target.0),
-              (0..<RoadCrossingTuning.columns).contains(target.1) else { return }
+        let landing = queuedMoves.reduce(row) { $0 + $1.rows }
+        guard (0...puzzle.goalRow).contains(landing + move.rows) else { return }
         if isMoving {
             if queuedMoves.count < Self.maxQueuedMoves { queuedMoves.append(move) }
             return
@@ -102,7 +85,6 @@ struct RoadCrossingModel {
 
     private mutating func start(_ move: RoadCrossingMove) {
         row += move.rows
-        column += move.columns
         currentMove = move
         moveStartTime = time
     }

@@ -1,12 +1,11 @@
 import Foundation
 
 /// World units: one lane is 1 unit tall and the road is `width` units wide, split into one
-/// column per unit. The player hops between cell centres and starts in the middle column, at
+/// column per unit. The player hops forward and back between rows in the middle column, at
 /// x = `playerX`. Row 0 is the bottom (start) row.
 enum RoadCrossingTuning {
     static let width = 7.0
     static let columns = 7
-    static let startColumn = 3
     static let playerX = 3.5
     static let playerWidth = 0.75
     static let playerHitHalfWidth = 0.3

@@ -21,12 +21,10 @@ struct RoadCrossingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                     .miniGamePlayArea()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Arrow pad in one row (left, back, forward, right), with the forward hop widest.
-                HStack(spacing: 8) {
-                    moveButton(.left, label: "Left", symbol: "arrow.left").frame(width: 66)
-                    moveButton(.back, label: "Back", symbol: "arrow.down").frame(width: 66)
+                // Back on the left, the forward hop (widest) on the right.
+                HStack(spacing: 10) {
+                    moveButton(.back, label: "Back", symbol: "arrow.down").frame(width: 96)
                     moveButton(.forward, label: "Hop", symbol: "arrow.up")
-                    moveButton(.right, label: "Right", symbol: "arrow.right").frame(width: 66)
                 }
             }
         }

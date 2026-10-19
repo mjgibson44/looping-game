@@ -257,21 +257,16 @@ struct RoadCrossingTests {
         while model.isMoving && model.outcome == .playing && model.time < 30 { model.step(dt: Self.dt) }
     }
 
-    @Test func backAndSideMovesStayOnTheBoard() {
+    @Test func backMovesStayOnTheBoardInOneColumn() {
         var model = RoadCrossingModel(puzzle: twoLanePuzzle(car: 8))
         model.move(.back)  // already on the start row
         #expect(!model.isMoving && model.row == 0)
-        for _ in 0..<10 {
-            model.move(.left)
-            settle(&model)
-        }
-        #expect(model.column == 0)
-        #expect(model.playerX == 0.5)
-        for _ in 0..<10 {
-            model.move(.right)
-            settle(&model)
-        }
-        #expect(model.column == RoadCrossingTuning.columns - 1)
+        model.hop()
+        settle(&model)
+        model.move(.back)
+        settle(&model)
+        #expect(model.row == 0)
+        #expect(model.playerX == RoadCrossingTuning.playerX)
         #expect(model.outcome == .playing)
     }
 
@@ -292,38 +287,17 @@ struct RoadCrossingTests {
         #expect(model.outcome == .playing)
     }
 
-    @Test func sideStepIntoACarLoses() {
-        // A near-parked car covers the column left of the player in lane 1, clear of the player's own column.
-        let lane1 = RoadCrossingLane(isSafe: false, speed: 0.01, period: 30,
-                                     cars: [RoadCrossingCar(start: 1.9, length: 1.2)])
-        let puzzle = RoadCrossingPuzzle(lanes: [.safe, lane1, .safe], attempts: 1)
-        var model = RoadCrossingModel(puzzle: puzzle)
-        model.hop()
-        settle(&model)
-        #expect(model.outcome == .playing)
-        model.move(.right)
-        settle(&model)
-        #expect(model.outcome == .playing)
-        model.move(.left)
-        settle(&model)
-        model.move(.left)
-        settle(&model)
-        #expect(model.outcome == .lost)
-        #expect(model.column == RoadCrossingTuning.startColumn - 1)
-    }
-
     @Test func queuedMovesPlayOutInOrder() {
         var model = RoadCrossingModel(puzzle: twoLanePuzzle(car: 8))
-        model.move(.right)
-        model.move(.right)
-        model.move(.back)  // would leave the board from row 0: ignored
-        #expect(model.queuedMoves == [.right])
         model.move(.forward)
-        model.move(.left)
-        #expect(model.queuedMoves == [.right, .forward, .left])
+        model.move(.back)
+        model.move(.back)  // would leave the board from row 0: ignored
+        #expect(model.queuedMoves == [.back])
+        model.move(.forward)
+        model.move(.forward)
+        #expect(model.queuedMoves == [.back, .forward, .forward])
         while (model.isMoving || !model.queuedMoves.isEmpty) && model.time < 10 { model.step(dt: Self.dt) }
-        #expect(model.row == 1)
-        #expect(model.column == RoadCrossingTuning.startColumn + 1)
+        #expect(model.row == 2)
     }
 
     @Test func bonusIsCollectedOnceAndDisappears() {
