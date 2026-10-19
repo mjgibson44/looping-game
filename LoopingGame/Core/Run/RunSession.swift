@@ -91,7 +91,8 @@ final class RunSession {
         var selector = config.recordsStats ? RotationStore.load(pool: config.pool) : GameSelector(pool: config.pool)
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
         roundSeed = rng.next()
-        if config.recordsStats { RotationStore.save(selector) }
+        // The cycle is saved only when a game actually starts (see `advance`), so a session that's
+        // created and thrown away (SwiftUI can build views more than once) never uses up a game.
         self.selector = selector
         self.rng = rng
         timeRemaining = config.startingTime
@@ -155,7 +156,11 @@ final class RunSession {
         switch phase {
         case .ready:
             readyRemaining -= dt
-            if readyRemaining <= 0 { phase = .playing }
+            if readyRemaining <= 0 {
+                phase = .playing
+                // This game now counts as played in the cycle.
+                if config.recordsStats { RotationStore.save(selector) }
+            }
         case .playing:
             // Don't count time past zero, so the history ends exactly when the bank ran out.
             let used = min(dt, timeRemaining)
@@ -253,7 +258,6 @@ final class RunSession {
 
     private func startNextGame() {
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
-        if config.recordsStats { RotationStore.save(selector) }
         currentGameBonus = 0
         roundSeed = rng.next()
         round += 1

@@ -220,6 +220,26 @@ struct RunLogTests {
     }
 }
 
+struct RotationSavingTests {
+    /// SwiftUI can build a view (and so a run) more than once; only a game that actually starts
+    /// counts as played in the cycle.
+    @Test func onlyGamesThatStartUseUpTheCycle() {
+        let defaults = UserDefaults.standard
+        let keys = ["rotation.played", "rotation.last"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+
+        for seed in UInt64(1)...5 { _ = RunSession(config: RunConfig(), seed: seed) }
+        #expect(RotationStore.load(pool: MiniGameID.allCases).played.isEmpty, "thrown-away runs use up nothing")
+
+        let session = RunSession(config: RunConfig(), seed: 6)
+        session.advance(by: session.config.readyDuration + 0.01)
+        #expect(session.phase == .playing)
+        #expect(RotationStore.load(pool: MiniGameID.allCases).played == [session.current.id])
+    }
+}
+
 struct GameSelectorTests {
     @Test func aCycleCarriesOverFromWhereItLeftOff() {
         var rng = SeededRNG(seed: 7)
