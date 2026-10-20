@@ -68,6 +68,13 @@ final class RunSession {
     private(set) var winsInARow = 0
     /// Bonuses from the game that just finished.
     private(set) var lastRound = RoundSummary()
+    /// The bank ran out mid-game. From here on no game adds time and the first loss ends the run.
+    private(set) var isSuddenDeath = false
+    /// In sudden death each game must be won within its reward in seconds, so a puzzle can't be
+    /// studied forever. This counts down the current game's limit; running out ends the run.
+    private(set) var suddenDeathTimeLeft: TimeInterval = 0
+    /// The current game's full sudden death limit, for the HUD bar.
+    private(set) var suddenDeathLimit: TimeInterval = 0
 
     private var selector: GameSelector
     private var rng: SeededRNG
@@ -167,12 +174,27 @@ final class RunSession {
                 if config.recordsStats { RotationStore.save(selector) }
             }
         case .playing:
-            // Don't count time past zero, so the history ends exactly when the bank ran out.
+            // Don't count time past either clock's zero, so the history ends exactly when it ran out.
+            if isSuddenDeath {
+                let used = min(dt, suddenDeathTimeLeft)
+                suddenDeathTimeLeft -= used
+                currentGameElapsed += used
+                history.advance(by: used)
+                if suddenDeathTimeLeft <= 0 {
+                    recordStats(.timeout)
+                    recordRound(.timeout, tier: tier)
+                    endRun()
+                }
+                return
+            }
             let used = min(dt, timeRemaining)
             timeRemaining -= used
             currentGameElapsed += used
             history.advance(by: used)
-            if timeRemaining <= 0 { endRun() }
+            if timeRemaining <= 0 {
+                startSuddenDeath()
+                advance(by: dt - used)  // the rest of the step counts against the sudden death limit
+            }
         case .result:
             interstitialRemaining -= dt
             if interstitialRemaining <= 0 {
@@ -199,6 +221,10 @@ final class RunSession {
         let outcome: GameStats.Outcome = result == .success ? .win : .loss
         recordStats(outcome)
         let tierPlayed = tier
+        if isSuddenDeath {
+            finishInSuddenDeath(result, tierPlayed: tierPlayed)
+            return
+        }
         let delta: TimeInterval
         var summary = RoundSummary()
         switch result {
@@ -223,7 +249,7 @@ final class RunSession {
         history.recordJump(from: bankBefore, to: max(0, timeRemaining))
         recordRound(outcome, tier: tierPlayed)
         if timeRemaining <= 0 {
-            endRun(gameOnScreen: false)  // already recorded above
+            endRun()
             return
         }
         phase = .result(result, delta: delta)
@@ -231,20 +257,50 @@ final class RunSession {
     }
 
     func penalize(round: Int, seconds: TimeInterval) {
-        guard round == self.round, phase == .playing else { return }
+        guard round == self.round, phase == .playing, !isSuddenDeath else { return }
         let bankBefore = timeRemaining
-        timeRemaining -= seconds
-        history.recordJump(from: bankBefore, to: max(0, timeRemaining))
+        timeRemaining = max(0, timeRemaining - seconds)
+        history.recordJump(from: bankBefore, to: timeRemaining)
         flashCounter += 1
         flash = TimeFlash(id: flashCounter, delta: -seconds)
-        if timeRemaining <= 0 { endRun() }
+        if timeRemaining <= 0 { startSuddenDeath() }
     }
 
     /// Holds the bonus until the game is won (`finish` pays it with the reward); a loss forfeits it.
+    /// Sudden death pays no time, so bonuses are ignored there.
     func bonus(round: Int, seconds: TimeInterval) {
-        guard round == self.round, phase == .playing, seconds > 0 else { return }
+        guard round == self.round, phase == .playing, seconds > 0, !isSuddenDeath else { return }
         currentGameBonus += seconds
         Sound.play(.bonus)
+    }
+
+    /// The bank stays at zero: the game on screen carries on, and every game after it must be won
+    /// within its limit. The game on screen gets a full limit from now.
+    private func startSuddenDeath() {
+        timeRemaining = 0
+        isSuddenDeath = true
+        suddenDeathLimit = currentReward
+        suddenDeathTimeLeft = suddenDeathLimit
+        history.startSuddenDeath()
+    }
+
+    /// A win scores but adds no time; a loss ends the run.
+    private func finishInSuddenDeath(_ result: MiniGameResult, tierPlayed: Tier) {
+        lastRound = RoundSummary()
+        switch result {
+        case .success:
+            let before = tier
+            score += 1
+            winsInARow += 1
+            if tier > before { pendingTierUp = tier }
+            recordRound(.win, tier: tierPlayed)
+            phase = .result(.success, delta: 0)
+            interstitialRemaining = config.interstitialDuration
+        case .failure:
+            winsInARow = 0
+            recordRound(.loss, tier: tierPlayed)
+            endRun()
+        }
     }
 
     private func recordStats(_ outcome: GameStats.Outcome) {
@@ -261,6 +317,10 @@ final class RunSession {
 
     private func startNextGame() {
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
+        if isSuddenDeath {
+            suddenDeathLimit = currentReward
+            suddenDeathTimeLeft = suddenDeathLimit
+        }
         currentGameBonus = 0
         roundSeed = rng.next()
         round += 1
@@ -270,12 +330,8 @@ final class RunSession {
         phase = .ready
     }
 
-    /// `gameOnScreen` is true when the clock ran out mid-game, which counts as a timeout for that game.
-    private func endRun(gameOnScreen: Bool = true) {
-        if gameOnScreen, phase == .playing {
-            recordStats(.timeout)
-            recordRound(.timeout, tier: tier)
-        }
+    /// Called once the losing game is recorded.
+    private func endRun() {
         timeRemaining = 0
         history.end()
         phase = .over

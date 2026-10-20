@@ -66,6 +66,12 @@ struct GameOverView: View {
             Text("\(history.rounds.count) \(history.rounds.count == 1 ? "game" : "games") in \(Self.clock(history.playTime))")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mutedInk)
+            if history.suddenDeathStart != nil {
+                let wins = history.suddenDeathWins
+                Label("\(wins) won in sudden death", systemImage: "bolt.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.failure)
+            }
         }
     }
 
@@ -95,6 +101,16 @@ private struct TimeBankChart: View {
             Text("Time left")
                 .font(.headline)
             Chart {
+                if let start = history.suddenDeathStart {
+                    RectangleMark(xStart: .value("Sudden death", start), xEnd: .value("End", history.playTime))
+                        .foregroundStyle(Theme.failure.opacity(0.12))
+                        .annotation(position: .overlay, alignment: .topLeading) {
+                            Text("Sudden death")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(Theme.failure)
+                                .padding(4)
+                        }
+                }
                 ForEach(history.tierStarts) { start in
                     RuleMark(x: .value("Tier", start.playTime))
                         .foregroundStyle(Theme.warning.opacity(0.7))

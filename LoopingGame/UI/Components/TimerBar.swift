@@ -2,11 +2,14 @@ import SwiftUI
 
 /// Run HUD: time bank bar with seconds, and the current streak.
 struct RunHUD: View {
+    /// The bank, or in sudden death the seconds left to win the current game.
     let timeRemaining: TimeInterval
     let score: Int
     let flash: RunSession.TimeFlash?
-    /// Bar is full at this many seconds.
+    /// Bar is full at this many seconds (in sudden death, the current game's limit).
     var fullScale: TimeInterval = 30
+    /// The bank ran out mid-game: the bar becomes a red "Sudden death" bar that drains over the game's limit.
+    var isSuddenDeath = false
     /// Shows a pause button at the trailing edge when set.
     var onPause: (() -> Void)?
 
@@ -14,31 +17,12 @@ struct RunHUD: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            GeometryReader { proxy in
-                let fraction = max(0, min(1, timeRemaining / fullScale))
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.surfaceStrong)
-                    Capsule()
-                        .fill(timeRemaining < 5 ? Theme.failure : Theme.accent)
-                        .frame(width: proxy.size.width * fraction)
-                        .animation(.linear(duration: 0.1), value: fraction)
-                }
+            if isSuddenDeath {
+                suddenDeathTag
+            } else {
+                timeBar
             }
-            .frame(height: 16)
-
-            Text(String(format: "%.1f", max(0, timeRemaining)))
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(timeRemaining < 5 ? Theme.failure : Theme.ink)
-                .frame(width: 48, alignment: .trailing)
-                .overlay(alignment: .bottom) {
-                    if let visibleFlash {
-                        Text(String(format: "%+.0fs", visibleFlash.delta))
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(visibleFlash.delta > 0 ? Theme.success : Theme.failure)
-                            .offset(y: 18)
-                            .transition(.opacity)
-                    }
-                }
+            seconds
 
             Label("\(score)", systemImage: "flame.fill")
                 .font(.system(.headline, design: .rounded).weight(.heavy).monospacedDigit())
@@ -74,5 +58,64 @@ struct RunHUD: View {
                 if visibleFlash == newFlash { withAnimation { visibleFlash = nil } }
             }
         }
+    }
+
+    private var isLow: Bool { isSuddenDeath || timeRemaining < 5 }
+
+    private var timeBar: some View {
+        GeometryReader { proxy in
+            let fraction = max(0, min(1, timeRemaining / fullScale))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.surfaceStrong)
+                Capsule()
+                    .fill(isLow ? Theme.failure : Theme.accent)
+                    .frame(width: proxy.size.width * fraction)
+                    .animation(.linear(duration: 0.1), value: fraction)
+            }
+        }
+        .frame(height: 16)
+    }
+
+    private var seconds: some View {
+        Text(String(format: "%.1f", max(0, timeRemaining)))
+            .font(.headline.monospacedDigit())
+            .foregroundStyle(isLow ? Theme.failure : Theme.ink)
+            .frame(width: 48, alignment: .trailing)
+            .overlay(alignment: .bottom) {
+                if let visibleFlash {
+                    Text(String(format: "%+.0fs", visibleFlash.delta))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(visibleFlash.delta > 0 ? Theme.success : Theme.failure)
+                        .offset(y: 18)
+                        .transition(.opacity)
+                }
+            }
+    }
+
+    /// The label is white over the red fill and red over the empty track, so it reads at any fill.
+    private var suddenDeathTag: some View {
+        GeometryReader { proxy in
+            let fraction = max(0, min(1, timeRemaining / fullScale))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.failure.opacity(0.18))
+                suddenDeathLabel.foregroundStyle(Theme.failure)
+                ZStack {
+                    Capsule().fill(Theme.failure)
+                    suddenDeathLabel.foregroundStyle(.white)
+                }
+                .mask(alignment: .leading) {
+                    Capsule().frame(width: proxy.size.width * fraction)
+                }
+            }
+            .animation(.linear(duration: 0.1), value: fraction)
+        }
+        .frame(height: 30)
+        .transition(.opacity)
+    }
+
+    private var suddenDeathLabel: some View {
+        Label("Sudden death", systemImage: "bolt.fill")
+            .font(.system(.headline, design: .rounded).weight(.heavy))
+            .frame(maxWidth: .infinity)
     }
 }

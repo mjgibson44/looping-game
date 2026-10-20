@@ -57,11 +57,66 @@ struct RunSessionTests {
         #expect(session.timeRemaining == before)
     }
 
-    @Test func runEndsWhenTimeRunsOut() {
+    @Test func runningOutMidGameStartsSuddenDeath() {
         let session = playingSession(seed: 5)
         session.advance(by: session.config.startingTime + 1)
-        #expect(session.phase == .over)
+        #expect(session.isSuddenDeath)
+        #expect(session.phase == .playing, "the game on screen carries on")
         #expect(session.timeRemaining == 0)
+        #expect(session.suddenDeathTimeLeft == session.currentReward - 1, "the step's leftover second counts")
+    }
+
+    @Test func eachSuddenDeathGameMustBeWonWithinItsReward() {
+        let session = playingSession(seed: 16)
+        session.advance(by: session.config.startingTime)
+        #expect(session.suddenDeathTimeLeft == session.currentReward)
+        session.advance(by: session.currentReward / 2)
+        session.finish(round: session.round, result: .success)
+        session.advance(by: session.config.interstitialDuration + 0.01)
+        session.advance(by: session.config.readyDuration + 0.01)
+        #expect(session.suddenDeathTimeLeft == session.currentReward, "the next game gets a full limit")
+        session.advance(by: session.currentReward + 1)
+        #expect(session.phase == .over)
+        #expect(session.history.rounds.map(\.outcome) == [.win, .timeout])
+        #expect(session.history.bankSamples.last?.playTime == session.history.playTime)
+    }
+
+    @Test func suddenDeathWinsScoreButAddNoTime() {
+        let session = playingSession(seed: 13)
+        session.advance(by: session.config.startingTime)
+        #expect(session.isSuddenDeath)
+        session.context().bonus(5)
+        session.finish(round: session.round, result: .success)
+        #expect(session.score == 1)
+        #expect(session.timeRemaining == 0)
+        #expect(session.phase == .result(.success, delta: 0))
+        #expect(session.lastRound == RunSession.RoundSummary(), "no game or streak bonus")
+        session.advance(by: session.config.interstitialDuration + 0.01)
+        session.advance(by: session.config.readyDuration + 0.01)
+        #expect(session.phase == .playing && session.isSuddenDeath)
+        session.penalize(round: session.round, seconds: 3)
+        #expect(session.phase == .playing, "a penalty can't end the run")
+    }
+
+    @Test func aSuddenDeathLossEndsTheRun() {
+        let session = playingSession(seed: 14)
+        session.advance(by: session.config.startingTime)
+        session.finish(round: session.round, result: .success)
+        session.advance(by: session.config.interstitialDuration + 0.01)
+        session.advance(by: session.config.readyDuration + 0.01)
+        session.finish(round: session.round, result: .failure)
+        #expect(session.phase == .over)
+        #expect(session.score == 1)
+        #expect(session.history.rounds.map(\.outcome) == [.win, .loss])
+        #expect(session.history.suddenDeathWins == 1)
+    }
+
+    @Test func aLossThatEmptiesTheBankStillEndsTheRun() {
+        let session = RunSession(config: RunConfig(startingTime: 5, recordsStats: false), seed: 15)
+        session.advance(by: session.config.readyDuration)
+        session.finish(round: session.round, result: .failure)
+        #expect(session.phase == .over)
+        #expect(!session.isSuddenDeath)
     }
 
     @Test func clockPausedDuringReadyBeatBetweenGames() {
@@ -83,10 +138,12 @@ struct RunSessionTests {
         #expect(session.history.bankSamples.last?.bank == 90)
     }
 
-    @Test func penaltyCanEndRun() {
+    @Test func aPenaltyThatEmptiesTheBankStartsSuddenDeath() {
         let session = playingSession(seed: 6)
         session.penalize(round: session.round, seconds: 100)
-        #expect(session.phase == .over)
+        #expect(session.isSuddenDeath)
+        #expect(session.phase == .playing)
+        #expect(session.timeRemaining == 0)
     }
 }
 
@@ -377,18 +434,21 @@ struct RunHistoryTests {
         ])
     }
 
-    @Test func runningOutMidGameRecordsATimeoutAndEndsAtZero() {
+    @Test func suddenDeathHoldsTheBankAtZeroWhilePlayTimeRuns() {
         let session = playingSession(seed: 23)
         play(session, seconds: 3, .success)
-        session.advance(by: 1000)
+        let bank = session.history.rounds[0].bankAfter
+        let extra = session.currentReward / 2
+        session.advance(by: bank + extra)
+        // Sudden death starts exactly when the bank hit zero.
+        #expect(session.history.suddenDeathStart.map { abs($0 - (3 + bank)) < 1e-9 } == true)
+        #expect(abs(session.history.playTime - (3 + bank + extra)) < 1e-9)
+        session.finish(round: session.round, result: .failure)
         #expect(session.phase == .over)
-        let last = session.history.rounds.last
-        #expect(session.history.rounds.count == 2)
-        #expect(last?.outcome == .timeout)
-        #expect(last?.bankAfter == 0)
-        // The history stops exactly when the bank hit zero.
-        #expect(abs(session.history.playTime - (3 + session.history.rounds[0].bankAfter)) < 1e-9)
-        #expect(session.history.bankSamples.last?.bank == 0)
+        #expect(session.history.rounds.last?.outcome == .loss)
+        #expect(abs(session.history.rounds.last!.seconds - (bank + extra)) < 1e-9)
+        let tail = session.history.bankSamples.suffix(2).map { [$0.playTime, $0.bank] }
+        #expect(tail.map { $0[1] } == [0, 0], "flat at zero through sudden death")
         #expect(session.history.bankSamples.last?.playTime == session.history.playTime)
     }
 

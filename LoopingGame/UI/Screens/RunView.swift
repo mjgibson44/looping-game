@@ -14,10 +14,11 @@ struct RunView: View {
     var body: some View {
         VStack(spacing: 0) {
             RunHUD(
-                timeRemaining: session.timeRemaining,
+                timeRemaining: session.isSuddenDeath ? session.suddenDeathTimeLeft : session.timeRemaining,
                 score: session.score,
                 flash: session.flash,
-                fullScale: session.config.maxBank,
+                fullScale: session.isSuddenDeath ? session.suddenDeathLimit : session.config.maxBank,
+                isSuddenDeath: session.isSuddenDeath,
                 onPause: session.phase == .over || session.isPaused ? nil : { session.pause() }
             )
 
@@ -36,7 +37,9 @@ struct RunView: View {
                         .transition(.opacity)
                 case .result(let result, let delta):
                     ResultCard(result: result, delta: delta, summary: session.lastRound,
-                               winsInARow: session.winsInARow, streakEvery: session.config.streakBonusEvery)
+                               winsInARow: session.isSuddenDeath ? nil : session.winsInARow,
+                               streakEvery: session.config.streakBonusEvery,
+                               isSuddenDeath: session.isSuddenDeath)
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                 case .tierUp(let tier):
                     TierUpCard(tier: tier)
@@ -70,6 +73,10 @@ struct RunView: View {
         .background(AppBackground())
         .onAppear { session.startClock() }
         .onDisappear { session.stopClock() }
+        .animation(.easeOut(duration: 0.2), value: session.isSuddenDeath)
+        .onChange(of: session.isSuddenDeath) { _, isSuddenDeath in
+            if isSuddenDeath { Haptics.warning() }
+        }
         .onChange(of: session.phase) { _, phase in
             switch phase {
             case .result(.success, _):
@@ -180,6 +187,8 @@ struct ResultCard: View {
     /// Wins in a row after this game; nil hides the streak pips (Practice).
     var winsInARow: Int?
     var streakEvery = 5
+    /// A sudden death win adds no time, so the card says "Sudden death" instead of "+0s".
+    var isSuddenDeath = false
 
     @State private var appeared = false
 
@@ -200,9 +209,9 @@ struct ResultCard: View {
                     .foregroundStyle(.white)
                     .scaleEffect(appeared ? 1 : 0.3)
             }
-            Text(String(format: "%+.0fs", delta))
+            Text(isSuddenDeath ? "Sudden death" : String(format: "%+.0fs", delta))
                 .font(.system(size: 40, weight: .heavy, design: .rounded))
-                .foregroundStyle(color)
+                .foregroundStyle(isSuddenDeath ? Theme.failure : color)
             if summary.gameBonus > 0 {
                 bonusLine("Bonus", seconds: summary.gameBonus, symbol: "star.fill")
             }
