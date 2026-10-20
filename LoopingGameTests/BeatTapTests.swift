@@ -86,11 +86,46 @@ struct BeatTapTests {
                 }
             }
             #expect(zip(c.notes, c.notes.dropFirst()).allSatisfy { $0.time <= $1.time }, "sorted by time")
-            // Every row, from the first to the last, has at least one tile.
+            // Two-tile rows are spread out: never back to back or alternating with single rows.
+            let doubles = byTime.filter { $0.value.count == 2 }.keys.sorted()
+            #expect(zip(doubles, doubles.dropFirst()).allSatisfy {
+                $1 - $0 >= Double(BeatTapGenerator.minRowsBetweenDoubles) * c.beat - 1e-9
+            }, "seed \(seed): doubles too close together")
+            // Tiles sit on the beat grid, with a tile on every row: no empty rows.
             let rows = Set(c.notes.map(\.time)).sorted()
-            #expect(zip(rows, rows.dropFirst()).allSatisfy { abs($1 - $0 - c.beat) < 1e-9 }, "seed \(seed): a row is empty")
+            #expect(rows.allSatisfy { time in
+                let slot = (time - c.firstBeat) / c.beat
+                return abs(slot - slot.rounded()) < 1e-6
+            })
+            #expect(zip(rows, rows.dropFirst()).allSatisfy { abs($1 - $0 - c.beat) < 1e-9 }, "seed \(seed): an empty row")
         }
         #expect(chords > 0)
+    }
+
+    @Test func scaleGoesUpAndBackDown() {
+        let up = (0..<16).map { BeatTapScale.pitch(root: 60, index: $0, descendingFirst: false) }
+        #expect(up == [60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60, 62])
+        let down = (0..<9).map { BeatTapScale.pitch(root: 60, index: $0, descendingFirst: true) }
+        #expect(down == [72, 71, 69, 67, 65, 64, 62, 60, 62])
+    }
+
+    /// The top tile of each row plays the next note of a major scale, one step from the row before.
+    @Test(arguments: tiers)
+    func tilesPlayAScale(tier: Tier) {
+        for seed in UInt64(0)..<100 {
+            let c = chart(seed: seed, tier: tier)
+            let melody = Dictionary(grouping: c.notes, by: \.time).sorted { $0.key < $1.key }.map { $0.value.map(\.pitch).max()! }
+            let matches = BeatTapScale.roots.contains { root in
+                [false, true].contains { descendingFirst in
+                    melody.indices.allSatisfy { melody[$0] == BeatTapScale.pitch(root: root, index: $0, descendingFirst: descendingFirst) }
+                }
+            }
+            #expect(matches, "seed \(seed)")
+            #expect(melody.allSatisfy { (60...79).contains($0) }, "C4 to G5")
+            for (_, group) in Dictionary(grouping: c.notes, by: \.time) where group.count == 2 {
+                #expect(group.map(\.pitch).max()! - group.map(\.pitch).min()! == 12, "the harmony is an octave below")
+            }
+        }
     }
 
     // MARK: - Model

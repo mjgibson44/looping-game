@@ -29,7 +29,7 @@ enum BricksTuning {
     static let columns = 8
     static let sideMargin = 0.3
     /// Top edge of the first brick row (leaves a lane above the bricks for the ball).
-    static let brickTop = 1.5
+    static let brickTop = 1.1
     static let brickHeight = 0.55
     static let brickGap = 0.12
 

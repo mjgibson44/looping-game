@@ -16,7 +16,7 @@ There are two ways to upload. Do the one-time setup first, then use either.
    - SKU: anything, e.g. `looping-game`
 4. **Game Center leaderboard.** In the app record → **Services** (or Features) → Game Center → Leaderboards → **+** → Classic Leaderboard:
    - Reference name: `Best streak`
-   - Leaderboard ID: `com.mgibson.loopinggame.streak` (must match `GameCenter.leaderboardID` in `LoopingGame/Core/Persistence/GameCenter.swift`)
+   - Leaderboard ID: `com.mgibson.loopinggame.streak.v3` (must match `GameCenter.leaderboardID` in `LoopingGame/Core/Persistence/GameCenter.swift`). The ID changes whenever the scoring changes enough to reset stats; the older `com.mgibson.loopinggame.streak` board can be hidden or deleted.
    - Score format: Integer, sort: High to Low, score range 0–1000
    - Add an English localization, e.g. name "Best streak", format "Integer".
    Then turn Game Center on for the version under App Store → the version page → Game Center. Testers need to be signed in to Game Center (Settings → Game Center) to see it; in the sandbox the leaderboard works before review.

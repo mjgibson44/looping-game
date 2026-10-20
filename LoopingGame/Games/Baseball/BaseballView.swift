@@ -20,11 +20,14 @@ struct BaseballView: View {
                     .aspectRatio(BaseballFrame.aspect, contentMode: .fit)
                     .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity)
+                    // The field takes what it needs first; the button fills the rest.
+                    .layoutPriority(1)
                 PressButton(
                     title: "Swing",
                     systemImage: "figure.baseball",
                     isEnabled: model.canSwing,
+                    fillsHeight: true,
                     onPress: { model.swing() }
                 )
             }

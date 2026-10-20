@@ -164,4 +164,38 @@ struct UnscrambleTests {
         model.tapTile(0)  // "n" starts neither word
         #expect(model.outcome == .lost && model.wrongSlot == 0)
     }
+
+    @Test func aLossRevealsTheWord() {
+        var model = UnscrambleModel(puzzle: puzzle(word: "planet"))
+        #expect(model.solution == nil)
+        spell("pl", in: &model)
+        let kept = Array(model.slots[0..<2])
+        let e = model.puzzle.letters.indices.first { model.puzzle.letters[$0] == "e" }!
+        model.tapTile(e)
+        #expect(model.solution == "planet")
+        #expect(!model.isRevealed)
+        model.revealAnswer()
+        #expect(model.isRevealed)
+        #expect(model.answer == "planet")
+        #expect(Array(model.slots[0..<2]) == kept, "the correct letters stay put")
+        #expect(Set(model.slots.compactMap { $0 }).count == 6, "every tile used once")
+        #expect(model.outcome == .lost, "showing the word doesn't change the result")
+    }
+
+    @Test func theRevealFollowsTheAnagramThePlayerStarted() {
+        let p = UnscramblePuzzle(word: "lemon", letters: Array("nolme"), accepted: ["lemon", "melon"])
+        var model = UnscrambleModel(puzzle: p)
+        spell("me", in: &model)
+        model.tapTile(0)  // "n" can't follow "me"
+        #expect(model.solution == "melon")
+        model.revealAnswer()
+        #expect(model.answer == "melon")
+    }
+
+    @Test func noRevealUnlessLost() {
+        var model = UnscrambleModel(puzzle: puzzle(word: "planet"))
+        spell("pla", in: &model)
+        model.revealAnswer()
+        #expect(!model.isRevealed && model.answer == "pla")
+    }
 }

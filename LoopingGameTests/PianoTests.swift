@@ -36,11 +36,12 @@ struct PianoTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { PianoGenerator.settings(for: $0) }
-        #expect(rows.map(\.keys) == [5, 6, 7, 8, 9, 10])
+        #expect(rows.map(\.keys) == [5, 6, 7, 7, 7, 7])
         #expect(rows.map(\.notes) == [4, 5, 6, 7, 8, 9])
         #expect(rows.map(\.noteDuration) == [0.55, 0.5, 0.45, 0.4, 0.37, 0.34])
         for row in rows {
             #expect(row.keys <= Sound.noteCount)
+            #expect(row.keys <= PianoGenerator.maxKeys)
         }
     }
 
@@ -65,7 +66,7 @@ struct PianoTests {
         for seed in UInt64(0)..<300 {
             seen.formUnion(puzzle(seed: seed, difficulty: 1).notes)
         }
-        #expect(seen == Set(0..<10))
+        #expect(seen == Set(0..<PianoGenerator.maxKeys))
     }
 
     @Test func listeningFitsInsideTheReward() {

@@ -19,15 +19,17 @@ struct TargetPracticeView: View {
                     .aspectRatio(TargetPracticeTuning.fieldWidth / TargetPracticeTuning.fieldHeight, contentMode: .fit)
                     .background(Theme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                    // The field takes what it needs first; the button fills the rest.
+                    .layoutPriority(1)
                 HStack(spacing: 12) {
                     shotsRemaining
                     powerMeter
                 }
-                Spacer(minLength: 0)
                 PressButton(
                     title: buttonTitle,
                     systemImage: buttonImage,
                     isEnabled: canTap,
+                    fillsHeight: true,
                     onPress: { model.tap() }
                 )
             }

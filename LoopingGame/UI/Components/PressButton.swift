@@ -2,16 +2,20 @@ import SwiftUI
 import UIKit
 
 /// Large game button that fires on touch-down (not release), so timing games feel precise.
-/// `onRelease` lets a button be held (e.g. Duck).
+/// `onRelease` lets a button be held (e.g. Duck). A game with a single button sets `fillsHeight`
+/// and gives its board a higher layout priority, so the button grows into any spare height.
 struct PressButton: View {
     let title: String
     var systemImage: String?
     var tint: Color = Theme.accent
     var isEnabled = true
+    var fillsHeight = false
     let onPress: () -> Void
     var onRelease: (() -> Void)?
 
     @State private var isPressed = false
+
+    static let minHeight: CGFloat = 64
 
     var body: some View {
         HStack(spacing: 8) {
@@ -20,7 +24,7 @@ struct PressButton: View {
         }
         .font(.system(.title3, design: .rounded).weight(.heavy))
         .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, minHeight: 64)
+        .frame(maxWidth: .infinity, minHeight: Self.minHeight, maxHeight: fillsHeight ? .infinity : nil)
         .background(
             RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
                 .fill(tint)

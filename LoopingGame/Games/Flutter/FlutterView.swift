@@ -38,11 +38,14 @@ struct FlutterView: View {
                         )
                 }
                 .miniGamePlayArea()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
+                // The board takes what it needs first; the button fills the rest.
+                .layoutPriority(1)
                 PressButton(
                     title: "Flap",
                     systemImage: "arrow.up",
                     isEnabled: model.outcome == .playing,
+                    fillsHeight: true,
                     onPress: { model.flap() }
                 )
             }

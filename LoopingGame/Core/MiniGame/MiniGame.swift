@@ -24,7 +24,6 @@ enum MiniGameID: String, CaseIterable, Identifiable, Hashable {
     case ski
     case bricks
     case unscramble
-    case reaction
     case flutter
     case echo
     case beatTap

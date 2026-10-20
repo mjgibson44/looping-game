@@ -23,7 +23,7 @@ struct RunSessionTests {
 
     @Test func successAddsRewardAndScore() {
         let session = playingSession(seed: 1)
-        let reward = session.current.reward
+        let reward = session.currentReward
         session.finish(round: session.round, result: .success)
         #expect(session.score == 1)
         #expect(session.timeRemaining == session.config.startingTime + reward)
@@ -34,7 +34,7 @@ struct RunSessionTests {
         let session = playingSession(seed: 2)
         session.finish(round: session.round, result: .failure)
         #expect(session.score == 0)
-        #expect(session.timeRemaining == session.config.startingTime - session.config.failurePenalty)
+        #expect(session.timeRemaining == session.config.startingTime - Tier.one.failurePenalty)
     }
 
     @Test func staleRoundIsIgnored() {
@@ -74,6 +74,15 @@ struct RunSessionTests {
         #expect(session.timeRemaining == banked)
     }
 
+    @Test func theBankIsCapped() {
+        let session = RunSession(config: RunConfig(startingTime: 85, maxBank: 90, recordsStats: false), seed: 12)
+        session.advance(by: session.config.readyDuration)
+        #expect(session.currentReward > 5)
+        session.finish(round: session.round, result: .success)
+        #expect(session.timeRemaining == 90)
+        #expect(session.history.bankSamples.last?.bank == 90)
+    }
+
     @Test func penaltyCanEndRun() {
         let session = playingSession(seed: 6)
         session.penalize(round: session.round, seconds: 100)
@@ -84,20 +93,38 @@ struct RunSessionTests {
 struct TierTests {
     @Test func thresholds() {
         #expect(Tier.forScore(0) == .one)
-        #expect(Tier.forScore(9) == .one)
-        #expect(Tier.forScore(10) == .two)
-        #expect(Tier.forScore(20) == .three)
-        #expect(Tier.forScore(39) == .three)
-        #expect(Tier.forScore(40) == .four)
-        #expect(Tier.forScore(80) == .five)
-        #expect(Tier.forScore(159) == .five)
-        #expect(Tier.forScore(160) == .six)
+        #expect(Tier.forScore(7) == .one)
+        #expect(Tier.forScore(8) == .two)
+        #expect(Tier.forScore(17) == .two)
+        #expect(Tier.forScore(18) == .three)
+        #expect(Tier.forScore(29) == .three)
+        #expect(Tier.forScore(30) == .four)
+        #expect(Tier.forScore(44) == .five)
+        #expect(Tier.forScore(59) == .five)
+        #expect(Tier.forScore(60) == .six)
+        #expect(Tier.forScore(500) == .six)
         for tier in Tier.allCases { #expect(Tier(difficulty: tier.difficulty) == tier) }
+    }
+
+    @Test func lossesCostMoreAndWinsPayLessAsTheTiersGoUp() {
+        let tiers = Tier.allCases
+        #expect(tiers.map(\.failurePenalty) == [8, 9, 10, 11, 12, 13])
+        for (easier, harder) in zip(tiers, tiers.dropFirst()) {
+            #expect(harder.rewardScale < easier.rewardScale)
+        }
+        #expect(Tier.one.reward(9) == 9)
+        #expect(Tier.six.reward(10) == 8)
+        // A fixed-length game lasts at most `reward - 3` seconds; a win still adds more than that.
+        for tier in tiers {
+            for game in MiniGameRegistry.all {
+                #expect(tier.reward(game.reward) > game.reward - 3, "\(game.title) at tier \(tier.rawValue)")
+            }
+        }
     }
 
     @Test func reachingANewTierShowsTheSplashWithTheClockPaused() {
         let session = RunSession(config: RunConfig(recordsStats: false), seed: 11)
-        for _ in 0..<10 {
+        for _ in 0..<8 {
             session.advance(by: session.config.readyDuration)
             session.finish(round: session.round, result: .success)
             session.advance(by: session.config.interstitialDuration + 0.01)
@@ -138,8 +165,9 @@ struct GameStatsTests {
 }
 
 struct BonusTests {
+    /// The bank cap is lifted so the bonuses can be counted.
     private func playingSession(seed: UInt64) -> RunSession {
-        let session = RunSession(config: RunConfig(recordsStats: false), seed: seed)
+        let session = RunSession(config: RunConfig(maxBank: 1000, recordsStats: false), seed: seed)
         session.advance(by: session.config.readyDuration)
         return session
     }
@@ -157,7 +185,7 @@ struct BonusTests {
         session.context().bonus(4)
         #expect(session.timeRemaining == start, "held until the game is won")
         #expect(session.phase == .playing)
-        let reward = session.current.reward
+        let reward = session.currentReward
         session.finish(round: session.round, result: .success)
         #expect(session.lastRound.gameBonus == 4)
         #expect(session.timeRemaining == start + 4 + reward)
@@ -169,7 +197,7 @@ struct BonusTests {
         session.context().bonus(4)
         session.finish(round: session.round, result: .failure)
         #expect(session.lastRound.gameBonus == 0)
-        #expect(session.timeRemaining == start - session.config.failurePenalty)
+        #expect(session.timeRemaining == start - Tier.one.failurePenalty)
     }
 
     @Test func bonusFromAStaleRoundIsIgnored() {
@@ -188,7 +216,7 @@ struct BonusTests {
         let seconds = session.config.streakBonusSeconds
         for _ in 0..<(every - 1) { win(session) }
         var before = session.timeRemaining
-        var reward = session.current.reward
+        var reward = session.currentReward
         session.finish(round: session.round, result: .success)
         #expect(session.lastRound.streakStep == every)
         #expect(session.timeRemaining == before + reward + seconds)
@@ -197,7 +225,7 @@ struct BonusTests {
 
         for _ in 0..<(every - 1) { win(session) }
         before = session.timeRemaining
-        reward = session.current.reward
+        reward = session.currentReward
         session.finish(round: session.round, result: .success)
         #expect(session.lastRound.streakStep == every * 2)
         #expect(session.timeRemaining == before + reward + 2 * seconds)  // stacks
@@ -336,7 +364,7 @@ struct RunHistoryTests {
     @Test func bankSamplesTraceTheTimeBank() {
         let session = playingSession(seed: 22)
         let start = session.config.startingTime
-        let reward = session.current.reward
+        let reward = session.currentReward
         play(session, seconds: 5, .success)
         session.advance(by: 2)
         session.penalize(round: session.round, seconds: 1)
@@ -375,14 +403,14 @@ struct RunHistoryTests {
 
     @Test func groupsGamesByTier() {
         let session = playingSession(seed: 25)
-        for _ in 0..<11 { play(session, seconds: 1, .success) }
+        for _ in 0..<9 { play(session, seconds: 1, .success) }
         let history = session.history
         #expect(history.tiersPlayed == [.one, .two])
-        #expect(history.rounds.filter { $0.tier == .one }.count == 10)
+        #expect(history.rounds.filter { $0.tier == .one }.count == 8)
         #expect(history.rounds.last?.tier == .two)
         #expect(history.tierStarts.map(\.tier) == [.two])
-        #expect(abs(history.tierStarts[0].playTime - 10) < 1e-9)
-        #expect(history.scoreMarks.map(\.score) == Array(0...11))
+        #expect(abs(history.tierStarts[0].playTime - 8) < 1e-9)
+        #expect(history.scoreMarks.map(\.score) == Array(0...9))
         #expect(history.scoreMarks[3].playTime == 3)
     }
 }

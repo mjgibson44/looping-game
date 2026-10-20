@@ -49,9 +49,9 @@ enum LedgesGenerator {
             /* tier 1 */ Settings(levels: 5, columns: 9, columnTime: 0.6, maxStep: 2, sameChance: 0.15),
             /* tier 2 */ Settings(levels: 5, columns: 10, columnTime: 0.56, maxStep: 2, sameChance: 0.15),
             /* tier 3 */ Settings(levels: 5, columns: 10, columnTime: 0.53, maxStep: 2, sameChance: 0.12),
-            /* tier 4 */ Settings(levels: 6, columns: 11, columnTime: 0.5, maxStep: 3, sameChance: 0.12),
-            /* tier 5 */ Settings(levels: 6, columns: 12, columnTime: 0.47, maxStep: 3, sameChance: 0.1),
-            /* tier 6 */ Settings(levels: 6, columns: 13, columnTime: 0.44, maxStep: 3, sameChance: 0.08)
+            /* tier 4 */ Settings(levels: 6, columns: 11, columnTime: 0.5, maxStep: 2, sameChance: 0.12),
+            /* tier 5 */ Settings(levels: 6, columns: 12, columnTime: 0.47, maxStep: 2, sameChance: 0.1),
+            /* tier 6 */ Settings(levels: 6, columns: 13, columnTime: 0.44, maxStep: 2, sameChance: 0.08)
         )
     }
 

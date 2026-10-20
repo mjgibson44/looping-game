@@ -18,13 +18,14 @@ struct StackerView: View {
 
     var body: some View {
         MiniGameScaffold(headline: "Stack to the top") {
-            VStack(spacing: 12) {
-                GeometryReader { proxy in
-                    let bezel = Self.bezel
-                    let cell = floor(min(
-                        (proxy.size.width - bezel * 2) / CGFloat(StackerPuzzle.columns),
-                        (proxy.size.height - bezel * 2 - Self.hintHeight - 8) / CGFloat(StackerPuzzle.rows)
-                    ))
+            // The board is as big as fits above a button of the minimum height; the button fills the rest.
+            GeometryReader { proxy in
+                let bezel = Self.bezel
+                let cell = floor(min(
+                    (proxy.size.width - bezel * 2) / CGFloat(StackerPuzzle.columns),
+                    (proxy.size.height - PressButton.minHeight - 12 - bezel * 2 - Self.hintHeight - 8) / CGFloat(StackerPuzzle.rows)
+                ))
+                VStack(spacing: 12) {
                     VStack(spacing: 8) {
                         board(cell: cell)
                             .frame(width: cell * CGFloat(StackerPuzzle.columns), height: cell * CGFloat(StackerPuzzle.rows))
@@ -33,10 +34,10 @@ struct StackerView: View {
                             .miniGamePlayArea()
                         perfectHint
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                }
-                PressButton(title: "Drop", isEnabled: model.outcome == .playing) {
-                    drop()
+                    .frame(width: proxy.size.width)
+                    PressButton(title: "Drop", isEnabled: model.outcome == .playing, fillsHeight: true) {
+                        drop()
+                    }
                 }
             }
         }

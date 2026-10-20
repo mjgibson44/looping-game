@@ -43,7 +43,6 @@ extension MiniGameID {
         case .ski: "figure.skiing.downhill"
         case .bricks: "rectangle.split.3x3.fill"
         case .unscramble: "textformat.abc"
-        case .reaction: "bolt.fill"
         case .flutter: "bird.fill"
         case .echo: "square.grid.2x2.fill"
         case .beatTap: "music.note"

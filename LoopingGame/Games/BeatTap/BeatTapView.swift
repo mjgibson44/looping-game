@@ -34,7 +34,7 @@ struct BeatTapView: View {
             }
         }
         .gameLoop(running: isPlaying) { dt in model.step(dt: dt) }
-        .onAppear { Sound.prepareTones(BeatTapChart.laneNotes) }
+        .onAppear { Sound.prepareTones(model.chart.pitches) }
         .onChange(of: model.misses) { _, _ in Haptics.thud() }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
@@ -63,7 +63,7 @@ struct BeatTapView: View {
         guard !isPaused else { return }
         switch model.tap(lane: lane, at: songTime) {
         case let .hit(index):
-            Sound.tone(midi: BeatTapChart.laneNotes[model.chart.notes[index].lane])
+            Sound.tone(midi: model.chart.notes[index].pitch)
         case .stray, .ignored:
             break  // a miss thuds via `misses`
         }
