@@ -66,20 +66,15 @@ struct BeatTapTests {
             #expect(abs(c.tileLength - settings.beat * BeatTapGenerator.tileFraction) < 1e-12)
             #expect(c.notes.count >= 7, "seed \(seed): only \(c.notes.count) notes")
             #expect(c.notes.first!.time - c.tileLength / 2 >= c.lookAhead, "the first tile starts above the lanes")
-            #expect(c.notes.filter(\.isGold).count == 1)
             for note in c.notes {
                 #expect((0..<BeatTapChart.laneCount).contains(note.lane))
             }
-            // At most two notes at once, in different lanes; the gold note is never in a chord.
+            // At most two notes at once, in different lanes.
             let byTime = Dictionary(grouping: c.notes, by: \.time)
             for group in byTime.values {
                 #expect(group.count <= 2)
                 #expect(Set(group.map(\.lane)).count == group.count)
-                if group.count == 2 {
-                    chords += 1
-                    let hasGold = group.contains { $0.isGold }
-                    #expect(!hasGold)
-                }
+                if group.count == 2 { chords += 1 }
             }
             // Same-lane tiles are far enough apart to tap twice, never touch, and leave room between
             // their tap areas.
@@ -107,7 +102,6 @@ struct BeatTapTests {
             play(&model)
             #expect(model.outcome == .won, "seed \(seed)")
             #expect(model.misses == 0)
-            #expect(model.goldHit)
             #expect(model.states.allSatisfy { $0 == .hit })
             #expect(model.time <= model.chart.endTime + 0.01)
         }

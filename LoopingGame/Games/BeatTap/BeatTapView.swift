@@ -63,9 +63,7 @@ struct BeatTapView: View {
         guard !isPaused else { return }
         switch model.tap(lane: lane, at: songTime) {
         case let .hit(index):
-            let note = model.chart.notes[index]
-            Sound.tone(midi: BeatTapChart.laneNotes[note.lane])
-            if note.isGold { ctx.bonus(BeatTapModel.bonusSeconds) }
+            Sound.tone(midi: BeatTapChart.laneNotes[model.chart.notes[index].lane])
         case .stray, .ignored:
             break  // a miss thuds via `misses`
         }
@@ -131,8 +129,6 @@ private final class BeatTapFieldView: UIView {
     private let tiles = CAShapeLayer()
     private let hits = CAShapeLayer()
     private let misses = CAShapeLayer()
-    private let gold = CAShapeLayer()
-    private let goldLabel = CATextLayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -145,8 +141,7 @@ private final class BeatTapFieldView: UIView {
         grid.fillColor = nil
         hits.opacity = 0.3
         misses.opacity = 0.7
-        goldLabel.alignmentMode = .center
-        for sublayer in [grid, tiles, hits, misses, gold, goldLabel] { content.addSublayer(sublayer) }
+        for sublayer in [grid, tiles, hits, misses] { content.addSublayer(sublayer) }
     }
 
     @available(*, unavailable)
@@ -222,8 +217,7 @@ private final class BeatTapFieldView: UIView {
             gridPath.addLine(to: CGPoint(x: bounds.width, y: lineY))
         }
 
-        let pending = CGMutablePath(), hit = CGMutablePath(), missed = CGMutablePath(), goldPath = CGMutablePath()
-        var goldRect: CGRect?
+        let pending = CGMutablePath(), hit = CGMutablePath(), missed = CGMutablePath()
         for (index, note) in chart.notes.enumerated() {
             let rect = tileRect(note)
             guard rect.maxY > layout.lanesTop, rect.minY < layout.lanesBottom + 1 else { continue }
@@ -232,9 +226,6 @@ private final class BeatTapFieldView: UIView {
                 addTile(rect, to: hit)
             case .missed:
                 if model.time - (model.judgedAt[index] ?? model.time) < 0.4 { addTile(rect, to: missed) }
-            case .pending where note.isGold:
-                addTile(rect, to: goldPath)
-                goldRect = rect
             case .pending:
                 addTile(rect, to: pending)
             }
@@ -244,32 +235,17 @@ private final class BeatTapFieldView: UIView {
         CATransaction.setDisableActions(true)
         content.frame = bounds
         clip.frame = layout.lanesArea
-        for shape in [grid, tiles, hits, misses, gold] { shape.frame = bounds }
+        for shape in [grid, tiles, hits, misses] { shape.frame = bounds }
         let traits = traitCollection
         func cg(_ color: Color) -> CGColor { UIColor(color).resolvedColor(with: traits).cgColor }
         grid.strokeColor = cg(Theme.mutedInk.opacity(0.3))
         tiles.fillColor = cg(Theme.accent)
         hits.fillColor = cg(Theme.accent)
         misses.fillColor = cg(Theme.failure)
-        gold.fillColor = cg(Theme.warning)
         grid.path = gridPath
         tiles.path = pending
         hits.path = hit
         misses.path = missed
-        gold.path = goldPath
-        if let goldRect {
-            let size = min(goldRect.width, goldRect.height) * 0.4
-            let base = UIFont.systemFont(ofSize: size, weight: .heavy)
-            let font = base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? base
-            goldLabel.string = NSAttributedString(string: "+\(Int(BeatTapModel.bonusSeconds))",
-                                                  attributes: [.font: font, .foregroundColor: UIColor.white])
-            goldLabel.contentsScale = traits.displayScale
-            goldLabel.frame = CGRect(x: goldRect.minX, y: goldRect.midY - font.lineHeight / 2,
-                                     width: goldRect.width, height: font.lineHeight)
-            goldLabel.isHidden = false
-        } else {
-            goldLabel.isHidden = true
-        }
         CATransaction.commit()
     }
 }
