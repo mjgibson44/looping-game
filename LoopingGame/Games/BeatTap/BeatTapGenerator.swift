@@ -32,43 +32,19 @@ struct BeatTapChart: Equatable {
     var pitches: [Int] { Array(Set(notes.map(\.pitch))).sorted() }
 }
 
-/// Well-known public domain tunes, one note per row of the beat grid. A note is a name and an
-/// octave ("C5", "D#5"); each "-" after it holds it for one more row, leaving that row empty.
-enum BeatTapSongs {
-    static let all: [String] = [
-        // Twinkle, Twinkle, Little Star
-        "C5 C5 G5 G5 A5 A5 G5- F5 F5 E5 E5 D5 D5 C5- G5 G5 F5 F5 E5 E5 D5- G5 G5 F5 F5 E5 E5 D5- "
-            + "C5 C5 G5 G5 A5 A5 G5- F5 F5 E5 E5 D5 D5 C5-",
-        // Ode to Joy
-        "E5 E5 F5 G5 G5 F5 E5 D5 C5 C5 D5 E5 E5 D5 D5- E5 E5 F5 G5 G5 F5 E5 D5 C5 C5 D5 E5 D5 C5 C5-",
-        // Mary Had a Little Lamb
-        "E5 D5 C5 D5 E5 E5 E5- D5 D5 D5- E5 G5 G5- E5 D5 C5 D5 E5 E5 E5 E5 D5 D5 E5 D5 C5-",
-        // Jingle Bells
-        "E5 E5 E5- E5 E5 E5- E5 G5 C5 D5 E5- F5 F5 F5 F5 F5 E5 E5 E5 E5 D5 D5 E5 D5- G5-",
-        // Happy Birthday
-        "G4 G4 A4 G4 C5 B4- G4 G4 A4 G4 D5 C5- G4 G4 G5 E5 C5 B4 A4- F5 F5 E5 C5 D5 C5-",
-        // Für Elise
-        "E5 D#5 E5 D#5 E5 B4 D5 C5 A4- C4 E4 A4 B4- E4 G#4 B4 C5- E4 E5 D#5 E5 D#5 E5 B4 D5 C5 A4- "
-            + "C4 E4 A4 B4- E4 C5 B4 A4-",
-        // London Bridge Is Falling Down
-        "G5 A5 G5 F5 E5 F5 G5- D5 E5 F5- E5 F5 G5- G5 A5 G5 F5 E5 F5 G5- D5- G5- E5 C5-",
-        // Old MacDonald Had a Farm
-        "G5 G5 G5 D5 E5 E5 D5- B5 B5 A5 A5 G5- D5 G5 G5 G5 D5 E5 E5 D5- B5 B5 A5 A5 G5-",
-    ]
+/// The tune the tiles play: a major scale, up to the octave and back down, over and over.
+enum BeatTapScale {
+    /// Semitones above the root of each step of a major scale, root to octave.
+    static let steps = [0, 2, 4, 5, 7, 9, 11, 12]
+    /// Roots the scale starts on, C4 to G4, so the top note stays at or below G5.
+    static let roots = 60...67
 
-    /// A tune as (MIDI pitch, rows it lasts).
-    static func notes(_ song: String) -> [(pitch: Int, rows: Int)] {
-        song.split(separator: " ").map { token in
-            let held = token.reversed().prefix { $0 == "-" }.count
-            let name = token.dropLast(held)
-            let letters: [Character: Int] = ["C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11]
-            let sharp = name.contains("#") ? 1 : 0
-            let octave = Int(String(name.last!))!
-            return (pitch: 12 * (octave + 1) + letters[name.first!]! + sharp, rows: 1 + held)
-        }
+    /// The `index`th note of the scale on `root`, going up first (or down from the octave first).
+    static func pitch(root: Int, index: Int, descendingFirst: Bool) -> Int {
+        let period = 2 * (steps.count - 1)
+        let i = (index + (descendingFirst ? steps.count - 1 : 0)) % period
+        return root + steps[i < steps.count ? i : period - i]
     }
-
-    static let parsed: [[(pitch: Int, rows: Int)]] = all.map { notes($0) }
 }
 
 enum BeatTapGenerator {
@@ -93,8 +69,6 @@ enum BeatTapGenerator {
     /// Two notes in the same lane are at least this far apart, so a lane is never hammered. A row
     /// never reuses a lane of the row before, so this is two beats of the fastest tier.
     static let minSameLaneGap: Double = 0.26
-    /// The octave-below harmony is left out under this pitch, where it would just rumble.
-    static let lowestHarmony = 48
 
     // MARK: - Tuning table (one row per difficulty tier)
 
@@ -119,9 +93,9 @@ enum BeatTapGenerator {
         settings(for: Tier(difficulty: difficulty))
     }
 
-    /// A random song from the start, one note per row (a held note leaves the rows after it empty),
-    /// looping if the round outlasts it. Each row's tile goes in a random lane the row before didn't
-    /// use. On higher tiers some notes add a second tile an octave below.
+    /// A major scale in a random key, one note on every row with no empty rows, going up and down
+    /// until the round ends. Each row's tile goes in a random lane the row before didn't use. Some
+    /// rows add a second tile an octave below, more on higher tiers.
     static func make(difficulty: Double, rng: inout SeededRNG) -> BeatTapChart {
         let s = settings(difficulty: difficulty)
         let tileLength = s.beat * tileFraction
@@ -129,25 +103,22 @@ enum BeatTapGenerator {
         let firstTime = leadIn + s.lookAhead + tileLength / 2
         let lastTime = songLength - finishDelay - tileLength / 2
         let slotCount = Int(((lastTime - firstTime) / s.beat).rounded(.down)) + 1
-        let song = BeatTapSongs.parsed[Int.random(in: 0..<BeatTapSongs.parsed.count, using: &rng)]
+        let root = Int.random(in: BeatTapScale.roots, using: &rng)
+        let descendingFirst = rng.chance(0.5)
 
         var notes: [BeatTapNote] = []
         var previousLanes: [Int] = []
-        var slot = 0
-        var index = 0
-        while slot < slotCount {
-            let note = song[index % song.count]
+        for slot in 0..<slotCount {
+            let pitch = BeatTapScale.pitch(root: root, index: slot, descendingFirst: descendingFirst)
             let time = firstTime + Double(slot) * s.beat
             var free = (0..<BeatTapChart.laneCount).filter { !previousLanes.contains($0) }.shuffled(using: &rng)
             var lanes = [free.removeFirst()]
-            notes.append(BeatTapNote(time: time, lane: lanes[0], pitch: note.pitch))
-            if slot > 0, note.pitch - 12 >= lowestHarmony, rng.chance(s.chordChance) {
+            notes.append(BeatTapNote(time: time, lane: lanes[0], pitch: pitch))
+            if slot > 0, rng.chance(s.chordChance) {
                 lanes.append(free.removeFirst())
-                notes.append(BeatTapNote(time: time, lane: lanes[1], pitch: note.pitch - 12))
+                notes.append(BeatTapNote(time: time, lane: lanes[1], pitch: pitch - 12))
             }
             previousLanes = lanes
-            slot += note.rows
-            index += 1
         }
         notes.sort { ($0.time, $0.lane) < ($1.time, $1.lane) }
         return BeatTapChart(notes: notes, lookAhead: s.lookAhead, tileLength: tileLength, hearts: s.hearts,
