@@ -8,7 +8,7 @@ enum Tier: Int, CaseIterable, Comparable, Identifiable {
     var id: Int { rawValue }
 
     /// Streak (wins in this run) needed to reach each tier.
-    static let thresholds: [Tier: Int] = [.one: 0, .two: 10, .three: 20, .four: 40, .five: 80, .six: 160]
+    static let thresholds: [Tier: Int] = [.one: 0, .two: 8, .three: 16, .four: 24, .five: 32, .six: 40]
 
     static func forScore(_ score: Int) -> Tier {
         allCases.last { score >= thresholds[$0]! } ?? .one
@@ -25,6 +25,16 @@ enum Tier: Int, CaseIterable, Comparable, Identifiable {
         case .six: 1.0
         }
     }
+
+    /// Seconds a loss costs. It grows with the tier so a run at the top tiers ends sooner.
+    var failurePenalty: TimeInterval { pick(8, 9, 10, 11, 12, 13) }
+
+    /// Share of a game's reward a win pays at this tier. It never drops below 0.8, so a fixed-length
+    /// game (at most `reward - 3` seconds long) still adds more time than it took.
+    var rewardScale: Double { pick(1, 0.96, 0.92, 0.88, 0.84, 0.8) }
+
+    /// What a win of a game with this base reward adds at this tier, in whole seconds.
+    func reward(_ base: TimeInterval) -> TimeInterval { (base * rewardScale).rounded() }
 
     /// The tier a 0...1 difficulty falls in (inverse of `difficulty`).
     init(difficulty: Double) {

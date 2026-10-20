@@ -19,12 +19,13 @@ struct TetrisPlacementView: View {
 
     var body: some View {
         MiniGameScaffold(headline: "Clear \(model.puzzle.requiredLines) lines") {
-            VStack(spacing: 12) {
-                GeometryReader { proxy in
-                    let cell = floor(min(
-                        (proxy.size.width - Self.queueSpacing) / (CGFloat(TetrisPuzzle.width) + Self.queueColumns),
-                        (proxy.size.height - Self.progressHeight - 12) / CGFloat(TetrisPuzzle.height)
-                    ))
+            // The board is as big as fits above a button of the minimum height; the button fills the rest.
+            GeometryReader { proxy in
+                let cell = floor(min(
+                    (proxy.size.width - Self.queueSpacing) / (CGFloat(TetrisPuzzle.width) + Self.queueColumns),
+                    (proxy.size.height - PressButton.minHeight - 12 - Self.progressHeight - 12) / CGFloat(TetrisPuzzle.height)
+                ))
+                VStack(spacing: 12) {
                     VStack(spacing: 12) {
                         linesProgress
                             .miniGamePlayArea()
@@ -35,10 +36,11 @@ struct TetrisPlacementView: View {
                                 .frame(width: cell * Self.queueColumns, height: cell * CGFloat(TetrisPuzzle.height))
                         }
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                }
-                PressButton(title: "Drop", isEnabled: model.outcome == .playing && model.phase == .aiming) {
-                    model.drop()
+                    .frame(width: proxy.size.width)
+                    PressButton(title: "Drop", isEnabled: model.outcome == .playing && model.phase == .aiming,
+                                fillsHeight: true) {
+                        model.drop()
+                    }
                 }
             }
         }

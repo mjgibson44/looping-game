@@ -17,7 +17,7 @@ struct RunView: View {
                 timeRemaining: session.timeRemaining,
                 score: session.score,
                 flash: session.flash,
-                fullScale: session.config.startingTime,
+                fullScale: session.config.maxBank,
                 onPause: session.phase == .over || session.isPaused ? nil : { session.pause() }
             )
 

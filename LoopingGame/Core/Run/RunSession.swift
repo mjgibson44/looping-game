@@ -3,9 +3,9 @@ import Observation
 
 struct RunConfig {
     var startingTime: TimeInterval = 60
-    /// A loss costs more than an honest attempt at a game you're weak at usually does, so failing
-    /// on purpose to skip a game never pays.
-    var failurePenalty: TimeInterval = 8
+    /// The bank never holds more than this, so a strong start can't bank a cushion that lasts for
+    /// ages. The HUD bar is full at this many seconds.
+    var maxBank: TimeInterval = 90
     var interstitialDuration: TimeInterval = 0.6
     /// The next game is shown frozen for this long before it starts. The clock is paused.
     var readyDuration: TimeInterval = 0.8
@@ -102,6 +102,11 @@ final class RunSession {
 
     var difficulty: Double { DifficultyCurve.difficulty(forScore: score) }
     var tier: Tier { Tier.forScore(score) }
+    /// What winning the current game adds: its reward, scaled down by the tier.
+    var currentReward: TimeInterval { tier.reward(current.reward) }
+    /// What losing the current game costs. A loss costs more than an honest attempt at a game you're
+    /// weak at usually does, so failing on purpose to skip a game never pays; it grows with the tier.
+    var currentPenalty: TimeInterval { tier.failurePenalty }
 
     /// Context for the current round. Calls from a stale round are ignored.
     func context() -> MiniGameContext {
@@ -198,11 +203,11 @@ final class RunSession {
         var summary = RoundSummary()
         switch result {
         case .success:
+            delta = currentReward
             let before = tier
             score += 1
             winsInARow += 1
             if tier > before { pendingTierUp = tier }
-            delta = current.reward
             summary.gameBonus = currentGameBonus
             if config.streakBonusEvery > 0, winsInARow % config.streakBonusEvery == 0 {
                 summary.streakStep = winsInARow
@@ -210,11 +215,11 @@ final class RunSession {
             }
         case .failure:
             winsInARow = 0
-            delta = -config.failurePenalty
+            delta = -currentPenalty
         }
         lastRound = summary
         let bankBefore = timeRemaining
-        timeRemaining += delta + summary.gameBonus + summary.streakBonus
+        timeRemaining = min(config.maxBank, timeRemaining + delta + summary.gameBonus + summary.streakBonus)
         history.recordJump(from: bankBefore, to: max(0, timeRemaining))
         recordRound(outcome, tier: tierPlayed)
         if timeRemaining <= 0 {
