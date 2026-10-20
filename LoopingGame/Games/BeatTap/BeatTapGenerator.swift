@@ -83,12 +83,12 @@ enum BeatTapGenerator {
         // One heart everywhere: any miss (a stray tap or a tile let through) loses.
         //               beat  chords  scroll  hearts
         tier.pick(
-            /* tier 1 */ Settings(beat: 0.26, chordChance: 0.08, lookAhead: 1.06, hearts: 1),
-            /* tier 2 */ Settings(beat: 0.24, chordChance: 0.12, lookAhead: 1.0, hearts: 1),
+            /* tier 1 */ Settings(beat: 0.24, chordChance: 0.1, lookAhead: 1.0, hearts: 1),
+            /* tier 2 */ Settings(beat: 0.22, chordChance: 0.13, lookAhead: 0.92, hearts: 1),
             /* tier 3 */ Settings(beat: 0.18, chordChance: 0.16, lookAhead: 0.76, hearts: 1),
-            /* tier 4 */ Settings(beat: 0.17, chordChance: 0.18, lookAhead: 0.72, hearts: 1),
-            /* tier 5 */ Settings(beat: 0.16, chordChance: 0.2, lookAhead: 0.68, hearts: 1),
-            /* tier 6 */ Settings(beat: 0.15, chordChance: 0.22, lookAhead: 0.64, hearts: 1)
+            /* tier 4 */ Settings(beat: 0.175, chordChance: 0.17, lookAhead: 0.74, hearts: 1),
+            /* tier 5 */ Settings(beat: 0.165, chordChance: 0.18, lookAhead: 0.71, hearts: 1),
+            /* tier 6 */ Settings(beat: 0.155, chordChance: 0.19, lookAhead: 0.68, hearts: 1)
         )
     }
 
