@@ -7,8 +7,9 @@ enum Tier: Int, CaseIterable, Comparable, Identifiable {
 
     var id: Int { rawValue }
 
-    /// Streak (wins in this run) needed to reach each tier.
-    static let thresholds: [Tier: Int] = [.one: 0, .two: 8, .three: 16, .four: 24, .five: 32, .six: 40]
+    /// Wins in this run needed to reach each tier. The gaps start at 8 and grow by 2 a tier
+    /// (8, 10, 12, 14, 16).
+    static let thresholds: [Tier: Int] = [.one: 0, .two: 8, .three: 18, .four: 30, .five: 44, .six: 60]
 
     static func forScore(_ score: Int) -> Tier {
         allCases.last { score >= thresholds[$0]! } ?? .one
