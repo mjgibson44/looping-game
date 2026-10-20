@@ -35,7 +35,7 @@ struct LedgesTests {
             #expect(harder.levels >= easier.levels)
             #expect(harder.maxStep >= easier.maxStep)
         }
-        #expect(rows.map(\.maxStep) == [2, 2, 2, 3, 3, 3])
+        #expect(rows.allSatisfy { $0.maxStep == 2 }, "a column is never more than 2 levels from the next")
     }
 
     @Test(arguments: tiers)

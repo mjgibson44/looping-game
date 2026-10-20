@@ -68,24 +68,24 @@ enum BeatTapGenerator {
     static let leadIn: Double = 0.3
     /// Two notes in the same lane are at least this far apart, so a lane is never hammered. A row
     /// never reuses a lane of the row before, so this is two beats of the fastest tier.
-    static let minSameLaneGap: Double = 0.26
+    static let minSameLaneGap: Double = 0.3
 
     // MARK: - Tuning table (one row per difficulty tier)
 
     /// Per-tier settings. Edit here to tune.
     static func settings(for tier: Tier) -> Settings {
         // A row is `beat / lookAhead` of the lane tall (about a quarter); `lookAhead` is the time a
-        // tile takes to cross the lanes. From tier 3 both drop sharply: more tiles a second, and
-        // they scroll faster.
+        // tile takes to cross the lanes. Both drop sharply at tier 3 (more tiles a second, and they
+        // scroll faster), then ease up gently through tier 6.
         // One heart everywhere: any miss (a stray tap or a tile let through) loses.
         //               beat  chords  scroll  hearts
         tier.pick(
             /* tier 1 */ Settings(beat: 0.26, chordChance: 0.08, lookAhead: 1.06, hearts: 1),
             /* tier 2 */ Settings(beat: 0.24, chordChance: 0.12, lookAhead: 1.0, hearts: 1),
             /* tier 3 */ Settings(beat: 0.18, chordChance: 0.16, lookAhead: 0.76, hearts: 1),
-            /* tier 4 */ Settings(beat: 0.16, chordChance: 0.2, lookAhead: 0.68, hearts: 1),
-            /* tier 5 */ Settings(beat: 0.145, chordChance: 0.25, lookAhead: 0.62, hearts: 1),
-            /* tier 6 */ Settings(beat: 0.13, chordChance: 0.3, lookAhead: 0.56, hearts: 1)
+            /* tier 4 */ Settings(beat: 0.17, chordChance: 0.18, lookAhead: 0.72, hearts: 1),
+            /* tier 5 */ Settings(beat: 0.16, chordChance: 0.2, lookAhead: 0.68, hearts: 1),
+            /* tier 6 */ Settings(beat: 0.15, chordChance: 0.22, lookAhead: 0.64, hearts: 1)
         )
     }
 
