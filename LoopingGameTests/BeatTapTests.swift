@@ -34,8 +34,10 @@ struct BeatTapTests {
             #expect(harder.beat < easier.beat)
             #expect(harder.lookAhead < easier.lookAhead)
             #expect(harder.hearts <= easier.hearts)
+            #expect(harder.chordChance >= easier.chordChance)
         }
         #expect(rows.map(\.hearts) == [1, 1, 1, 1, 1, 1], "no mistakes allowed")
+        #expect(rows.allSatisfy { $0.chordChance > 0 }, "two-tile rows at every tier")
     }
 
     @Test func songFitsInsideTheReward() {
@@ -57,6 +59,7 @@ struct BeatTapTests {
     @Test(arguments: tiers)
     func chartsArePlayable(tier: Tier) {
         let settings = BeatTapGenerator.settings(for: tier)
+        var chords = 0
         for seed in UInt64(0)..<300 {
             let c = chart(seed: seed, tier: tier)
             #expect(c.lookAhead == settings.lookAhead && c.hearts == settings.hearts)
@@ -66,7 +69,13 @@ struct BeatTapTests {
             for note in c.notes {
                 #expect((0..<BeatTapChart.laneCount).contains(note.lane))
             }
-            #expect(Set(c.notes.map(\.time)).count == c.notes.count, "seed \(seed): one tile per row")
+            // At most two notes at once, in different lanes.
+            let byTime = Dictionary(grouping: c.notes, by: \.time)
+            for group in byTime.values {
+                #expect(group.count <= 2)
+                #expect(Set(group.map(\.lane)).count == group.count)
+                if group.count == 2 { chords += 1 }
+            }
             // Same-lane tiles are far enough apart to tap twice, never touch, and leave room between
             // their tap areas.
             for lane in 0..<BeatTapChart.laneCount {
@@ -77,6 +86,11 @@ struct BeatTapTests {
                 }
             }
             #expect(zip(c.notes, c.notes.dropFirst()).allSatisfy { $0.time <= $1.time }, "sorted by time")
+            // Two-tile rows are spread out: never back to back or alternating with single rows.
+            let doubles = byTime.filter { $0.value.count == 2 }.keys.sorted()
+            #expect(zip(doubles, doubles.dropFirst()).allSatisfy {
+                $1 - $0 >= Double(BeatTapGenerator.minRowsBetweenDoubles) * c.beat - 1e-9
+            }, "seed \(seed): doubles too close together")
             // Tiles sit on the beat grid, with a tile on every row: no empty rows.
             let rows = Set(c.notes.map(\.time)).sorted()
             #expect(rows.allSatisfy { time in
@@ -85,6 +99,7 @@ struct BeatTapTests {
             })
             #expect(zip(rows, rows.dropFirst()).allSatisfy { abs($1 - $0 - c.beat) < 1e-9 }, "seed \(seed): an empty row")
         }
+        #expect(chords > 0)
     }
 
     @Test func scaleGoesUpAndBackDown() {
@@ -94,12 +109,12 @@ struct BeatTapTests {
         #expect(down == [72, 71, 69, 67, 65, 64, 62, 60, 62])
     }
 
-    /// Each tile plays the next note of a major scale, one step from the tile before.
+    /// The top tile of each row plays the next note of a major scale, one step from the row before.
     @Test(arguments: tiers)
     func tilesPlayAScale(tier: Tier) {
         for seed in UInt64(0)..<100 {
             let c = chart(seed: seed, tier: tier)
-            let melody = c.notes.map(\.pitch)
+            let melody = Dictionary(grouping: c.notes, by: \.time).sorted { $0.key < $1.key }.map { $0.value.map(\.pitch).max()! }
             let matches = BeatTapScale.roots.contains { root in
                 [false, true].contains { descendingFirst in
                     melody.indices.allSatisfy { melody[$0] == BeatTapScale.pitch(root: root, index: $0, descendingFirst: descendingFirst) }
@@ -107,6 +122,9 @@ struct BeatTapTests {
             }
             #expect(matches, "seed \(seed)")
             #expect(melody.allSatisfy { (60...79).contains($0) }, "C4 to G5")
+            for (_, group) in Dictionary(grouping: c.notes, by: \.time) where group.count == 2 {
+                #expect(group.map(\.pitch).max()! - group.map(\.pitch).min()! == 12, "the harmony is an octave below")
+            }
         }
     }
 

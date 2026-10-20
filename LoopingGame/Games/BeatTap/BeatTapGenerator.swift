@@ -51,6 +51,8 @@ enum BeatTapGenerator {
     struct Settings: Equatable {
         /// Seconds between rows.
         let beat: Double
+        /// Chance that a note adds a second tile, an octave below.
+        let chordChance: Double
         let lookAhead: Double
         let hearts: Int
     }
@@ -67,6 +69,9 @@ enum BeatTapGenerator {
     /// Two notes in the same lane are at least this far apart, so a lane is never hammered. A row
     /// never reuses a lane of the row before, so this is two beats of the fastest tier.
     static let minSameLaneGap: Double = 0.3
+    /// Two-tile rows are at least this many rows apart (three single rows between them), so the
+    /// fast tiers never string them back to back or alternate them with singles.
+    static let minRowsBetweenDoubles = 4
 
     // MARK: - Tuning table (one row per difficulty tier)
 
@@ -76,14 +81,14 @@ enum BeatTapGenerator {
         // tile takes to cross the lanes. Both drop sharply at tier 3 (more tiles a second, and they
         // scroll faster), then ease up gently through tier 6.
         // One heart everywhere: any miss (a stray tap or a tile let through) loses.
-        //               beat  scroll  hearts
+        //               beat  chords  scroll  hearts
         tier.pick(
-            /* tier 1 */ Settings(beat: 0.26, lookAhead: 1.06, hearts: 1),
-            /* tier 2 */ Settings(beat: 0.24, lookAhead: 1.0, hearts: 1),
-            /* tier 3 */ Settings(beat: 0.18, lookAhead: 0.76, hearts: 1),
-            /* tier 4 */ Settings(beat: 0.17, lookAhead: 0.72, hearts: 1),
-            /* tier 5 */ Settings(beat: 0.16, lookAhead: 0.68, hearts: 1),
-            /* tier 6 */ Settings(beat: 0.15, lookAhead: 0.64, hearts: 1)
+            /* tier 1 */ Settings(beat: 0.26, chordChance: 0.08, lookAhead: 1.06, hearts: 1),
+            /* tier 2 */ Settings(beat: 0.24, chordChance: 0.12, lookAhead: 1.0, hearts: 1),
+            /* tier 3 */ Settings(beat: 0.18, chordChance: 0.16, lookAhead: 0.76, hearts: 1),
+            /* tier 4 */ Settings(beat: 0.17, chordChance: 0.18, lookAhead: 0.72, hearts: 1),
+            /* tier 5 */ Settings(beat: 0.16, chordChance: 0.2, lookAhead: 0.68, hearts: 1),
+            /* tier 6 */ Settings(beat: 0.15, chordChance: 0.22, lookAhead: 0.64, hearts: 1)
         )
     }
 
@@ -92,7 +97,8 @@ enum BeatTapGenerator {
     }
 
     /// A major scale in a random key, one note on every row with no empty rows, going up and down
-    /// until the round ends. Each row has exactly one tile, in a random lane the row before didn't use.
+    /// until the round ends. Each row's tile goes in a random lane the row before didn't use. Some
+    /// rows add a second tile an octave below, more on higher tiers, but never close together.
     static func make(difficulty: Double, rng: inout SeededRNG) -> BeatTapChart {
         let s = settings(difficulty: difficulty)
         let tileLength = s.beat * tileFraction
@@ -104,15 +110,22 @@ enum BeatTapGenerator {
         let descendingFirst = rng.chance(0.5)
 
         var notes: [BeatTapNote] = []
-        var previousLane: Int?
+        var previousLanes: [Int] = []
+        var lastDouble = -minRowsBetweenDoubles
         for slot in 0..<slotCount {
             let pitch = BeatTapScale.pitch(root: root, index: slot, descendingFirst: descendingFirst)
             let time = firstTime + Double(slot) * s.beat
-            let free = (0..<BeatTapChart.laneCount).filter { $0 != previousLane }
-            let lane = free[Int.random(in: 0..<free.count, using: &rng)]
-            notes.append(BeatTapNote(time: time, lane: lane, pitch: pitch))
-            previousLane = lane
+            var free = (0..<BeatTapChart.laneCount).filter { !previousLanes.contains($0) }.shuffled(using: &rng)
+            var lanes = [free.removeFirst()]
+            notes.append(BeatTapNote(time: time, lane: lanes[0], pitch: pitch))
+            if slot > 0, slot - lastDouble >= minRowsBetweenDoubles, rng.chance(s.chordChance) {
+                lastDouble = slot
+                lanes.append(free.removeFirst())
+                notes.append(BeatTapNote(time: time, lane: lanes[1], pitch: pitch - 12))
+            }
+            previousLanes = lanes
         }
+        notes.sort { ($0.time, $0.lane) < ($1.time, $1.lane) }
         return BeatTapChart(notes: notes, lookAhead: s.lookAhead, tileLength: tileLength, hearts: s.hearts,
                             beat: s.beat, firstBeat: firstTime)
     }
