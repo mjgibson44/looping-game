@@ -16,6 +16,9 @@ struct PressButton: View {
     @State private var isPressed = false
 
     static let minHeight: CGFloat = 64
+    /// A row of buttons the whole game is played on (Road Crossing, Ledges). They pass `fillsHeight`
+    /// and the row is framed to this height.
+    static let controlRowHeight: CGFloat = 88
 
     var body: some View {
         HStack(spacing: 8) {

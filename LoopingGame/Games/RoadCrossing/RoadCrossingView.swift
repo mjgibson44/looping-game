@@ -30,6 +30,7 @@ struct RoadCrossingView: View {
                     moveButton(.forward, label: "Hop", symbol: "arrow.up")
                     moveButton(.right, label: "Right", symbol: "arrow.right")
                 }
+                .frame(height: PressButton.controlRowHeight)
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
@@ -44,6 +45,7 @@ struct RoadCrossingView: View {
             title: label,
             systemImage: symbol,
             isEnabled: model.outcome == .playing,
+            fillsHeight: true,
             onPress: { model.move(move) }
         )
         .accessibilityLabel(label)
