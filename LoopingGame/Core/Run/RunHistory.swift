@@ -33,6 +33,8 @@ struct RunHistory: Equatable {
     private(set) var rounds: [Round] = []
     private(set) var bankSamples: [BankSample]
     private(set) var playTime: TimeInterval = 0
+    /// Play time when the bank ran out mid-game and sudden death began; nil if it never did.
+    private(set) var suddenDeathStart: TimeInterval?
 
     init(startingBank: TimeInterval) {
         bankSamples = [BankSample(id: 0, playTime: 0, bank: startingBank)]
@@ -58,7 +60,21 @@ struct RunHistory: Equatable {
         ))
     }
 
-    /// The bank hit zero.
+    /// The bank ran out mid-game. It stays at zero from here.
+    mutating func startSuddenDeath() {
+        guard suddenDeathStart == nil else { return }
+        suddenDeathStart = playTime
+        if let last = bankSamples.last, last.playTime == playTime, last.bank == 0 { return }
+        addSample(bank: 0)
+    }
+
+    /// Games won after sudden death began.
+    var suddenDeathWins: Int {
+        guard let suddenDeathStart else { return 0 }
+        return rounds.filter { $0.outcome == .win && $0.endedAt >= suddenDeathStart }.count
+    }
+
+    /// The run ended.
     mutating func end() {
         if let last = bankSamples.last, last.playTime == playTime, last.bank == 0 { return }
         addSample(bank: 0)

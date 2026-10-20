@@ -16,7 +16,8 @@ struct LoopingGameApp: App {
 struct RootView: View {
     private enum Screen { case home, run, practice }
 
-    /// Debug builds accept `-pool <id,id,...>` to run only some games (handy for testing one game in a real run).
+    /// Debug builds accept `-pool <id,id,...>` to run only some games (handy for testing one game in a real run),
+    /// and `-startingTime <seconds>` to start with a smaller bank (handy for reaching sudden death).
     static var runConfig: RunConfig {
         var config = RunConfig()
         #if DEBUG
@@ -24,6 +25,10 @@ struct RootView: View {
         if let index = arguments.firstIndex(of: "-pool"), index + 1 < arguments.count {
             let ids = arguments[index + 1].split(separator: ",").compactMap { MiniGameID(rawValue: String($0)) }
             if !ids.isEmpty { config.pool = ids }
+        }
+        if let index = arguments.firstIndex(of: "-startingTime"), index + 1 < arguments.count,
+           let seconds = TimeInterval(arguments[index + 1]) {
+            config.startingTime = seconds
         }
         #endif
         return config
