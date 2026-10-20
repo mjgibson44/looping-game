@@ -5,12 +5,15 @@ import UIKit
 /// the player is signed in, so the game works the same without Game Center.
 ///
 /// The leaderboard must exist in App Store Connect (app → Services → Game Center → Leaderboards)
-/// with the ID below, as a "Classic" leaderboard, "High score first", integer format.
+/// with the ID below, as a "Classic" leaderboard, "High score first", integer format. Game Center
+/// scores can't be wiped from the app, so a rules change that resets stats (`StatsMigration`) moves
+/// to a new leaderboard ID.
 @Observable
 final class GameCenter {
     static let shared = GameCenter()
 
-    static let leaderboardID = "com.mgibson.loopinggame.streak"
+    /// v3 goes with `StatsMigration.current` 3 (the plain `...streak` board holds the old, longer runs).
+    static let leaderboardID = "com.mgibson.loopinggame.streak.v3"
 
     private(set) var isAuthenticated = false
     private var didStart = false

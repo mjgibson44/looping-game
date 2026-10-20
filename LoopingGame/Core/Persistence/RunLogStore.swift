@@ -46,7 +46,9 @@ enum RunLogStore {
 enum StatsMigration {
     private static let versionKey = "statsVersion"
     /// Version 2: six tiers and retuned games, so every stat starts again.
-    static let current = 2
+    /// Version 3: a capped bank, sooner tiers and tier-scaled rewards and losses make runs much
+    /// shorter, so old scores no longer compare.
+    static let current = 3
 
     static func run() {
         let defaults = UserDefaults.standard
