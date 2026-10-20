@@ -91,11 +91,43 @@ struct BeatTapTests {
                 }
             }
             #expect(zip(c.notes, c.notes.dropFirst()).allSatisfy { $0.time <= $1.time }, "sorted by time")
-            // Every row, from the first to the last, has at least one tile.
+            // Tiles sit on the beat grid, and a held note leaves at most one row empty.
             let rows = Set(c.notes.map(\.time)).sorted()
-            #expect(zip(rows, rows.dropFirst()).allSatisfy { abs($1 - $0 - c.beat) < 1e-9 }, "seed \(seed): a row is empty")
+            #expect(rows.allSatisfy { time in
+                let slot = (time - c.firstBeat) / c.beat
+                return abs(slot - slot.rounded()) < 1e-6
+            })
+            #expect(zip(rows, rows.dropFirst()).allSatisfy { $1 - $0 <= 2 * c.beat + 1e-9 }, "seed \(seed): a long gap")
         }
         #expect(chords > 0)
+    }
+
+    @Test func songsParse() {
+        #expect(BeatTapSongs.all.count >= 6)
+        for song in BeatTapSongs.parsed {
+            #expect(song.count >= 20)
+            #expect(song.allSatisfy { (60...84).contains($0.pitch) }, "C4 to C6")
+            #expect(song.allSatisfy { (1...2).contains($0.rows) })
+        }
+        let sample = BeatTapSongs.notes("C5 C5 G5- D#5")
+        #expect(sample.map(\.pitch) == [72, 72, 79, 75])
+        #expect(sample.map(\.rows) == [1, 1, 2, 1])
+    }
+
+    /// The top tile of each row plays the next note of one of the songs, from its start.
+    @Test(arguments: tiers)
+    func tilesPlayASong(tier: Tier) {
+        for seed in UInt64(0)..<100 {
+            let c = chart(seed: seed, tier: tier)
+            let melody = Dictionary(grouping: c.notes, by: \.time).sorted { $0.key < $1.key }.map { $0.value.map(\.pitch).max()! }
+            let matches = BeatTapSongs.parsed.contains { song in
+                melody.indices.allSatisfy { melody[$0] == song[$0 % song.count].pitch }
+            }
+            #expect(matches, "seed \(seed)")
+            for (_, group) in Dictionary(grouping: c.notes, by: \.time) where group.count == 2 {
+                #expect(group.map(\.pitch).max()! - group.map(\.pitch).min()! == 12, "the harmony is an octave below")
+            }
+        }
     }
 
     // MARK: - Model

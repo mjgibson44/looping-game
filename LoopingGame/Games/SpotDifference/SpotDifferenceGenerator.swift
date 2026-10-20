@@ -38,7 +38,7 @@ enum SpotDifferenceGenerator {
     static let paletteSize = 4
     /// The widest and tallest grids any tier uses (the view is sized for these on an iPhone SE).
     static let maxColumns = 8
-    static let maxRows = 8
+    static let maxRows = 9
 
     struct Parameters: Equatable {
         let columns: Int
@@ -73,23 +73,23 @@ enum SpotDifferenceGenerator {
     // MARK: - Tuning table (one row per difficulty tier)
 
     /// Per-tier settings. Edit here to tune.
-    /// - grid: columns × rows, growing from 16 cells to 64
+    /// - grid: columns × rows, growing from 25 cells to 72
     /// - colours: palette colours in play (max `paletteSize`)
     /// - rings: rings per cell
     /// - oneRing / permutation / other: relative decoy weights. "One ring" decoys differ from the target in a
     ///   single ring (the hardest to spot), "permutation" decoys reorder the target's colours, "other" is the rest.
-    ///   With as many rings as colours (tiers 2 and 6) every decoy is a permutation.
+    ///   With as many rings as colours (tiers 1, 5 and 6) every decoy is a permutation.
     ///
-    /// Player-paced: scanning the biggest grid takes a quick player about 5s, inside the 8s reward.
+    /// Player-paced: scanning the biggest grid takes a quick player about 6s, inside the 8s reward.
     static func parameters(for tier: Tier) -> Parameters {
         //                        grid    colours  rings  oneRing  permutation  other
         let row: (Int, Int, Int, Int, Double, Double, Double) = tier.pick(
-            /* tier 1 */          (4, 4,  3,       2,     0.40,    0.30,        0.30),
-            /* tier 2 */          (5, 5,  3,       3,     0.40,    0.30,        0.30),
-            /* tier 3 */          (6, 6,  4,       3,     0.45,    0.30,        0.25),
-            /* tier 4 */          (7, 7,  4,       3,     0.55,    0.30,        0.15),
-            /* tier 5 */          (8, 8,  4,       3,     0.60,    0.30,        0.10),
-            /* tier 6 */          (8, 8,  4,       4,     0.60,    0.30,        0.10)
+            /* tier 1 */          (5, 5,  3,       3,     0.40,    0.30,        0.30),
+            /* tier 2 */          (6, 6,  4,       3,     0.50,    0.30,        0.20),
+            /* tier 3 */          (7, 7,  4,       3,     0.60,    0.30,        0.10),
+            /* tier 4 */          (8, 8,  4,       3,     0.65,    0.30,        0.05),
+            /* tier 5 */          (8, 8,  4,       4,     0.60,    0.30,        0.10),
+            /* tier 6 */          (8, 9,  4,       4,     0.60,    0.30,        0.10)
         )
         return Parameters(
             columns: row.0, rows: row.1, colorCount: row.2, ringCount: row.3,

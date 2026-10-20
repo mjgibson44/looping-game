@@ -17,7 +17,7 @@ struct UnscrambleView: View {
     private static let move = Animation.spring(response: 0.28, dampingFraction: 0.82)
 
     var body: some View {
-        MiniGameScaffold(headline: "Unscramble the word") {
+        MiniGameScaffold(headline: model.isRevealed ? "The word was" : "Unscramble the word") {
             GeometryReader { proxy in
                 let side = tileSide(width: proxy.size.width - 2 * Self.panelPadding)
                 VStack(spacing: 0) {
@@ -92,10 +92,10 @@ struct UnscrambleView: View {
     }
 
     /// Letters to read are ink; placed ones take the accent, green once the word is done, and the
-    /// out-of-sequence letter that lost the round is red.
+    /// out-of-sequence letter that lost the round is red until the answer is shown in green.
     private func fill(forSlot slot: Int) -> Color {
+        if model.outcome == .won || model.isRevealed { return Theme.success }
         if slot == model.wrongSlot { return Theme.failure }
-        if model.outcome == .won { return Theme.success }
         return Theme.accent
     }
 
@@ -115,7 +115,13 @@ struct UnscrambleView: View {
     private func report(_ outcome: UnscrambleModel.Outcome) {
         guard outcome != .playing, !reported else { return }
         reported = true
-        if outcome == .lost { Haptics.thud() }
+        if outcome == .lost {
+            Haptics.thud()
+            Task {
+                try? await Task.sleep(for: .milliseconds(Int(UnscrambleModel.revealDelay * 1000)))
+                withAnimation(Self.move) { model.revealAnswer() }
+            }
+        }
         let hold = outcome == .won ? UnscrambleModel.winHold : UnscrambleModel.loseHold
         Task {
             try? await Task.sleep(for: .milliseconds(Int(hold * 1000)))

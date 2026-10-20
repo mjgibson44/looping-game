@@ -25,7 +25,6 @@ enum MiniGameRegistry {
         SkiGame.descriptor,
         BricksGame.descriptor,
         UnscrambleGame.descriptor,
-        ReactionGame.descriptor,
         FlutterGame.descriptor,
         EchoGame.descriptor,
         BeatTapGame.descriptor,

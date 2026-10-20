@@ -40,17 +40,17 @@ struct SpotDifferenceTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SpotDifferenceGenerator.Parameters(difficulty: $0.difficulty) }
-        #expect(rows.map(\.columns) == [4, 5, 6, 7, 8, 8])
-        #expect(rows.map(\.rows) == [4, 5, 6, 7, 8, 8])
-        #expect(rows.map(\.colorCount) == [3, 3, 4, 4, 4, 4])
-        #expect(rows.map(\.ringCount) == [2, 3, 3, 3, 3, 4])
-        #expect(rows.map(\.oneRingWeight) == [0.40, 0.40, 0.45, 0.55, 0.60, 0.60])
+        #expect(rows.map(\.columns) == [5, 6, 7, 8, 8, 8])
+        #expect(rows.map(\.rows) == [5, 6, 7, 8, 8, 9])
+        #expect(rows.map(\.colorCount) == [3, 4, 4, 4, 4, 4])
+        #expect(rows.map(\.ringCount) == [3, 3, 3, 3, 4, 4])
+        #expect(rows.map(\.oneRingWeight) == [0.40, 0.50, 0.60, 0.65, 0.60, 0.60])
         #expect(rows.allSatisfy { $0.colorCount <= SpotDifferenceGenerator.paletteSize && $0.ringCount <= $0.colorCount })
         #expect(rows.allSatisfy { $0.columns <= SpotDifferenceGenerator.maxColumns && $0.rows <= SpotDifferenceGenerator.maxRows })
         // Fewer items at the start, never fewer as the tiers go up.
         let cells = rows.map { $0.columns * $0.rows }
         #expect(cells == cells.sorted())
-        #expect(cells.first! == 16)
+        #expect(cells.first! == 25)
         #expect(SpotDifferencePalette.colors.count == SpotDifferenceGenerator.paletteSize)
     }
 
@@ -66,7 +66,7 @@ struct SpotDifferenceTests {
             }
             return Double(near) / Double(total)
         }
-        #expect(oneRingShare(Tier.five.difficulty) > oneRingShare(Tier.three.difficulty))
+        #expect(oneRingShare(Tier.four.difficulty) > oneRingShare(Tier.two.difficulty))
     }
 
     @Test func decoysIncludeNearMisses() {
