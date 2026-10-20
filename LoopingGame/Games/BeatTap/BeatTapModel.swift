@@ -3,7 +3,7 @@ import Foundation
 /// Tiles stream down four lanes, Piano Tiles style: tap each tile anywhere on it while it's on
 /// screen. A tap on empty space, or a tile that scrolls off the bottom untapped, is a miss and costs
 /// a heart. Wins once every tile is dealt with and a heart is left; loses when the hearts run out.
-/// Hitting the gold tile earns a bonus.
+/// There's no bonus tile: every tile has to be hit anyway, so a bonus on one would be free time.
 struct BeatTapModel: Equatable {
     enum Outcome: Equatable { case playing, won, lost }
     enum NoteState: Equatable { case pending, hit, missed }
@@ -22,8 +22,6 @@ struct BeatTapModel: Equatable {
         let hit: Bool
     }
 
-    /// Seconds added for hitting the gold note.
-    static let bonusSeconds: Double = 2
     /// A tap this close (in song time) beyond a tile's edge still counts, for fingers that land
     /// just off it.
     static let touchSlop: Double = 0.05
@@ -34,7 +32,6 @@ struct BeatTapModel: Equatable {
     /// When each note was hit or missed.
     private(set) var judgedAt: [Double?]
     private(set) var misses = 0
-    private(set) var goldHit = false
     private(set) var lastTaps: [LaneTap?] = Array(repeating: nil, count: BeatTapChart.laneCount)
     private(set) var outcome: Outcome = .playing
 
@@ -80,7 +77,6 @@ struct BeatTapModel: Equatable {
         }
         states[index] = .hit
         judgedAt[index] = time
-        if chart.notes[index].isGold { goldHit = true }
         lastTaps[lane] = LaneTap(time: time, hit: true)
         settle()
         return .hit(index)

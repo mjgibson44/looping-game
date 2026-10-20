@@ -8,8 +8,6 @@ struct BeatTapNote: Equatable {
     /// The MIDI note it plays when hit. Lanes are only where the tile is, as in Piano Tiles: the
     /// tune comes from playing the tiles in order.
     let pitch: Int
-    /// The one bonus note, worth extra seconds when hit.
-    let isGold: Bool
 }
 
 /// A short song: notes sorted by time (then lane), plus how it plays.
@@ -142,27 +140,16 @@ enum BeatTapGenerator {
             let time = firstTime + Double(slot) * s.beat
             var free = (0..<BeatTapChart.laneCount).filter { !previousLanes.contains($0) }.shuffled(using: &rng)
             var lanes = [free.removeFirst()]
-            notes.append(BeatTapNote(time: time, lane: lanes[0], pitch: note.pitch, isGold: false))
+            notes.append(BeatTapNote(time: time, lane: lanes[0], pitch: note.pitch))
             if slot > 0, note.pitch - 12 >= lowestHarmony, rng.chance(s.chordChance) {
                 lanes.append(free.removeFirst())
-                notes.append(BeatTapNote(time: time, lane: lanes[1], pitch: note.pitch - 12, isGold: false))
+                notes.append(BeatTapNote(time: time, lane: lanes[1], pitch: note.pitch - 12))
             }
             previousLanes = lanes
             slot += note.rows
             index += 1
         }
         notes.sort { ($0.time, $0.lane) < ($1.time, $1.lane) }
-
-        // One gold note: a lone note in the middle third of the song.
-        let middle = notes.indices.filter { index in
-            let note = notes[index]
-            let alone = !notes.contains { $0.time == note.time && $0.lane != note.lane }
-            return alone && index >= notes.count / 3 && index < notes.count * 2 / 3
-        }
-        if let gold = middle.randomElement(using: &rng) {
-            let note = notes[gold]
-            notes[gold] = BeatTapNote(time: note.time, lane: note.lane, pitch: note.pitch, isGold: true)
-        }
         return BeatTapChart(notes: notes, lookAhead: s.lookAhead, tileLength: tileLength, hearts: s.hearts,
                             beat: s.beat, firstBeat: firstTime)
     }

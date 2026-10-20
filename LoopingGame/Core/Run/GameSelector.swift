@@ -1,15 +1,19 @@
 import Foundation
 
-/// Serves games in random order: every game plays once before any repeats, then the cycle starts
-/// again. The same game never plays twice in a row, including across cycles.
+/// Serves games in passes: a run plays every game once, in random order, before any game plays a
+/// second time, then every game a second time before any plays a third, and so on. Each pass is
+/// shuffled afresh, and the same game never plays twice in a row, including across passes.
 ///
-/// The cycle can carry over between runs (`RotationStore`), so a short run doesn't keep showing the
-/// same few games: the next run picks up with the games not seen yet.
+/// The order also carries over between runs (`RotationStore`), so a short run doesn't keep showing
+/// the same few games: a new run starts with the games the last runs haven't reached yet. That
+/// only decides which games come first in a pass; it never lets a game repeat within one.
 struct GameSelector {
     let pool: [MiniGameID]
-    /// Games already served in this cycle.
+    /// Games already served in the cycle that carries over between runs.
     private(set) var played: Set<MiniGameID>
     private(set) var last: MiniGameID?
+    /// Games served in this run's current pass. Not saved: every run starts its first pass fresh.
+    private(set) var pass: Set<MiniGameID> = []
 
     init(pool: [MiniGameID], played: Set<MiniGameID> = [], last: MiniGameID? = nil) {
         precondition(!pool.isEmpty, "GameSelector needs at least one game")
@@ -19,14 +23,16 @@ struct GameSelector {
     }
 
     mutating func next(using rng: inout SeededRNG) -> MiniGameID {
-        var remaining = pool.filter { !played.contains($0) }
-        if remaining.isEmpty {
-            played = []
-            remaining = pool
-        }
+        if pass.isSuperset(of: pool) { pass = [] }
+        if played.isSuperset(of: pool) { played = [] }
+        var remaining = pool.filter { !pass.contains($0) }
+        // Within the pass, games the carried-over cycle hasn't reached yet go first.
+        let unseen = remaining.filter { !played.contains($0) }
+        if !unseen.isEmpty { remaining = unseen }
         if remaining.count > 1 { remaining.removeAll { $0 == last } }
         let id = remaining[Int(rng.next() % UInt64(remaining.count))]
         played.insert(id)
+        pass.insert(id)
         last = id
         return id
     }

@@ -292,6 +292,24 @@ struct GameSelectorTests {
         #expect(seen.count == MiniGameID.allCases.count)
     }
 
+    /// A run that picks up near the end of the saved cycle still plays every game once before it
+    /// repeats any, then every game a second time, each pass in a new order.
+    @Test func aRunPlaysEveryGameOnceBeforeAnyRepeats() {
+        let all = MiniGameID.allCases
+        for seed in UInt64(0)..<50 {
+            var rng = SeededRNG(seed: seed)
+            let leftOver = Array(all.shuffled(using: &rng).prefix(3))
+            var selector = GameSelector(pool: all, played: Set(all).subtracting(leftOver), last: nil)
+            let firstPass = (0..<all.count).map { _ in selector.next(using: &rng) }
+            #expect(Set(firstPass).count == all.count, "seed \(seed): a game repeated in the first pass")
+            #expect(Set(firstPass.prefix(3)) == Set(leftOver), "the games the last run didn't reach come first")
+            let secondPass = (0..<all.count).map { _ in selector.next(using: &rng) }
+            #expect(Set(secondPass).count == all.count, "seed \(seed): a game repeated in the second pass")
+            #expect(secondPass.first != firstPass.last)
+            #expect(secondPass != firstPass)
+        }
+    }
+
     @Test func everyGamePlaysBeforeRepeatsAndNoBackToBack() {
         var rng = SeededRNG(seed: 42)
         var selector = GameSelector(pool: MiniGameID.allCases)
