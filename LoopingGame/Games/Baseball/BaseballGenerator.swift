@@ -77,23 +77,25 @@ enum BaseballGenerator {
     static func make(difficulty: Double, rng: inout SeededRNG) -> BaseballPuzzle {
         let settings = settings(difficulty: difficulty)
         let count = settings.hitsNeeded + strikesAllowed - 1
-        var pitches: [BaseballPuzzle.Pitch] = []
-        for _ in 0..<count {
-            let windupTime = Double.lerp(Self.windup.lowerBound, Self.windup.upperBound, rng.unit())
-            var travel = Double.lerp(settings.fastball.lowerBound, settings.fastball.upperBound, rng.unit())
-            var kind = BaseballPuzzle.Pitch.Kind.fastball
-            var drift = 0.0
-            if rng.chance(settings.changeupChance) {
-                kind = .changeup
-                travel *= Self.changeupFactor
-            } else if rng.chance(settings.curveChance) {
-                kind = .curve
-                drift = (rng.chance(0.5) ? 1 : -1) * Double.lerp(Self.curveDrift.lowerBound, Self.curveDrift.upperBound, rng.unit())
-            }
-            pitches.append(.init(kind: kind, windup: windupTime, travel: travel, drift: drift))
-        }
+        let pitches = (0..<count).map { _ in pitch(settings, rng: &rng) }
         return BaseballPuzzle(
             pitches: pitches, hitsNeeded: settings.hitsNeeded, strikesAllowed: strikesAllowed, window: settings.window
         )
+    }
+
+    /// One pitch from a tier's settings. Infinite draws its pitches one at a time with this.
+    static func pitch(_ settings: Settings, rng: inout SeededRNG) -> BaseballPuzzle.Pitch {
+        let windupTime = Double.lerp(Self.windup.lowerBound, Self.windup.upperBound, rng.unit())
+        var travel = Double.lerp(settings.fastball.lowerBound, settings.fastball.upperBound, rng.unit())
+        var kind = BaseballPuzzle.Pitch.Kind.fastball
+        var drift = 0.0
+        if rng.chance(settings.changeupChance) {
+            kind = .changeup
+            travel *= Self.changeupFactor
+        } else if rng.chance(settings.curveChance) {
+            kind = .curve
+            drift = (rng.chance(0.5) ? 1 : -1) * Double.lerp(Self.curveDrift.lowerBound, Self.curveDrift.upperBound, rng.unit())
+        }
+        return .init(kind: kind, windup: windupTime, travel: travel, drift: drift)
     }
 }

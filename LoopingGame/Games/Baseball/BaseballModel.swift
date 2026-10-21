@@ -4,6 +4,8 @@ import Foundation
 /// bat's contact moment lands inside the timing window, so the ball goes fair), a foul (contact,
 /// but early or late enough that it goes foul) or a strike (a miss, or no swing). Fouls count
 /// as strikes. A fair hit inside the narrow cone straight up centre field earns a bonus.
+/// In Infinite the at-bat never ends in a win: every fair hit scores, a single strike or foul is
+/// out, and each pitch comes from the tier at the current play time (`InfiniteRamp`).
 /// Deterministic for a given sequence of `step(dt:)` and `swing()` calls.
 struct BaseballModel {
     enum Outcome: Equatable { case playing, won, lost }
@@ -45,6 +47,16 @@ struct BaseballModel {
     static var batSweep: Double { batRestAngle / contactFraction }
 
     let puzzle: BaseballPuzzle
+    /// Infinite rules: endless pitches, no win, and one strike or foul ends it.
+    let infinite: Bool
+    /// Draws Infinite's pitches. Unused otherwise.
+    private var rng: SeededRNG
+    /// The pitch being thrown (or about to be).
+    private(set) var pitch: BaseballPuzzle.Pitch
+    /// Infinite: the tier the current pitch was drawn from.
+    private(set) var tier: Tier?
+    /// The fair timing window for the current pitch, in seconds either side of perfect.
+    private(set) var window: Double
     private(set) var time: Double = 0
     private(set) var pitchIndex = 0
     /// Clock for the current pitch, from the start of the windup.
@@ -62,9 +74,23 @@ struct BaseballModel {
 
     init(puzzle: BaseballPuzzle) {
         self.puzzle = puzzle
+        infinite = false
+        rng = SeededRNG(seed: 0)
+        pitch = puzzle.pitches[0]
+        window = puzzle.window
     }
 
-    var pitch: BaseballPuzzle.Pitch { puzzle.pitches[min(pitchIndex, puzzle.pitches.count - 1)] }
+    /// An endless Infinite at-bat, starting at `InfiniteRamp.startTier`.
+    init(infiniteSeed seed: UInt64) {
+        infinite = true
+        rng = SeededRNG(seed: seed)
+        let tier = InfiniteRamp.tier(at: 0)
+        let settings = BaseballGenerator.settings(for: tier)
+        pitch = BaseballGenerator.pitch(settings, rng: &rng)
+        self.tier = tier
+        window = settings.window
+        puzzle = BaseballPuzzle(pitches: [pitch], hitsNeeded: .max, strikesAllowed: 1, window: window)
+    }
 
     var canSwing: Bool { outcome == .playing && result == nil && swingStart == nil }
 
@@ -159,14 +185,14 @@ struct BaseballModel {
         if let start = swingStart, !contactChecked, pitchTime >= start + Self.contactDelay {
             contactChecked = true
             let error = start + Self.contactDelay - pitch.arrival
-            if abs(error) <= puzzle.window {
+            if abs(error) <= window {
                 hits += 1
-                result = .hit(timing: error / puzzle.window)
+                result = .hit(timing: error / window)
                 return
             }
-            if abs(error) <= puzzle.window * Self.foulWindowFactor {
+            if abs(error) <= window * Self.foulWindowFactor {
                 strikes += 1
-                result = .foul(timing: error / puzzle.window)
+                result = .foul(timing: error / window)
                 return
             }
         }
@@ -178,12 +204,21 @@ struct BaseballModel {
 
     /// After the result beat: end the at-bat or bring the next pitch.
     private mutating func finishPitch() {
-        if hits >= puzzle.hitsNeeded {
+        if !infinite && hits >= puzzle.hitsNeeded {
             outcome = .won
         } else if strikes >= puzzle.strikesAllowed {
             outcome = .lost
         } else {
             pitchIndex += 1
+            if infinite {
+                let tier = InfiniteRamp.tier(at: time)
+                let settings = BaseballGenerator.settings(for: tier)
+                pitch = BaseballGenerator.pitch(settings, rng: &rng)
+                self.tier = tier
+                window = settings.window
+            } else {
+                pitch = puzzle.pitches[min(pitchIndex, puzzle.pitches.count - 1)]
+            }
             pitchTime = 0
             swingStart = nil
             contactChecked = false

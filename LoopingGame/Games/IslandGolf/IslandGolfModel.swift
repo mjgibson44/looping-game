@@ -6,6 +6,9 @@ import Foundation
 /// 3. **Hit**: commits. Where the marker sits against the sweet spot sets the curve.
 /// Running off the right edge of the meter is a mishit. The ball must come to rest on the green.
 /// Stopping in the bullseye around the pin earns a bonus, and holing it a bigger one.
+/// In Infinite there's one shot per green and no win: every ball that stops on the green scores
+/// and brings a fresh green from the tier at the current play time (`InfiniteRamp`); the first
+/// shot that misses ends it.
 struct IslandGolfModel {
     enum Outcome: Equatable { case playing, won, lost }
     enum Phase: Equatable { case aiming, backswing, downswing, flying, rolling, done }
@@ -63,7 +66,16 @@ struct IslandGolfModel {
     /// Pause on the result before the round reports.
     static let resultPause = 0.6
 
-    let puzzle: IslandGolfPuzzle
+    /// The green being played. Infinite replaces it after every shot that holds the green.
+    private(set) var puzzle: IslandGolfPuzzle
+    /// Infinite rules: one shot per green, endless greens, no win.
+    let infinite: Bool
+    /// Infinite: the run's seed, from which each green's own seed is derived.
+    private let seed: UInt64
+    /// Infinite: greens held so far (the score). The current green's index.
+    private(set) var greens = 0
+    /// Infinite: the tier the current green was drawn from.
+    private(set) var tier: Tier?
     /// Degrees, 0 straight up the hole, positive right.
     private(set) var aim: Double = 0
     private(set) var phase: Phase = .aiming
@@ -80,6 +92,17 @@ struct IslandGolfModel {
 
     init(puzzle: IslandGolfPuzzle) {
         self.puzzle = puzzle
+        infinite = false
+        seed = 0
+    }
+
+    /// An endless Infinite round, starting at `InfiniteRamp.startTier`.
+    init(infiniteSeed seed: UInt64) {
+        let tier = InfiniteRamp.tier(at: 0)
+        puzzle = IslandGolfGenerator.infiniteGreen(seed: seed, index: 0, tier: tier)
+        infinite = true
+        self.seed = seed
+        self.tier = tier
     }
 
     var canAim: Bool { phase == .aiming && outcome == .playing }
@@ -171,13 +194,35 @@ struct IslandGolfModel {
             if phaseTime >= Self.rollDuration {
                 phaseTime = 0
                 phase = .done
+                // Infinite scores the green the moment the ball stops on it.
+                if infinite, shot?.restsOnGreen == true { greens += 1 }
             }
         case .done:
             phaseTime += dt
             if phaseTime >= Self.resultPause {
-                outcome = shot?.restsOnGreen == true ? .won : .lost
+                let held = shot?.restsOnGreen == true
+                if infinite && held {
+                    nextGreen()
+                } else {
+                    outcome = held ? .won : .lost
+                }
             }
         }
+    }
+
+    /// Infinite: tee up a fresh green from the tier at the current play time.
+    private mutating func nextGreen() {
+        let tier = InfiniteRamp.tier(at: time)
+        puzzle = IslandGolfGenerator.infiniteGreen(seed: seed, index: greens, tier: tier)
+        self.tier = tier
+        aim = 0
+        phase = .aiming
+        marker = Self.sweetSpot
+        backswingGoingLeft = true
+        lockedPower = 0
+        backswingMark = nil
+        shot = nil
+        phaseTime = 0
     }
 
     private mutating func launch(_ shot: Shot) {
