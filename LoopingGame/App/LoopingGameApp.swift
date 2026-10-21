@@ -34,8 +34,9 @@ struct RootView: View {
         return config
     }
 
-    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...6`) to open straight into one game in Practice.
-    static var practiceLaunch: (id: MiniGameID, tier: Tier)? {
+    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...6` and `-rules Timed|Lives|"Lives Expert"|Infinite`)
+    /// to open straight into one game in Practice.
+    static var practiceLaunch: (id: MiniGameID, tier: Tier, rules: PracticeView.Rules)? {
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-practice"), index + 1 < arguments.count,
@@ -45,7 +46,12 @@ struct RootView: View {
            let value = Int(arguments[tierIndex + 1]), let parsed = Tier(rawValue: value) {
             tier = parsed
         }
-        return (id, tier)
+        var rules = PracticeView.Rules.standard
+        if let rulesIndex = arguments.firstIndex(of: "-rules"), rulesIndex + 1 < arguments.count,
+           let parsed = PracticeView.Rules(rawValue: arguments[rulesIndex + 1]) {
+            rules = parsed
+        }
+        return (id, tier, rules)
         #else
         return nil
         #endif
@@ -63,7 +69,7 @@ struct RootView: View {
                 RunView(config: Self.runConfig(for: mode), onExit: { screen = .home })
             case .practice:
                 PracticeView(onExit: { screen = .home }, initialTier: Self.practiceLaunch?.tier ?? .one,
-                             initialGame: Self.practiceLaunch?.id)
+                             initialGame: Self.practiceLaunch?.id, initialRules: Self.practiceLaunch?.rules ?? .standard)
             }
         }
         .background(AppBackground())

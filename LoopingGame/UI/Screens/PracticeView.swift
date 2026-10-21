@@ -9,10 +9,30 @@ struct PracticeView: View {
         var id: String { rawValue }
     }
 
+    /// The rules a mode plays a game with, for trying the Lives and Infinite versions.
+    enum Rules: String, CaseIterable, Identifiable {
+        case standard = "Timed"
+        case lives = "Lives"
+        case livesExpert = "Lives Expert"
+        case infinite = "Infinite"
+        var id: String { rawValue }
+
+        var rules: MiniGameRules {
+            switch self {
+            case .standard: .standard
+            case .lives: MiniGameRules(bonuses: false)
+            case .livesExpert: MiniGameRules(bonuses: false, hardcore: true)
+            case .infinite: MiniGameRules(bonuses: false, infinite: true)
+            }
+        }
+    }
+
     let onExit: () -> Void
     @State private var mode = Mode.one
     /// The tier for "One game".
     @State private var tier: Tier
+    /// The rules for "One game".
+    @State private var rules: Rules
     /// The tiers to mix in "Several games".
     @State private var tiers: Set<Tier>
     /// The games ticked in "Several games".
@@ -20,9 +40,11 @@ struct PracticeView: View {
     @State private var selected: MiniGameID?
     @State private var plan: PracticePlan?
 
-    init(onExit: @escaping () -> Void, initialTier: Tier = .one, initialGame: MiniGameID? = nil) {
+    init(onExit: @escaping () -> Void, initialTier: Tier = .one, initialGame: MiniGameID? = nil,
+         initialRules: Rules = .standard) {
         self.onExit = onExit
         _tier = State(initialValue: initialTier)
+        _rules = State(initialValue: initialRules)
         _tiers = State(initialValue: [initialTier])
         _selected = State(initialValue: initialGame)
     }
@@ -40,13 +62,21 @@ struct PracticeView: View {
                 }
                 switch mode {
                 case .one:
-                    Section("Tier") {
-                        Picker("Tier", selection: $tier) {
-                            ForEach(Tier.allCases) { tier in
-                                Text("\(tier.rawValue)").tag(tier)
-                            }
+                    Section("Rules") {
+                        Picker("Rules", selection: $rules.animation()) {
+                            ForEach(Rules.allCases) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
+                    }
+                    if rules != .infinite {
+                        Section("Tier") {
+                            Picker("Tier", selection: $tier) {
+                                ForEach(Tier.allCases) { tier in
+                                    Text("\(tier.rawValue)").tag(tier)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                        }
                     }
                 case .several:
                     Section {
@@ -101,7 +131,8 @@ struct PracticeView: View {
         // Full-screen covers rather than a push, so in-game drags can't trigger swipe-back.
         .fullScreenCover(item: $selected) { id in
             NavigationStack {
-                PracticeGameView(descriptor: MiniGameRegistry.descriptor(for: id), tier: tier)
+                PracticeGameView(descriptor: MiniGameRegistry.descriptor(for: id),
+                                 tier: rules == .infinite ? InfiniteRamp.startTier : tier, rules: rules.rules)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Close") { selected = nil }
@@ -271,6 +302,7 @@ private struct PracticeSessionView: View {
 private struct PracticeGameView: View {
     let descriptor: MiniGameDescriptor
     let tier: Tier
+    var rules = MiniGameRules.standard
     /// Shown under the title; defaults to the tier.
     var caption: String?
     var nextTitle = "Next"
@@ -283,6 +315,8 @@ private struct PracticeGameView: View {
     @State private var result: MiniGameResult?
     @State private var penalties: TimeInterval = 0
     @State private var bonuses: TimeInterval = 0
+    /// Infinite: the score the game last reported.
+    @State private var progress = 0
 
     var body: some View {
         ZStack {
@@ -315,7 +349,7 @@ private struct PracticeGameView: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
                     Text(descriptor.title).font(.headline)
-                    Text(caption ?? "Tier \(tier.rawValue)")
+                    Text(caption ?? (rules.infinite ? "Infinite · \(progress)" : "Tier \(tier.rawValue)"))
                         .font(.caption)
                         .foregroundStyle(Theme.mutedInk)
                 }
@@ -358,6 +392,11 @@ private struct PracticeGameView: View {
                 guard self.attempt == attempt, self.result == nil, seconds > 0 else { return }
                 Sound.play(.bonus)
                 self.bonuses += seconds
+            },
+            rules: rules,
+            progress: { score in
+                guard self.attempt == attempt else { return }
+                self.progress = score
             }
         )
     }
@@ -366,6 +405,7 @@ private struct PracticeGameView: View {
         if newSeed { seed = UInt64.random(in: .min ... .max) }
         penalties = 0
         bonuses = 0
+        progress = 0
         result = nil
         attempt += 1
     }
