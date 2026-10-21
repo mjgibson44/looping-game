@@ -882,9 +882,18 @@ struct JumperTests {
 
     nonisolated static let endlessTiers: [Tier] = [.three, .four, .five, .six]
 
+    /// An endless course on the Infinite ramp, as the game sets it up.
+    static func endless(seed: UInt64) -> JumperEndless {
+        JumperEndless(seed: seed, tierAt: { InfiniteRamp.tier(at: $0) }, overdriveAt: { InfiniteRamp.overdrive(at: $0) })
+    }
+
+    static func endlessModel(seed: UInt64) -> JumperModel {
+        JumperModel(endlessSeed: seed, tierAt: { InfiniteRamp.tier(at: $0) }, overdriveAt: { InfiniteRamp.overdrive(at: $0) })
+    }
+
     /// Plays an endless course from `seed` with the plan's inputs, each moved by `offset(k)` for the k-th input.
     static func runEndlessBot(seed: UInt64, seconds: Double, offset: (Int) -> Double = { _ in 0 }) -> JumperModel {
-        var model = JumperModel(endlessSeed: seed, tierAt: { InfiniteRamp.tier(at: $0) })
+        var model = Self.endlessModel(seed: seed)
         var queue: [JumperInput] = []
         var queuedUntil = -Double.infinity
         var count = 0
@@ -923,6 +932,89 @@ struct JumperTests {
         print("Jumper endless tier \(tier.rawValue) speed \(p.speed), stretch average \(total / 60)s")
     }
 
+    nonisolated static let overdrives: [Double] = [1, 3, 6, 9, 10, 25]
+
+    @Test(arguments: overdrives)
+    func endlessStretchesAreFairPastTierSix(overdrive: Double) {
+        // Faster and tighter stretches still pass every fairness check, with the tier's own run tolerance
+        // (not the roomy settings the generator falls back to), and the same time on a skinny pillar.
+        let p = JumperGenerator.endlessParams(for: .six, overdrive: overdrive)
+        let six = JumperGenerator.endlessParams(for: .six)
+        #expect(abs((p.pillarWidth + 0.4) / p.speed - (six.pillarWidth + 0.4) / six.speed) < 1e-9)
+        var triples = 0, combos = 0
+        for seed in UInt64(0)..<60 {
+            var rng = SeededRNG(seed: JumperEndless.stretchSeed(seed, index: 7))
+            let stretch = JumperGenerator.stretch(for: .six, overdrive: overdrive, leadIn: JumperEndless.leadIn, rng: &rng)
+            #expect(stretch.motion == JumperMotion(speed: p.speed))
+            #expect(stretch.finishTime <= JumperGenerator.stretchDuration + 1e-9)
+            #expect(stretch.finishTime >= 3, "finish \(stretch.finishTime) seed \(seed)")
+            #expect(!stretch.combos.isEmpty && !stretch.runs.isEmpty, "seed \(seed)")
+            #expect(stretch.runs.allSatisfy { $0.tolerance == p.runTolerance }, "seed \(seed)")
+            #expect(stretch.plan[0].time >= JumperEndless.leadIn - 1e-9)
+            #expect(JumperGenerator.isRobust(stretch), "seed \(seed)")
+            combos += stretch.combos.count
+            triples += stretch.combos.filter { $0.pattern.beats.count == 3 }.count
+        }
+        print("Jumper endless overdrive \(overdrive) speed \(p.speed): \(triples) of \(combos) combos triple")
+    }
+
+    @Test func endlessKeepsGettingHarderPastTierSix() {
+        // Settings for stretches started at 30 s (tier 6), 60 s and 120 s, then the ceiling from 130 s.
+        let p = [30.0, 60, 120, 130, 300].map {
+            JumperGenerator.endlessParams(for: InfiniteRamp.tier(at: $0), overdrive: InfiniteRamp.overdrive(at: $0))
+        }
+        #expect(p[0] == JumperGenerator.endlessParams(for: .six))
+        for (a, b) in zip(p.prefix(4), p.dropFirst().prefix(3)) {
+            #expect(b.speed > a.speed)
+            #expect(b.slack < a.slack)
+            #expect(b.tripleChance > a.tripleChance)
+            #expect(b.landToBar.upperBound < a.landToBar.upperBound)
+            #expect(b.barToJump.upperBound < a.barToJump.upperBound)
+            #expect(b.wallHeight.upperBound > a.wallHeight.upperBound)
+            // Timing tolerances never tighten.
+            #expect(b.runTolerance == a.runTolerance)
+        }
+        #expect(p[3] == JumperGenerator.endlessParams(for: .six, overdrive: JumperGenerator.overdriveSteps))
+        #expect(p[4] == p[3])
+        #expect(p[3].speed == JumperGenerator.endlessCeiling.speed)
+
+        // Laid out: more of the combos are triples, and the gaps inside them are shorter.
+        func measure(at time: Double) -> (triples: Double, gap: Double) {
+            var combos = 0, triples = 0, gaps: [Double] = []
+            for seed in UInt64(0)..<60 {
+                var rng = SeededRNG(seed: JumperEndless.stretchSeed(seed, index: 3))
+                let stretch = JumperGenerator.stretch(for: .six, overdrive: InfiniteRamp.overdrive(at: time),
+                                                      leadIn: JumperEndless.leadIn, rng: &rng)
+                combos += stretch.combos.count
+                triples += stretch.combos.filter { $0.pattern.beats.count == 3 }.count
+                gaps += stretch.combos.flatMap(\.gaps)
+            }
+            return (Double(triples) / Double(combos), gaps.reduce(0, +) / Double(gaps.count))
+        }
+        let m = [30.0, 60, 120].map(measure)
+        print("Jumper endless triple share at 30, 60, 120 s: \(m.map(\.triples)), combo gap \(m.map(\.gap))")
+        #expect(m[0].triples < m[2].triples)
+        #expect(m[0].gap > m[1].gap && m[1].gap > m[2].gap)
+    }
+
+    @Test func nearPerfectBotSurvivesWellPastTierSix() {
+        // Three minutes of play (2.5 minutes past tier 6, the last 50 s at the ceiling), on time and with
+        // every input jittered by up to 20 ms.
+        let d = 0.02
+        for seed in UInt64(0)..<15 {
+            var jitter = SeededRNG(seed: seed &+ 2000)
+            let offsets: [(String, (Int) -> Double)] = [
+                ("on time", { _ in 0 }), ("jitter", { _ in Double.lerp(-d, d, jitter.unit()) }),
+            ]
+            for (name, offset) in offsets {
+                let model = Self.runEndlessBot(seed: seed, seconds: 180, offset: offset)
+                #expect(model.outcome == .playing,
+                        "seed \(seed) \(name): lost after \(model.cleared) at \(model.time)s, obstacle \(model.hitObstacleIndex ?? -1)")
+                #expect(model.endless!.speed(at: model.time) == JumperGenerator.endlessCeiling.speed)
+            }
+        }
+    }
+
     @Test func endlessSpeedsStepUpByTier() {
         let speeds = Self.endlessTiers.map { JumperGenerator.endlessParams(for: $0).speed }
         #expect(zip(speeds, speeds.dropFirst()).allSatisfy { $0 < $1 })
@@ -931,11 +1023,17 @@ struct JumperTests {
             #expect(JumperGenerator.endlessParams(for: tier).speed == p.speed + p.acceleration * JumperGenerator.endlessSpeedUpTime)
             #expect(JumperGenerator.endlessParams(for: tier).acceleration == 0)
         }
+        // Past tier 6 the speed keeps rising with the overdrive, up to the ceiling.
+        let past = [0.0, 1, 2.5, 5, 9, 10].map { JumperGenerator.endlessParams(for: .six, overdrive: $0).speed }
+        #expect(past[0] == speeds.last)
+        #expect(zip(past, past.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(past.last == JumperGenerator.endlessCeiling.speed)
+        #expect(JumperGenerator.endlessParams(for: .six, overdrive: 40).speed == JumperGenerator.endlessCeiling.speed)
     }
 
     @Test func endlessCourseIsDeterministic() {
         func stretches(_ seed: UInt64) -> [JumperPuzzle] {
-            var endless = JumperEndless(seed: seed, tierAt: { InfiniteRamp.tier(at: $0) })
+            var endless = Self.endless(seed: seed)
             return (0..<5).map { _ in endless.next() }
         }
         #expect(stretches(9) == stretches(9))
@@ -944,10 +1042,10 @@ struct JumperTests {
 
     @Test func endlessStretchesJoinCleanly() {
         for seed in UInt64(0)..<30 {
-            var endless = JumperEndless(seed: seed, tierAt: { InfiniteRamp.tier(at: $0) })
+            var endless = Self.endless(seed: seed)
             var obstacles: [JumperObstacle] = [], plan: [JumperInput] = []
             var startTime = 0.0
-            for index in 0..<16 {
+            for index in 0..<40 {
                 let lead = endless.nextLeadIn
                 let duckFree = endless.duckFree
                 let stretch = endless.next()
@@ -956,7 +1054,8 @@ struct JumperTests {
                 // the scroll from where the last one ended.
                 #expect(segment.startTime == startTime)
                 #expect(segment.tier == InfiniteRamp.tier(at: startTime))
-                #expect(segment.speed == JumperGenerator.endlessParams(for: segment.tier).speed)
+                #expect(segment.overdrive == InfiniteRamp.overdrive(at: startTime))
+                #expect(segment.speed == JumperGenerator.endlessParams(for: segment.tier, overdrive: segment.overdrive).speed)
                 if index > 0 {
                     let before = endless.segments[index - 1]
                     #expect(abs(segment.startScroll - (before.startScroll + before.speed * (startTime - before.startTime))) < 1e-9)
@@ -979,6 +1078,9 @@ struct JumperTests {
                 startTime = stretch.finishTime
             }
             #expect(endless.segments.last?.tier == .six)
+            // Forty stretches run past the ceiling (130 s), each at least as fast as the one before.
+            #expect(endless.segments.last!.overdrive >= JumperGenerator.overdriveSteps)
+            #expect(zip(endless.segments, endless.segments.dropFirst()).allSatisfy { $0.speed <= $1.speed })
         }
     }
 
@@ -1005,7 +1107,7 @@ struct JumperTests {
     }
 
     @Test func endlessCourseNeverFinishes() {
-        var model = JumperModel(endlessSeed: 4, tierAt: { InfiniteRamp.tier(at: $0) })
+        var model = Self.endlessModel(seed: 4)
         #expect(model.isEndless)
         #expect(model.progress == 0)
         Self.step(&model) { _ in true }

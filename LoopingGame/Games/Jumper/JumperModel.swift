@@ -59,9 +59,10 @@ struct JumperModel {
     }
 
     /// An endless course from `seed`. `tierAt` gives the tier after so many seconds of play
-    /// (`MiniGameContext.tier(at:)`); each stretch takes the tier of the moment it starts.
-    init(endlessSeed seed: UInt64, tierAt: @escaping (Double) -> Tier) {
-        var endless = JumperEndless(seed: seed, tierAt: tierAt)
+    /// (`MiniGameContext.tier(at:)`), and `overdriveAt` the steps past tier 6 (`InfiniteRamp.overdrive`);
+    /// each stretch takes them from the moment it starts.
+    init(endlessSeed seed: UInt64, tierAt: @escaping (Double) -> Tier, overdriveAt: @escaping (Double) -> Double) {
+        var endless = JumperEndless(seed: seed, tierAt: tierAt, overdriveAt: overdriveAt)
         let first = endless.next()
         puzzle = JumperPuzzle(motion: first.motion, obstacles: first.obstacles, finishTime: .infinity, plan: first.plan)
         self.endless = endless
@@ -253,8 +254,10 @@ struct JumperModel {
 
 /// Lays out an endless Jumper course (Infinite) one stretch of about `JumperGenerator.stretchDuration`
 /// seconds at a time, each from the seed and the stretch's index (never the system RNG), at the tier of
-/// the moment it starts. The world scrolls by time alone, so that moment is known when the stretch is
-/// laid out. Each stretch runs at its tier's steady speed (`JumperGenerator.endlessParams`).
+/// the moment it starts (and, past tier 6, its overdrive). The world scrolls by time alone, so that
+/// moment is known when the stretch is laid out. Each stretch runs at its own steady speed
+/// (`JumperGenerator.endlessParams`), which past tier 6 creeps up a stretch at a time until
+/// `JumperGenerator.endlessCeiling`.
 ///
 /// A stretch starts where the one before ends: `finishMargin` after the player is clear of its last
 /// obstacle, so the player is on the ground with nothing near, just as at the start of a level. Its
@@ -272,10 +275,13 @@ struct JumperEndless {
         let startScroll: Double
         let speed: Double
         let tier: Tier
+        /// Steps past tier 6 the stretch was laid out at.
+        let overdrive: Double
     }
 
     let seed: UInt64
     let tierAt: (Double) -> Tier
+    let overdriveAt: (Double) -> Double
     /// Stretches laid out so far.
     private(set) var count = 0
     /// The stretches' speeds, in time order. Those wholly past are dropped.
@@ -286,9 +292,10 @@ struct JumperEndless {
     /// World time at which the last planned duck has run out.
     private(set) var duckFree = -Double.infinity
 
-    init(seed: UInt64, tierAt: @escaping (Double) -> Tier) {
+    init(seed: UInt64, tierAt: @escaping (Double) -> Tier, overdriveAt: @escaping (Double) -> Double) {
         self.seed = seed
         self.tierAt = tierAt
+        self.overdriveAt = overdriveAt
     }
 
     /// The seed for stretch `index`.
@@ -308,10 +315,12 @@ struct JumperEndless {
     /// Lays out the next stretch, in world time and x.
     mutating func next() -> JumperPuzzle {
         let tier = tierAt(endTime)
+        let overdrive = overdriveAt(endTime)
         var rng = SeededRNG(seed: Self.stretchSeed(seed, index: count))
-        let local = JumperGenerator.stretch(for: tier, leadIn: nextLeadIn, rng: &rng)
+        let local = JumperGenerator.stretch(for: tier, overdrive: overdrive, leadIn: nextLeadIn, rng: &rng)
         let (start, offset) = (endTime, endScroll)
-        segments.append(Segment(startTime: start, startScroll: offset, speed: local.speed, tier: tier))
+        segments.append(Segment(startTime: start, startScroll: offset, speed: local.speed, tier: tier,
+                                overdrive: overdrive))
         if let duck = local.plan.last(where: \.isDuck) {
             duckFree = start + duck.time + JumperTuning.duckDuration
         }

@@ -408,15 +408,23 @@ struct SkiTests {
     // MARK: - Rules: Infinite (endless course)
 
     /// Lays out `count` stretches of an endless course from `seed` on the Infinite ramp.
-    static func stretches(seed: UInt64, count: Int) -> (stretches: [SkiPuzzle], endless: SkiEndless) {
-        var endless = SkiEndless(seed: seed, tierAt: { InfiniteRamp.tier(at: $0) })
+    static func stretches(seed: UInt64, count: Int,
+                          tierAt: @escaping (Double) -> Tier = { InfiniteRamp.tier(at: $0) },
+                          overdriveAt: @escaping (Double) -> Double = { InfiniteRamp.overdrive(at: $0) })
+        -> (stretches: [SkiPuzzle], endless: SkiEndless) {
+        var endless = SkiEndless(seed: seed, tierAt: tierAt, overdriveAt: overdriveAt)
         let stretches = (0..<count).map { _ in endless.next() }
         return (stretches, endless)
     }
 
+    /// An endless course on the Infinite ramp, as the game sets it up.
+    static func endlessModel(seed: UInt64) -> SkiModel {
+        SkiModel(endlessSeed: seed, tierAt: { InfiniteRamp.tier(at: $0) }, overdriveAt: { InfiniteRamp.overdrive(at: $0) })
+    }
+
     /// The bot steers along the course the model holds now, aiming where the racing line is one step ahead.
     static func runEndlessBot(seed: UInt64, seconds: Double, delay: Double = 0) -> SkiModel {
-        var model = SkiModel(endlessSeed: seed, tierAt: { InfiniteRamp.tier(at: $0) })
+        var model = Self.endlessModel(seed: seed)
         while model.outcome == .playing && model.time < seconds {
             model.setTarget(x: SkiPuzzle.x(at: model.distance + model.speed * (dt - delay), along: model.puzzle.waypoints))
             model.step(dt: dt)
@@ -438,9 +446,10 @@ struct SkiTests {
         #expect(endless.segments.count == stretches.count)
         var start = 0.0, startY = 0.0
         for (stretch, segment) in zip(stretches, endless.segments) {
-            // Each stretch takes the tier of the moment the skier reaches it, and that tier's speed.
+            // Each stretch takes the tier (and overdrive) of the moment the skier reaches it, and their speed.
             #expect(segment.tier == InfiniteRamp.tier(at: start))
-            #expect(stretch.speed == SkiGenerator.params(for: segment.tier).speed)
+            #expect(segment.overdrive == InfiniteRamp.overdrive(at: start))
+            #expect(stretch.speed == SkiGenerator.endlessParams(for: segment.tier, overdrive: segment.overdrive).speed)
             #expect(abs(segment.startY - startY) < 1e-9)
             start += (stretch.finishY - startY) / stretch.speed
             startY = stretch.finishY
@@ -450,16 +459,26 @@ struct SkiTests {
         #expect(Set(endless.segments.map(\.tier)) == [.three, .four, .five, .six])
     }
 
-    @Test func longEndlessCourseStaysPassable() {
-        // 60 stretches (240 gates, well over three minutes of skiing) for many seeds, checked as one course.
+    /// Overdrive ramps for the passability check: the Infinite ramp, and the ceiling from the start.
+    nonisolated static let overdriveRamps = ["ramp", "ceiling"]
+
+    @Test(arguments: overdriveRamps)
+    func longEndlessCourseStaysPassable(ramp: String) {
+        // 70 stretches (280 gates, about three minutes of skiing, past the ceiling at 130 s) for many
+        // seeds, checked as one course. Or 70 stretches all at the ceiling.
         let tune = SkiTuning.self
         let lateralLimit = tune.reachFraction * tune.maxLateralSpeed
         for seed in UInt64(0)..<40 {
-            let (stretches, endless) = Self.stretches(seed: seed, count: 60)
+            let (stretches, endless) = ramp == "ramp"
+                ? Self.stretches(seed: seed, count: 70)
+                : Self.stretches(seed: seed, count: 70, tierAt: { _ in .six },
+                                 overdriveAt: { _ in SkiGenerator.overdriveSteps })
+            #expect(endless.segments.last!.overdrive >= SkiGenerator.overdriveSteps)
             var line: [SkiPoint] = [stretches[0].waypoints[0]]
             var gates: [SkiGate] = [], obstacles: [(SkiObstacle, margin: Double)] = []
             for (index, stretch) in stretches.enumerated() {
-                let p = SkiGenerator.params(for: endless.segments[index].tier)
+                let segment = endless.segments[index]
+                let p = SkiGenerator.endlessParams(for: segment.tier, overdrive: segment.overdrive)
                 #expect(stretch.diamonds.isEmpty)
                 #expect(stretch.gates.count == SkiEndless.gatesPerStretch)
                 #expect(stretch.finishY == stretch.gates.last!.y)
@@ -511,17 +530,27 @@ struct SkiTests {
     }
 
     @Test func endlessRacingLineBotKeepsGoing() {
-        // Two minutes of play: through every tier and well into tier 6.
+        // Three and a half minutes of play: through every tier, past tier 6 and well past the ceiling.
         for seed in UInt64(0)..<40 {
-            let model = Self.runEndlessBot(seed: seed, seconds: 120)
+            let model = Self.runEndlessBot(seed: seed, seconds: 210)
             #expect(model.outcome == .playing,
                     "seed \(seed) lost after \(model.passedGates) gates: missed \(model.missedGate ?? -1) hit \(model.hitObstacle ?? -1)")
-            #expect(model.passedGates >= 140, "seed \(seed) \(model.passedGates) gates")
-            #expect(model.speed == SkiGenerator.params(for: .six).speed)
+            #expect(model.passedGates >= 260, "seed \(seed) \(model.passedGates) gates")
+            #expect(model.speed == SkiGenerator.endlessCeiling.speed)
             // Only the course near the skier is kept.
             #expect(model.puzzle.gates.count <= 3 * SkiEndless.gatesPerStretch)
             #expect(model.puzzle.gates.allSatisfy { $0.y >= model.distance - SkiEndless.behind - 30 })
             #expect(model.puzzle.finishY >= model.distance + SkiTuning.lookahead)
+        }
+    }
+
+    @Test func nearPerfectBotSurvivesWellPastTierSix() {
+        // Reacting 40 ms late still gets through three minutes: 2.5 minutes past tier 6, and at the
+        // ceiling for the last 50 s.
+        for seed in UInt64(0)..<30 {
+            let model = Self.runEndlessBot(seed: seed, seconds: 180, delay: 0.04)
+            #expect(model.outcome == .playing,
+                    "seed \(seed) lost after \(model.passedGates) gates at \(model.time)s: missed \(model.missedGate ?? -1) hit \(model.hitObstacle ?? -1)")
         }
     }
 
@@ -537,7 +566,7 @@ struct SkiTests {
     }
 
     @Test func endlessCourseNeverFinishes() {
-        var model = SkiModel(endlessSeed: 3, tierAt: { InfiniteRamp.tier(at: $0) })
+        var model = Self.endlessModel(seed: 3)
         #expect(model.isEndless)
         // An idle skier loses at a gate or an obstacle, and never wins.
         while model.outcome == .playing && model.time < 60 { model.step(dt: Self.dt) }
@@ -547,7 +576,7 @@ struct SkiTests {
     }
 
     @Test func endlessSpeedStepsUpWithTheTier() {
-        var model = SkiModel(endlessSeed: 2, tierAt: { InfiniteRamp.tier(at: $0) })
+        var model = Self.endlessModel(seed: 2)
         var speeds: [Double] = []
         while model.outcome == .playing && model.time < 45 {
             model.setTarget(x: SkiPuzzle.x(at: model.distance + model.speed * Self.dt, along: model.puzzle.waypoints))
@@ -555,7 +584,56 @@ struct SkiTests {
             model.step(dt: Self.dt)
         }
         #expect(model.outcome == .playing)
-        #expect(speeds == Tier.allCases.filter { $0 >= .three }.map { SkiGenerator.params(for: $0).speed })
+        // A step a tier up to tier 5, then (from tier 6, at 30 s) a little faster every stretch.
+        let tiers = [Tier.three, .four, .five].map { SkiGenerator.params(for: $0).speed }
+        #expect(Array(speeds.prefix(3)) == tiers)
+        let past = speeds.dropFirst(3)
+        #expect(past.count >= 3)
+        #expect(past.first! >= SkiGenerator.params(for: .six).speed)
+        #expect(zip(past, past.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(past.last! < SkiGenerator.endlessCeiling.speed)
+    }
+
+    @Test func endlessKeepsGettingHarderPastTierSix() {
+        // Settings for stretches reached at 30 s (tier 6), 60 s and 120 s, then the ceiling from 130 s.
+        let p = [30.0, 60, 120, 130, 300].map {
+            SkiGenerator.endlessParams(for: InfiniteRamp.tier(at: $0), overdrive: InfiniteRamp.overdrive(at: $0))
+        }
+        var six = SkiGenerator.params(for: .six)
+        six.diamonds = 0
+        #expect(p[0] == six)
+        for (a, b) in zip(p.prefix(4), p.dropFirst().prefix(3)) {
+            #expect(b.speed > a.speed)
+            #expect(b.opening < a.opening)
+            #expect(b.gapTime.upperBound < a.gapTime.upperBound)
+            #expect(b.obstacleCount > a.obstacleCount)
+            #expect(b.corridorMargin < a.corridorMargin)
+        }
+        #expect(p[3] == SkiGenerator.endlessParams(for: .six, overdrive: SkiGenerator.overdriveSteps))
+        #expect(p[4] == p[3])
+        #expect(p[3].speed == SkiGenerator.endlessCeiling.speed)
+
+        // Laid out, stretches get busier (obstacles a gate) and keep their swerves round line rocks.
+        func busyness(at time: Double) -> (obstacles: Double, detours: Double) {
+            var obstacles = 0, detours = 0, gates = 0
+            for seed in UInt64(0)..<40 {
+                var rng = SeededRNG(seed: seed)
+                var previous: SkiGate? = SkiGate(x: 2, y: 0, opening: 0.95)
+                for _ in 0..<5 {
+                    let stretch = SkiGenerator.stretch(for: .six, overdrive: InfiniteRamp.overdrive(at: time),
+                                                       gates: SkiEndless.gatesPerStretch, after: previous, rng: &rng)
+                    obstacles += stretch.obstacles.count
+                    detours += stretch.detours.count
+                    gates += stretch.gates.count
+                    previous = stretch.gates.last
+                }
+            }
+            return (Double(obstacles) / Double(gates), Double(detours) / Double(gates))
+        }
+        let busy = [30.0, 60, 120].map(busyness)
+        print("Ski endless obstacles/gate at 30, 60, 120 s: \(busy.map(\.obstacles)), line rocks/gate \(busy.map(\.detours))")
+        #expect(busy[0].obstacles < busy[1].obstacles && busy[1].obstacles < busy[2].obstacles)
+        #expect(busy[2].detours >= 0.4)
     }
 
     // MARK: - Points quality

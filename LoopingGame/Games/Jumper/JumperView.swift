@@ -8,7 +8,8 @@ struct JumperView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         if ctx.rules.infinite {
-            _model = State(initialValue: JumperModel(endlessSeed: ctx.seed, tierAt: { ctx.tier(at: $0) }))
+            _model = State(initialValue: JumperModel(endlessSeed: ctx.seed, tierAt: { ctx.tier(at: $0) },
+                                                         overdriveAt: { InfiniteRamp.overdrive(at: $0) }))
         } else {
             var rng = ctx.makeRNG()
             let puzzle = JumperGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
