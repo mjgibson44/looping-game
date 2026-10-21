@@ -176,6 +176,10 @@ struct RotationAcrossPacksTests {
         #expect(InfiniteRamp.tier(at: 25) == .five)
         #expect(InfiniteRamp.tier(at: 30) == .six)
         #expect(InfiniteRamp.tier(at: 1000) == .six)
+        #expect(InfiniteRamp.level(at: 0) == 3 && InfiniteRamp.level(at: 30) == 6)
+        #expect(InfiniteRamp.level(at: 45) == 7 && InfiniteRamp.level(at: 100) == 13)
+        #expect(InfiniteRamp.overdrive(at: 29) == 0 && InfiniteRamp.overdrive(at: 30) == 0)
+        #expect(InfiniteRamp.overdrive(at: 45) == 1.5)
     }
 
     @Test func infiniteRunPlaysOneGameUntilALoss() {
