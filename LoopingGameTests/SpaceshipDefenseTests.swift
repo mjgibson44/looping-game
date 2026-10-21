@@ -375,4 +375,69 @@ struct SpaceshipDefenseTests {
         #expect(model.outcome == .lost)
         #expect(model.time < 10)
     }
+
+    // MARK: - Points duel
+
+    @Test func shotQualityRunsFromSpawnToShip() {
+        let r = 0.07
+        #expect(SpaceshipDefenseModel.closerScoresMore)
+        #expect(abs(SpaceshipDefenseModel.shotQuality(distance: SpaceshipDefensePuzzle.shipRadius + r, radius: r) - 1) < 1e-12)
+        #expect(abs(SpaceshipDefenseModel.shotQuality(distance: SpaceshipDefensePuzzle.playRadius + r, radius: r)) < 1e-12)
+        let middle = SpaceshipDefensePuzzle.playRadius + r - SpaceshipDefensePuzzle.travelDistance(radius: r) / 2
+        #expect(abs(SpaceshipDefenseModel.shotQuality(distance: middle, radius: r) - 0.5) < 1e-12)
+        #expect(SpaceshipDefenseModel.shotQuality(distance: 5, radius: r) == 0)
+        #expect(SpaceshipDefenseModel.shotQuality(distance: 0, radius: r) == 1)
+    }
+
+    /// Plays one asteroid from aim 0.3, pointing away from it until it is `holdUntil` from the ship.
+    private func shootSingle(holdUntil distance: Double) -> SpaceshipDefenseModel {
+        var model = SpaceshipDefenseModel(puzzle: singleAsteroid(aim: 0.3))
+        model.setAim(0.8)
+        var steps = 0
+        while model.outcome == .playing && steps < 120 * 20 {
+            if let rock = model.asteroids.first, rock.distance <= distance { model.setAim(0.3) }
+            model.step(dt: 1.0 / 120)
+            steps += 1
+        }
+        return model
+    }
+
+    @Test func lettingAnAsteroidComeCloserScoresMore() {
+        let early = shootSingle(holdUntil: 10)
+        let late = shootSingle(holdUntil: 0.4)
+        #expect(early.outcome == .won && late.outcome == .won)
+        #expect(early.shotQualities.count == 1 && late.shotQualities.count == 1)
+        #expect(early.quality < 0.3, "shot near the rim: \(early.quality)")
+        #expect(late.quality > 0.7, "shot close in: \(late.quality)")
+        #expect(early.quality == early.shotQualities[0])
+    }
+
+    @Test(arguments: difficulties)
+    func botWinQualityIsTheAverageShot(difficulty: Double) {
+        for seed in UInt64(0)..<50 {
+            let model = playWithBot(puzzle(seed: seed, difficulty: difficulty))
+            #expect(model.outcome == .won)
+            #expect(model.shotQualities.count == model.puzzle.count)
+            #expect(model.shotQualities.allSatisfy { (0...1).contains($0) })
+            let mean = model.shotQualities.reduce(0, +) / Double(model.puzzle.count)
+            #expect(abs(model.quality - mean) < 1e-12)
+        }
+    }
+
+    @Test func lossQualityIsTheShareDestroyed() {
+        // The first comes from above, where the ship points; the second from below is never faced.
+        let p = SpaceshipDefensePuzzle(
+            spawns: [
+                .init(time: 0, aim: 0, speed: 0.2, radius: 0.09, shape: [1], spin: 0),
+                .init(time: 0.5, aim: 0.5, speed: 0.2, radius: 0.09, shape: [1], spin: 0),
+                .init(time: 30, aim: 0.25, speed: 0.2, radius: 0.09, shape: [1], spin: 0),
+            ],
+            fireInterval: 0.2, bulletSpeed: 3, bulletRange: 0.95
+        )
+        var model = SpaceshipDefenseModel(puzzle: p)
+        while model.outcome == .playing && model.time < 20 { model.step(dt: 1.0 / 120) }
+        #expect(model.outcome == .lost)
+        #expect(model.destroyed == 1)
+        #expect(abs(model.quality - 1.0 / 3) < 1e-12)
+    }
 }

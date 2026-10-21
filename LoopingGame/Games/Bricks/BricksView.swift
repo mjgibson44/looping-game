@@ -58,6 +58,7 @@ struct BricksView: View {
         if outcome == .lost { Haptics.thud() }
         Task {
             try? await Task.sleep(for: .milliseconds(outcome == .lost ? 450 : 150))
+            if ctx.rules.scored { ctx.score(model.quality) }
             ctx.finish(outcome == .won ? .success : .failure)
         }
     }

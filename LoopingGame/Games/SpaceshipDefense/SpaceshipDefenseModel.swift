@@ -60,6 +60,8 @@ struct SpaceshipDefenseModel {
     private(set) var explosions: [Explosion] = []
     private(set) var spawned = 0
     private(set) var destroyed = 0
+    /// Points duel: `shotQuality` of each asteroid destroyed, in the order they were.
+    private(set) var shotQualities: [Double] = []
     private(set) var outcome: Outcome = .playing
     /// Seconds since the bonus rock appeared, while it is on the field.
     private(set) var bonusAge: Double?
@@ -142,6 +144,30 @@ struct SpaceshipDefenseModel {
         }
     }
 
+    // MARK: - Points duel
+
+    /// Which way round a shot is scored. True: the closer an asteroid got to the ship before it was
+    /// blown up, the more it scores (risk for reward). False flips it, so shooting them early scores.
+    static let closerScoresMore = true
+
+    /// How close an asteroid of `radius` was when it was destroyed `distance` from the ship's
+    /// centre: 1 right at the ship (the distance where it would hit), falling linearly to 0 at its
+    /// spawn distance. Scored the way `closerScoresMore` says.
+    static func shotQuality(distance: Double, radius: Double) -> Double {
+        let spawnDistance = SpaceshipDefensePuzzle.playRadius + radius
+        let closeness = min(1, max(0, (spawnDistance - distance) / SpaceshipDefensePuzzle.travelDistance(radius: radius)))
+        return closerScoresMore ? closeness : 1 - closeness
+    }
+
+    /// Points duel quality: on a win, the average `shotQuality` over the asteroids; otherwise the
+    /// share of them destroyed.
+    var quality: Double {
+        guard puzzle.count > 0 else { return 0 }
+        let count = Double(puzzle.count)
+        guard outcome == .won else { return Double(destroyed) / count }
+        return shotQualities.reduce(0, +) / count
+    }
+
     // MARK: - Internals
 
     private mutating func ageExplosions(_ dt: Double) {
@@ -214,6 +240,7 @@ struct SpaceshipDefenseModel {
                 let p = asteroid.position
                 explosions.append(Explosion(x: p.x, y: p.y, size: asteroid.radius))
                 destroyed += 1
+                shotQualities.append(Self.shotQuality(distance: asteroid.distance, radius: asteroid.radius))
                 continue
             }
             if let p = bonusPosition,

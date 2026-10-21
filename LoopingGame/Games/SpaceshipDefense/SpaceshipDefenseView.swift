@@ -69,8 +69,10 @@ struct SpaceshipDefenseView: View {
         guard !reported else { return }
         switch outcome {
         case .playing: return
-        case .won: reported = true; ctx.finish(.success)
-        case .lost: reported = true; ctx.finish(.failure)
+        case .won, .lost:
+            reported = true
+            if ctx.rules.scored { ctx.score(model.quality) }
+            ctx.finish(outcome == .won ? .success : .failure)
         }
     }
 
