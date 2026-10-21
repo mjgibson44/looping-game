@@ -3,6 +3,7 @@ import SwiftUI
 
 /// End of a run: the score, a graph of the time bank, and every game played, grouped by tier.
 struct GameOverView: View {
+    let mode: RunMode
     let score: Int
     let isNewBest: Bool
     let history: RunHistory
@@ -15,7 +16,7 @@ struct GameOverView: View {
         ScrollView {
             VStack(spacing: 24) {
                 header
-                TimeBankChart(history: history)
+                if mode.style == .timed { TimeBankChart(history: history) }
                 ForEach(history.tiersPlayed) { tier in
                     TierRounds(tier: tier, rounds: history.rounds.filter { $0.tier == tier })
                 }
@@ -49,18 +50,21 @@ struct GameOverView: View {
             .padding(.vertical, 12)
             .background(.ultraThinMaterial)
         }
-        .sheet(isPresented: $showsLeaderboard) { LeaderboardView() }
+        .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: mode) }
     }
 
     private var header: some View {
         VStack(spacing: 6) {
-            Text("Time's up")
+            Text(mode.style == .lives ? "Out of lives" : "Time's up")
                 .font(.title.weight(.heavy))
+            Text(mode.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.mutedInk)
             Text("\(score)")
                 .font(.system(size: 80, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(Theme.accent)
-            Text(isNewBest ? "New best!" : "Best: \(HighScoreStore.best)")
+            Text(isNewBest ? "New best!" : "Best: \(HighScoreStore.best(for: mode))")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(isNewBest ? Theme.warning : Theme.mutedInk)
             Text("\(history.rounds.count) \(history.rounds.count == 1 ? "game" : "games") in \(Self.clock(history.playTime))")

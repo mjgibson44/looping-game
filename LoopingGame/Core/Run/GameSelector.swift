@@ -49,8 +49,12 @@ enum RotationStore {
         return GameSelector(pool: pool, played: Set(played), last: last)
     }
 
+    /// A pack's run only knows its own games, so the games outside its pool keep their saved state:
+    /// a Puzzle run doesn't reset where the Agility games or an All run's cycle had got to.
     static func save(_ selector: GameSelector) {
-        UserDefaults.standard.set(selector.played.map(\.rawValue).sorted(), forKey: playedKey)
+        let saved = load(pool: MiniGameID.allCases).played
+        let played = saved.subtracting(selector.pool).union(selector.played)
+        UserDefaults.standard.set(played.map(\.rawValue).sorted(), forKey: playedKey)
         UserDefaults.standard.set(selector.last?.rawValue, forKey: lastKey)
     }
 }

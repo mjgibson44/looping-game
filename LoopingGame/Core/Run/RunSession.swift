@@ -2,6 +2,8 @@ import Foundation
 import Observation
 
 struct RunConfig {
+    /// Pack, style and difficulty.
+    var mode = RunMode.standard
     var startingTime: TimeInterval = 60
     /// The bank never holds more than this, so a strong start can't bank a cushion that lasts for
     /// ages. The HUD bar is full at this many seconds.
@@ -11,13 +13,23 @@ struct RunConfig {
     var readyDuration: TimeInterval = 0.8
     /// "Getting harder" splash shown when the tier goes up. The clock is paused.
     var tierUpDuration: TimeInterval = 2
-    var pool: [MiniGameID] = MiniGameID.allCases
+    /// Limits the run to these games (the debug `-pool` argument); nil plays the whole pack.
+    var pool: [MiniGameID]?
     /// Every `streakBonusEvery` wins in a row adds a bonus. It stacks: the 10th win in a row adds
     /// twice `streakBonusSeconds`, the 15th three times, and so on.
     var streakBonusEvery = 5
     var streakBonusSeconds: TimeInterval = 3
+    /// Lives style: lives at the start, which is also the most the run can hold.
+    var startingLives = 3
+    /// Lives style: every this many wins in a row wins back a lost life.
+    var lifeBackEvery = 10
     /// Save per-game results, the run log and the game rotation between runs (off in tests).
     var recordsStats = true
+}
+
+extension RunConfig {
+    /// The games the run draws from.
+    var games: [MiniGameID] { pool ?? mode.pack.games }
 }
 
 /// One run: the time bank, the score, and which mini game is up.
@@ -44,9 +56,12 @@ final class RunSession {
     struct RoundSummary: Equatable {
         /// Bonus seconds earned while the game was played. Paid with the win; a loss forfeits them.
         var gameBonus: TimeInterval = 0
-        /// Wins in a row, when this win completed a streak step (5, 10, 15...).
+        /// Wins in a row, when this win completed a streak step (5, 10, 15... or in the Lives style
+        /// 10, 20, 30...).
         var streakStep: Int?
         var streakBonus: TimeInterval = 0
+        /// Lives style: the streak step won back a lost life.
+        var gainedLife = false
     }
 
     let config: RunConfig
@@ -75,6 +90,8 @@ final class RunSession {
     private(set) var suddenDeathTimeLeft: TimeInterval = 0
     /// The current game's full sudden death limit, for the HUD bar.
     private(set) var suddenDeathLimit: TimeInterval = 0
+    /// Lives style: losses left before the run ends.
+    private(set) var lives: Int
 
     private var selector: GameSelector
     private var rng: SeededRNG
@@ -95,7 +112,7 @@ final class RunSession {
     init(config: RunConfig = RunConfig(), seed: UInt64 = UInt64.random(in: .min ... .max)) {
         self.config = config
         var rng = SeededRNG(seed: seed)
-        var selector = config.recordsStats ? RotationStore.load(pool: config.pool) : GameSelector(pool: config.pool)
+        var selector = config.recordsStats ? RotationStore.load(pool: config.games) : GameSelector(pool: config.games)
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
         roundSeed = rng.next()
         // The cycle is saved only when a game actually starts (see `advance`), so a session that's
@@ -103,12 +120,16 @@ final class RunSession {
         self.selector = selector
         self.rng = rng
         timeRemaining = config.startingTime
+        lives = config.startingLives
         history = RunHistory(startingBank: config.startingTime)
         readyRemaining = config.readyDuration
     }
 
-    var difficulty: Double { DifficultyCurve.difficulty(forScore: score) }
-    var tier: Tier { Tier.forScore(score) }
+    /// Lives style: no clock, and the run ends when the lives run out.
+    var usesLives: Bool { config.mode.style == .lives }
+    var difficulty: Double { tier.difficulty }
+    /// Expert starts at a higher tier and climbs from there with the same gaps between tiers.
+    var tier: Tier { Tier.forScore(score + Tier.thresholds[config.mode.difficulty.startTier]!) }
     /// What winning the current game adds: its reward, scaled down by the tier.
     var currentReward: TimeInterval { tier.reward(current.reward) }
     /// What losing the current game costs. A loss costs more than an honest attempt at a game you're
@@ -174,6 +195,11 @@ final class RunSession {
                 if config.recordsStats { RotationStore.save(selector) }
             }
         case .playing:
+            if usesLives {
+                currentGameElapsed += dt
+                history.advance(by: dt)
+                return
+            }
             // Don't count time past either clock's zero, so the history ends exactly when it ran out.
             if isSuddenDeath {
                 let used = min(dt, suddenDeathTimeLeft)
@@ -221,6 +247,10 @@ final class RunSession {
         let outcome: GameStats.Outcome = result == .success ? .win : .loss
         recordStats(outcome)
         let tierPlayed = tier
+        if usesLives {
+            finishWithLives(result, tierPlayed: tierPlayed)
+            return
+        }
         if isSuddenDeath {
             finishInSuddenDeath(result, tierPlayed: tierPlayed)
             return
@@ -257,7 +287,7 @@ final class RunSession {
     }
 
     func penalize(round: Int, seconds: TimeInterval) {
-        guard round == self.round, phase == .playing, !isSuddenDeath else { return }
+        guard round == self.round, phase == .playing, !isSuddenDeath, !usesLives else { return }
         let bankBefore = timeRemaining
         timeRemaining = max(0, timeRemaining - seconds)
         history.recordJump(from: bankBefore, to: timeRemaining)
@@ -267,9 +297,9 @@ final class RunSession {
     }
 
     /// Holds the bonus until the game is won (`finish` pays it with the reward); a loss forfeits it.
-    /// Sudden death pays no time, so bonuses are ignored there.
+    /// Sudden death and the Lives style pay no time, so bonuses are ignored there.
     func bonus(round: Int, seconds: TimeInterval) {
-        guard round == self.round, phase == .playing, seconds > 0, !isSuddenDeath else { return }
+        guard round == self.round, phase == .playing, seconds > 0, !isSuddenDeath, !usesLives else { return }
         currentGameBonus += seconds
         Sound.play(.bonus)
     }
@@ -301,6 +331,38 @@ final class RunSession {
             recordRound(.loss, tier: tierPlayed)
             endRun()
         }
+    }
+
+    /// A win scores, and every `lifeBackEvery` wins in a row win back a lost life. A loss costs a
+    /// life; losing the last one ends the run.
+    private func finishWithLives(_ result: MiniGameResult, tierPlayed: Tier) {
+        var summary = RoundSummary()
+        switch result {
+        case .success:
+            let before = tier
+            score += 1
+            winsInARow += 1
+            if tier > before { pendingTierUp = tier }
+            if config.lifeBackEvery > 0, winsInARow % config.lifeBackEvery == 0 {
+                summary.streakStep = winsInARow
+                if lives < config.startingLives {
+                    lives += 1
+                    summary.gainedLife = true
+                }
+            }
+            recordRound(.win, tier: tierPlayed)
+        case .failure:
+            winsInARow = 0
+            lives -= 1
+            recordRound(.loss, tier: tierPlayed)
+            if lives <= 0 {
+                endRun()
+                return
+            }
+        }
+        lastRound = summary
+        phase = .result(result, delta: 0)
+        interstitialRemaining = config.interstitialDuration
     }
 
     private func recordStats(_ outcome: GameStats.Outcome) {
@@ -336,7 +398,8 @@ final class RunSession {
         history.end()
         phase = .over
         stopClock()
-        isNewBest = HighScoreStore.record(score)
-        if config.recordsStats { RunLogStore.record(score: score, games: history.rounds.count) }
+        guard config.recordsStats else { return }
+        isNewBest = HighScoreStore.record(score, mode: config.mode)
+        RunLogStore.record(score: score, games: history.rounds.count, mode: config.mode)
     }
 }

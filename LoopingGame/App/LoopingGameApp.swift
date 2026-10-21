@@ -18,8 +18,8 @@ struct RootView: View {
 
     /// Debug builds accept `-pool <id,id,...>` to run only some games (handy for testing one game in a real run),
     /// and `-startingTime <seconds>` to start with a smaller bank (handy for reaching sudden death).
-    static var runConfig: RunConfig {
-        var config = RunConfig()
+    static func runConfig(for mode: RunMode) -> RunConfig {
+        var config = RunConfig(mode: mode)
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         if let index = arguments.firstIndex(of: "-pool"), index + 1 < arguments.count {
@@ -52,14 +52,15 @@ struct RootView: View {
     }
 
     @State private var screen = practiceLaunch == nil ? Screen.home : Screen.practice
+    @State private var mode = RunModeStore.last
 
     var body: some View {
         Group {
             switch screen {
             case .home:
-                HomeView(onPlay: { screen = .run }, onPractice: { screen = .practice })
+                HomeView(onPlay: { mode = $0; screen = .run }, onPractice: { screen = .practice })
             case .run:
-                RunView(config: Self.runConfig, onExit: { screen = .home })
+                RunView(config: Self.runConfig(for: mode), onExit: { screen = .home })
             case .practice:
                 PracticeView(onExit: { screen = .home }, initialTier: Self.practiceLaunch?.tier ?? .one,
                              initialGame: Self.practiceLaunch?.id)

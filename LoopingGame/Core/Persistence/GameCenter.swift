@@ -4,16 +4,20 @@ import UIKit
 /// Game Center sign-in, score submission and the leaderboard sheet. Everything is a no-op until
 /// the player is signed in, so the game works the same without Game Center.
 ///
-/// The leaderboard must exist in App Store Connect (app → Services → Game Center → Leaderboards)
-/// with the ID below, as a "Classic" leaderboard, "High score first", integer format. Game Center
+/// Every run mode has its own leaderboard, which must exist in App Store Connect (app → Services →
+/// Game Center → Leaderboards) with the ID from `leaderboardID(for:)`, as a "Classic" leaderboard,
+/// "High score first", integer format, named after the mode ("Puzzle Lives Expert"). Game Center
 /// scores can't be wiped from the app, so a rules change that resets stats (`StatsMigration`) moves
-/// to a new leaderboard ID.
+/// to new leaderboard IDs.
 @Observable
 final class GameCenter {
     static let shared = GameCenter()
 
-    /// v3 goes with `StatsMigration.current` 3 (the plain `...streak` board holds the old, longer runs).
-    static let leaderboardID = "com.mgibson.loopinggame.streak.v3"
+    /// The standard mode keeps the board it had before there were modes. v3 goes with
+    /// `StatsMigration.current` 3 (the plain `...streak` board holds the old, longer runs).
+    static func leaderboardID(for mode: RunMode) -> String {
+        mode == .standard ? "com.mgibson.loopinggame.streak.v3" : "com.mgibson.loopinggame.\(mode.key)"
+    }
 
     private(set) var isAuthenticated = false
     private var didStart = false
@@ -31,19 +35,21 @@ final class GameCenter {
                     GameCenter.topViewController()?.present(viewController, animated: true)
                 }
                 GameCenter.shared.isAuthenticated = GKLocalPlayer.local.isAuthenticated
-                // Re-post the saved best, so a score from a run that finished offline still shows up.
-                if GKLocalPlayer.local.isAuthenticated { GameCenter.shared.submit(score: HighScoreStore.best) }
+                // Re-post the saved bests, so a score from a run that finished offline still shows up.
+                if GKLocalPlayer.local.isAuthenticated {
+                    for mode in RunMode.all { GameCenter.shared.submit(score: HighScoreStore.best(for: mode), mode: mode) }
+                }
                 // Keep the floating Game Center badge out of the way of the games.
                 GKAccessPoint.shared.isActive = false
             }
         }
     }
 
-    /// Reports a finished run's streak.
-    func submit(score: Int) {
+    /// Reports a finished run's streak to its mode's board.
+    func submit(score: Int, mode: RunMode) {
         guard isAuthenticated, score > 0 else { return }
         GKLeaderboard.submitScore(
-            score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [Self.leaderboardID]
+            score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [Self.leaderboardID(for: mode)]
         ) { @Sendable _ in }
     }
 
@@ -69,12 +75,13 @@ final class GameCenter {
         let totalPlayers: Int
     }
 
-    /// The top 50 all-time streaks, plus the player's own entry.
-    func loadBoard(friendsOnly: Bool) async throws -> Board {
-        let boards = try await GKLeaderboard.loadLeaderboards(IDs: [Self.leaderboardID])
+    /// The top 50 all-time streaks in a mode, plus the player's own entry.
+    func loadBoard(mode: RunMode, friendsOnly: Bool) async throws -> Board {
+        let id = Self.leaderboardID(for: mode)
+        let boards = try await GKLeaderboard.loadLeaderboards(IDs: [id])
         guard let board = boards.first else {
             throw NSError(domain: "Looping", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "The leaderboard \(Self.leaderboardID) isn't set up in App Store Connect yet.",
+                NSLocalizedDescriptionKey: "The leaderboard \(id) isn't set up in App Store Connect yet.",
             ])
         }
         let (local, entries, total) = try await board.loadEntries(

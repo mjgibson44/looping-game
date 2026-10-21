@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Run HUD: time bank bar with seconds, and the current streak.
+/// Run HUD: time bank bar with seconds (or hearts in the Lives style), and the current streak.
 struct RunHUD: View {
     /// The bank, or in sudden death the seconds left to win the current game.
     let timeRemaining: TimeInterval
@@ -10,6 +10,9 @@ struct RunHUD: View {
     var fullScale: TimeInterval = 30
     /// The bank ran out mid-game: the bar becomes a red "Sudden death" bar that drains over the game's limit.
     var isSuddenDeath = false
+    /// Lives style: hearts left, drawn in place of the time bar.
+    var lives: Int?
+    var maxLives = 3
     /// Shows a pause button at the trailing edge when set.
     var onPause: (() -> Void)?
 
@@ -17,12 +20,16 @@ struct RunHUD: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if isSuddenDeath {
-                suddenDeathTag
+            if let lives {
+                hearts(lives)
             } else {
-                timeBar
+                if isSuddenDeath {
+                    suddenDeathTag
+                } else {
+                    timeBar
+                }
+                seconds
             }
-            seconds
 
             Label("\(score)", systemImage: "flame.fill")
                 .font(.system(.headline, design: .rounded).weight(.heavy).monospacedDigit())
@@ -58,6 +65,21 @@ struct RunHUD: View {
                 if visibleFlash == newFlash { withAnimation { visibleFlash = nil } }
             }
         }
+    }
+
+    private func hearts(_ lives: Int) -> some View {
+        HStack(spacing: 6) {
+            ForEach(0..<maxLives, id: \.self) { index in
+                let isFull = index < lives
+                Image(systemName: isFull ? "heart.fill" : "heart")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(isFull ? Theme.failure : Theme.mutedInk.opacity(0.5))
+                    .symbolEffect(.bounce, value: isFull)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+        .accessibilityElement()
+        .accessibilityLabel("\(lives) of \(maxLives) lives")
     }
 
     private var isLow: Bool { isSuddenDeath || timeRemaining < 5 }

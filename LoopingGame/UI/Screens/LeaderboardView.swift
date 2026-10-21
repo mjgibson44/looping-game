@@ -1,11 +1,17 @@
 import GameKit
 import SwiftUI
 
-/// The Game Center streak leaderboard, drawn in the app: the top scores and the player's own rank.
+/// A mode's Game Center streak leaderboard, drawn in the app: the top scores and the player's own
+/// rank. Pickers at the top switch to another mode's board.
 struct LeaderboardView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var mode: RunMode
     @State private var scope = Scope.global
     @State private var state = LoadState.loading
+
+    init(mode: RunMode) {
+        _mode = State(initialValue: mode)
+    }
 
     enum Scope: String, CaseIterable, Identifiable {
         case global = "Everyone"
@@ -20,9 +26,17 @@ struct LeaderboardView: View {
         case loaded(GameCenter.Board)
     }
 
+    /// Reloads when either the mode or the scope changes.
+    private struct Board: Equatable {
+        let mode: RunMode
+        let scope: Scope
+    }
+
     var body: some View {
         NavigationStack {
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaInset(edge: .top, spacing: 0) { modePicker }
                 .navigationTitle("Best streaks")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -38,7 +52,29 @@ struct LeaderboardView: View {
                     }
                 }
         }
-        .task(id: scope) { await load() }
+        .task(id: Board(mode: mode, scope: scope)) { await load() }
+    }
+
+    private var modePicker: some View {
+        HStack(spacing: 8) {
+            menu("Pack", selection: $mode.pack)
+            menu("Style", selection: $mode.style)
+            menu("Difficulty", selection: $mode.difficulty)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private func menu<Option: CaseIterable & Identifiable & Hashable & Titled>(
+        _ title: String, selection: Binding<Option>
+    ) -> some View where Option.AllCases: RandomAccessCollection {
+        Picker(title, selection: selection) {
+            ForEach(Option.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu)
+        .frame(maxWidth: .infinity)
+        .background(Capsule().fill(Theme.surfaceStrong))
     }
 
     @ViewBuilder
@@ -53,7 +89,7 @@ struct LeaderboardView: View {
             message("Couldn't load the leaderboard", detail: error, symbol: "exclamationmark.triangle", retry: true)
         case .loaded(let board):
             if board.entries.isEmpty {
-                message("No scores yet", detail: "Finish a run to post your streak.", symbol: "trophy", retry: false)
+                message("No scores yet", detail: "Finish a \(mode.title) run to post your streak.", symbol: "trophy", retry: false)
             } else {
                 List {
                     if let me = board.localPlayer, !board.entries.contains(where: { $0.isLocalPlayer }) {
@@ -105,7 +141,7 @@ struct LeaderboardView: View {
             return
         }
         do {
-            state = .loaded(try await GameCenter.shared.loadBoard(friendsOnly: scope == .friends))
+            state = .loaded(try await GameCenter.shared.loadBoard(mode: mode, friendsOnly: scope == .friends))
         } catch {
             state = .failed(error.localizedDescription)
         }

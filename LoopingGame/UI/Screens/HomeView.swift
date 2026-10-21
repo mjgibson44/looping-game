@@ -2,13 +2,15 @@ import Charts
 import SwiftUI
 
 struct HomeView: View {
-    let onPlay: () -> Void
+    let onPlay: (RunMode) -> Void
     let onPractice: () -> Void
 
     @State private var stats: [MiniGameID: GameStats] = GameStatsStore.all()
     @State private var soundOn = Sound.isEnabled
     @State private var runLog = RunLogStore.load()
+    @State private var lastMode = RunModeStore.last
     @State private var showsLeaderboard = false
+    @State private var showsSetup = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -22,9 +24,12 @@ struct HomeView: View {
                     Text("Looping")
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .foregroundStyle(Theme.ink)
-                    Label("Best \(HighScoreStore.best)", systemImage: "flame.fill")
+                    Label("Best \(HighScoreStore.best(for: lastMode))", systemImage: "flame.fill")
                         .font(.system(.headline, design: .rounded).weight(.bold))
                         .foregroundStyle(Theme.warning)
+                    Text(lastMode.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.mutedInk)
                 }
                 Spacer()
                 VStack(spacing: 8) {
@@ -44,7 +49,7 @@ struct HomeView: View {
 
             statsTable
 
-            Button(action: onPlay) {
+            Button { showsSetup = true } label: {
                 Label("Play", systemImage: "play.fill")
                     .font(.system(.title2, design: .rounded).weight(.heavy))
                     .foregroundStyle(.white)
@@ -70,8 +75,15 @@ struct HomeView: View {
         .onAppear {
             stats = GameStatsStore.all()
             runLog = RunLogStore.load()
+            lastMode = RunModeStore.last
         }
-        .sheet(isPresented: $showsLeaderboard) { LeaderboardView() }
+        .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }
+        .sheet(isPresented: $showsSetup) {
+            RunSetupView { mode in
+                showsSetup = false
+                onPlay(mode)
+            }
+        }
     }
 
     /// Thinner bars as the log fills up, so 100 runs still fit.
@@ -101,7 +113,7 @@ struct HomeView: View {
             }
             Chart(Array(runLog.recent.enumerated()), id: \.offset) { index, run in
                 BarMark(x: .value("Run", Double(index + 1)), y: .value("Score", run.score), width: .fixed(barWidth))
-                    .foregroundStyle(run.score == HighScoreStore.best ? Theme.warning : Theme.accent)
+                    .foregroundStyle(run.score == HighScoreStore.best(for: run.runMode) ? Theme.warning : Theme.accent)
             }
             .chartXScale(domain: 0.5...Double(max(runLog.recent.count, 10)) + 0.5)
             .chartXAxis(.hidden)
@@ -130,10 +142,10 @@ struct HomeView: View {
         .accessibilityLabel(label)
     }
 
-    /// Best win rate first; games not played yet go last, in registry order.
-    private var gamesByWinRate: [MiniGameDescriptor] {
+    /// A pack's games, best win rate first; games not played yet go last, in registry order.
+    private func games(in pack: GamePack) -> [MiniGameDescriptor] {
         let order = Dictionary(uniqueKeysWithValues: MiniGameRegistry.all.enumerated().map { ($1.id, $0) })
-        return MiniGameRegistry.all.sorted { a, b in
+        return MiniGameRegistry.all.filter { $0.id.pack == pack }.sorted { a, b in
             let rateA = stats[a.id]?.winRate ?? -1
             let rateB = stats[b.id]?.winRate ?? -1
             if rateA != rateB { return rateA > rateB }
@@ -144,26 +156,31 @@ struct HomeView: View {
         }
     }
 
-    /// One row per game: plays, win rate and average time, from real runs.
+    /// Plays, win rate and average time from real runs: a row per pack with its games' totals, then
+    /// a row per game.
     private var statsTable: some View {
         VStack(spacing: 0) {
             row(name: "Game", plays: "Plays", wins: "Won", time: "Avg", isHeader: true)
                 .padding(.bottom, 6)
             Divider()
             ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(gamesByWinRate) { game in
-                        let entry = stats[game.id] ?? GameStats()
-                        row(
-                            game: game.id,
-                            name: game.title,
-                            plays: entry.plays > 0 ? "\(entry.plays)" : "–",
-                            wins: entry.winRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "–",
-                            time: entry.averageSeconds.map { String(format: "%.1fs", $0) } ?? "–",
-                            winRate: entry.winRate
-                        )
-                        .padding(.vertical, 7)
-                        Divider()
+                LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                    ForEach(GamePack.groups) { pack in
+                        Section {
+                            ForEach(games(in: pack)) { game in
+                                row(symbol: game.id.symbol, name: game.title, stats: stats[game.id] ?? GameStats())
+                                    .padding(.vertical, 7)
+                                Divider()
+                            }
+                        } header: {
+                            VStack(spacing: 0) {
+                                row(symbol: pack.symbol, name: pack.title,
+                                    stats: GameStats.total(pack.games.compactMap { stats[$0] }), isPack: true)
+                                    .padding(.vertical, 8)
+                                Divider()
+                            }
+                            .background(Theme.surface)
+                        }
                     }
                 }
             }
@@ -173,19 +190,32 @@ struct HomeView: View {
         .card()
     }
 
-    private func row(game: MiniGameID? = nil, name: String, plays: String, wins: String, time: String,
-                     winRate: Double? = nil, isHeader: Bool = false) -> some View {
+    private func row(symbol: String, name: String, stats entry: GameStats, isPack: Bool = false) -> some View {
+        row(
+            symbol: symbol,
+            name: name,
+            plays: entry.plays > 0 ? "\(entry.plays)" : "–",
+            wins: entry.winRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "–",
+            time: entry.averageSeconds.map { String(format: "%.1fs", $0) } ?? "–",
+            winRate: entry.winRate,
+            isPack: isPack
+        )
+    }
+
+    private func row(symbol: String? = nil, name: String, plays: String, wins: String, time: String,
+                     winRate: Double? = nil, isHeader: Bool = false, isPack: Bool = false) -> some View {
         HStack(spacing: 8) {
-            if let game {
-                Image(systemName: game.symbol)
+            if let symbol {
+                Image(systemName: symbol)
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(isPack ? Theme.background : .white)
                     .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.accent))
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isPack ? Theme.ink : Theme.accent))
             } else if isHeader {
                 Color.clear.frame(width: 26, height: 1)
             }
             Text(name)
+                .fontWeight(isPack ? .heavy : nil)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -195,7 +225,7 @@ struct HomeView: View {
                 .frame(width: 48, alignment: .trailing)
             Text(time).frame(width: 52, alignment: .trailing)
         }
-        .font(isHeader ? .caption.weight(.semibold) : .subheadline.monospacedDigit())
+        .font(isHeader ? .caption.weight(.semibold) : .subheadline.monospacedDigit().weight(isPack ? .bold : .regular))
         .foregroundStyle(isHeader ? Theme.mutedInk : Theme.ink)
     }
 
