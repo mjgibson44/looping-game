@@ -7,9 +7,13 @@ struct JumperView: View {
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
-        var rng = ctx.makeRNG()
-        let puzzle = JumperGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
-        _model = State(initialValue: JumperModel(puzzle: puzzle))
+        if ctx.rules.infinite {
+            _model = State(initialValue: JumperModel(endlessSeed: ctx.seed, tierAt: { ctx.tier(at: $0) }))
+        } else {
+            var rng = ctx.makeRNG()
+            let puzzle = JumperGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
+            _model = State(initialValue: JumperModel(puzzle: puzzle))
+        }
     }
 
     var body: some View {
@@ -39,16 +43,22 @@ struct JumperView: View {
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
+        .onChange(of: model.cleared) { _, cleared in
+            if ctx.rules.infinite { ctx.progress(cleared) }
+        }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
+    /// How far through the level. An endless course has no end, so the bar's space stays empty.
     private var progressBar: some View {
         GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.surfaceStrong)
-                Capsule()
-                    .fill(Theme.success)
-                    .frame(width: proxy.size.width * model.progress)
+            if !model.isEndless {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.surfaceStrong)
+                    Capsule()
+                        .fill(Theme.success)
+                        .frame(width: proxy.size.width * model.progress)
+                }
             }
         }
         .frame(height: 6)
@@ -124,8 +134,8 @@ struct JumperView: View {
         context.stroke(ticks, with: .color(Theme.mutedInk.opacity(0.4)),
                        style: StrokeStyle(lineWidth: line, lineCap: .round))
 
-        // Finish line and flag.
-        let finishX = model.puzzle.finishX - scroll
+        // Finish line and flag (an endless course has none).
+        let finishX = model.isEndless ? .infinity : model.puzzle.finishX - scroll
         if finishX < t.viewWidth + 0.5 {
             var finish = Path()
             finish.move(to: screen(finishX, 0))
