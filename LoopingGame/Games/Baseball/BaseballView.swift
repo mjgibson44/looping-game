@@ -12,7 +12,7 @@ struct BaseballView: View {
         } else {
             var rng = ctx.makeRNG()
             let puzzle = BaseballGenerator.make(difficulty: ctx.difficulty, rng: &rng)
-            _model = State(initialValue: BaseballModel(puzzle: puzzle))
+            _model = State(initialValue: BaseballModel(puzzle: puzzle, scored: ctx.rules.scored))
         }
     }
 
@@ -51,9 +51,12 @@ struct BaseballView: View {
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    /// The strike count, or in Infinite (where one strike is out) the running hit count.
+    /// The strike count, the pitches in a scored at-bat, or in Infinite (where one strike is out)
+    /// the running hit count.
     @ViewBuilder private var count: some View {
-        if model.infinite {
+        if model.scored {
+            pitches
+        } else if model.infinite {
             HStack(spacing: 6) {
                 Text("Hits")
                     .font(.subheadline.weight(.semibold))
@@ -81,9 +84,30 @@ struct BaseballView: View {
         }
     }
 
+    /// Scored: one pip per pitch, filled once it's thrown (green for a fair hit, red otherwise).
+    private var pitches: some View {
+        HStack(spacing: 6) {
+            Text("Pitches")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.mutedInk)
+            ForEach(0..<BaseballModel.scoredPitches, id: \.self) { index in
+                Circle()
+                    .fill(pipColor(index))
+                    .frame(width: 12, height: 12)
+            }
+        }
+    }
+
+    private func pipColor(_ index: Int) -> Color {
+        guard index < model.results.count else { return Theme.surfaceStrong }
+        if case .hit = model.results[index] { return Theme.success }
+        return Theme.failure
+    }
+
     private func report(_ outcome: BaseballModel.Outcome) {
         guard outcome != .playing, !reported else { return }
         reported = true
+        if ctx.rules.scored { ctx.score(outcome == .won ? model.quality : 0) }
         ctx.finish(outcome == .won ? .success : .failure)
     }
 
@@ -106,6 +130,15 @@ struct BaseballView: View {
         fair.closeSubpath()
         context.fill(fair, with: .color(Theme.success.opacity(0.12)))
         context.stroke(fair, with: .color(Theme.mutedInk.opacity(0.5)), lineWidth: hairline)
+
+        // Scored: a dashed guide straight up the middle, where perfect contact sends the ball.
+        if model.scored {
+            var guide = Path()
+            guide.move(to: home)
+            guide.addLine(to: CGPoint(x: home.x, y: home.y - fence))
+            context.stroke(guide, with: .color(Theme.mutedInk.opacity(0.45)),
+                           style: StrokeStyle(lineWidth: hairline, dash: [unit * 0.03, unit * 0.03]))
+        }
 
         // Down the middle: a faint bonus cone straight up centre field, with its "+N" by the fence.
         if bonuses {

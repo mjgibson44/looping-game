@@ -108,6 +108,7 @@ struct TargetPracticeView: View {
     private func report(_ outcome: TargetPracticeModel.Outcome) {
         guard outcome != .playing, !reported else { return }
         reported = true
+        if ctx.rules.scored { ctx.score(outcome == .won ? model.quality : 0) }
         ctx.finish(outcome == .won ? .success : .failure)
     }
 
@@ -142,6 +143,12 @@ struct TargetPracticeView: View {
             let stripHalf = CGFloat(puzzle.stripHalfHeight) * s
             context.fill(Path(CGRect(x: board.minX, y: center.y - stripHalf, width: board.width, height: stripHalf * 2)),
                          with: .color(Theme.warning))
+        } else if ctx.rules.scored {
+            // Scored: a hairline across the middle, the centre that full accuracy aims for.
+            var middle = Path()
+            middle.move(to: CGPoint(x: board.minX, y: center.y))
+            middle.addLine(to: CGPoint(x: board.maxX, y: center.y))
+            context.stroke(middle, with: .color(Theme.surface), lineWidth: line)
         }
 
         // Floating barrier.
