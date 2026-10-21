@@ -1,0 +1,261 @@
+import Foundation
+import GameKit
+
+/// The line to the other player. Messages that arrive before `onMessage` is set are held for it.
+protocol DuelConnection: AnyObject {
+    var opponentName: String { get }
+    var localSide: DuelSide { get }
+    var onMessage: ((DuelMessage) -> Void)? { get set }
+    /// Called once if the other player drops out (or leaves).
+    var onDisconnect: (() -> Void)? { get set }
+    func send(_ message: DuelMessage)
+    func disconnect()
+}
+
+/// Holds messages until a handler is set, and reports a disconnect even if it came first.
+class BufferedDuelConnection: DuelConnection {
+    let opponentName: String
+    let localSide: DuelSide
+    private var buffer: [DuelMessage] = []
+    private var isDisconnected = false
+
+    var onMessage: ((DuelMessage) -> Void)? {
+        didSet {
+            guard let onMessage else { return }
+            let held = buffer
+            buffer = []
+            held.forEach(onMessage)
+        }
+    }
+
+    var onDisconnect: (() -> Void)? {
+        didSet { if isDisconnected { onDisconnect?() } }
+    }
+
+    init(opponentName: String, localSide: DuelSide) {
+        self.opponentName = opponentName
+        self.localSide = localSide
+    }
+
+    func send(_ message: DuelMessage) {}
+    func disconnect() {}
+
+    func receive(_ message: DuelMessage) {
+        if let onMessage { onMessage(message) } else { buffer.append(message) }
+    }
+
+    func remoteDisconnected() {
+        guard !isDisconnected else { return }
+        isDisconnected = true
+        onDisconnect?()
+    }
+}
+
+// MARK: - Game Center
+
+/// A real-time Game Center match with one other player.
+final class GameKitDuelConnection: BufferedDuelConnection {
+    private let match: GKMatch
+    private let delegateProxy = Proxy()
+
+    /// The match must already have its opponent (see `DuelMatchmaker`).
+    init?(match: GKMatch) {
+        guard let opponent = match.players.first else { return nil }
+        self.match = match
+        let me = GKLocalPlayer.local.gamePlayerID
+        super.init(opponentName: opponent.displayName, localSide: me < opponent.gamePlayerID ? .host : .guest)
+        delegateProxy.owner = self
+        match.delegate = delegateProxy
+    }
+
+    override func send(_ message: DuelMessage) {
+        guard let data = try? JSONEncoder().encode(message) else { return }
+        try? match.sendData(toAllPlayers: data, with: .reliable)
+    }
+
+    override func disconnect() {
+        match.delegate = nil
+        match.disconnect()
+    }
+
+    /// GameKit calls the delegate off the main actor; this hops back with only Sendable values.
+    private final class Proxy: NSObject, GKMatchDelegate, @unchecked Sendable {
+        weak var owner: GameKitDuelConnection?
+
+        nonisolated func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
+            Task { @MainActor in
+                guard let message = try? JSONDecoder().decode(DuelMessage.self, from: data) else { return }
+                self.owner?.receive(message)
+            }
+        }
+
+        nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
+            guard state == .disconnected else { return }
+            Task { @MainActor in self.owner?.remoteDisconnected() }
+        }
+
+        nonisolated func match(_ match: GKMatch, didFailWithError error: (any Error)?) {
+            Task { @MainActor in self.owner?.remoteDisconnected() }
+        }
+    }
+}
+
+/// Finds an opponent who picked the same duel settings.
+enum DuelMatchmaker {
+    enum Failure: LocalizedError {
+        case signedOut
+        case noOpponent
+
+        var errorDescription: String? {
+            switch self {
+            case .signedOut: "Sign in to Game Center to duel."
+            case .noOpponent: "The other player didn't connect."
+            }
+        }
+    }
+
+    static func findOpponent(_ settings: DuelSettings) async throws -> GameKitDuelConnection {
+        guard GKLocalPlayer.local.isAuthenticated else { throw Failure.signedOut }
+        let request = GKMatchRequest()
+        request.minPlayers = 2
+        request.maxPlayers = 2
+        request.playerGroup = settings.playerGroup
+        let match = try await GKMatchmaker.shared().findMatch(for: request)
+        // Usually the opponent is connected by now; give them a few seconds if not.
+        for _ in 0..<50 where match.players.isEmpty {
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        guard let connection = GameKitDuelConnection(match: match) else {
+            match.disconnect()
+            throw Failure.noOpponent
+        }
+        return connection
+    }
+
+    static func cancel() {
+        GKMatchmaker.shared().cancel()
+    }
+}
+
+// MARK: - Testing
+
+/// Two connections wired to each other in memory. Messages wait in a queue until `deliver()`, so a
+/// test controls when they arrive.
+final class LoopbackDuelConnection: BufferedDuelConnection {
+    weak var peer: LoopbackDuelConnection?
+    private var outbox: [DuelMessage] = []
+
+    static func pair() -> (host: LoopbackDuelConnection, guest: LoopbackDuelConnection) {
+        let host = LoopbackDuelConnection(opponentName: "Guest", localSide: .host)
+        let guest = LoopbackDuelConnection(opponentName: "Host", localSide: .guest)
+        host.peer = guest
+        guest.peer = host
+        return (host, guest)
+    }
+
+    override func send(_ message: DuelMessage) { outbox.append(message) }
+
+    override func disconnect() { peer?.remoteDisconnected() }
+
+    /// Delivers everything sent so far in both directions, until neither side has more to say.
+    func deliver() {
+        while !outbox.isEmpty || !(peer?.outbox.isEmpty ?? true) {
+            let mine = outbox
+            outbox = []
+            mine.forEach { peer?.receive($0) }
+            let theirs = peer?.outbox ?? []
+            peer?.outbox = []
+            theirs.forEach(receive)
+        }
+    }
+}
+
+#if DEBUG
+/// A pretend opponent for trying duels on one device: the local player is the host and the bot
+/// plays as the guest, scoring and losing at random.
+final class BotDuelConnection: BufferedDuelConnection {
+    private var rng = SeededRNG(seed: UInt64.random(in: .min ... .max))
+    private var settings = DuelSettings()
+    private var task: Task<Void, Never>?
+
+    init() {
+        super.init(opponentName: "Bot", localSide: .host)
+    }
+
+    override func send(_ message: DuelMessage) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            self.handle(message)
+        }
+    }
+
+    override func disconnect() { task?.cancel() }
+
+    private func reply(_ message: DuelMessage) { receive(message) }
+
+    private func handle(_ message: DuelMessage) {
+        switch message {
+        case .hello(let version, let settings):
+            self.settings = settings
+            reply(.hello(version: version, settings: settings))
+        case .start:
+            if settings.format == .tugOfWar { playTug() }
+        case .showdownRound(let index, let attempt, _, _):
+            playShowdown(index: index, attempt: attempt)
+        case .showdownResult, .tugState(_, _, .some):
+            task?.cancel()
+        case .rematch:
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                self.reply(.rematch)
+            }
+        case .leave:
+            task?.cancel()
+        default:
+            break
+        }
+    }
+
+    private func pause(_ range: ClosedRange<Double>) async throws {
+        try await Task.sleep(for: .seconds(Double.lerp(range.lowerBound, range.upperBound, rng.unit())))
+    }
+
+    private func playShowdown(index: Int, attempt: Int) {
+        task?.cancel()
+        let outAt = 3 + Int(rng.next() % 10)
+        task = Task { @MainActor in
+            let started = ContinuousClock.now
+            func seconds() -> Double {
+                let lasted = ContinuousClock.now - started
+                return Double(lasted.components.seconds) + Double(lasted.components.attoseconds) / 1e18
+            }
+            for score in 1...outAt {
+                do { try await pause(1.2...3.5) } catch { return }
+                if score == outAt { break }
+                reply(.showdownScore(index: index, attempt: attempt, entry: ShowdownEntry(score: score, seconds: seconds())))
+            }
+            reply(.showdownOut(index: index, attempt: attempt, entry: ShowdownEntry(score: outAt - 1, seconds: seconds())))
+        }
+    }
+
+    private func playTug() {
+        task?.cancel()
+        let games = settings.pack.games
+        task = Task { @MainActor in
+            var elapsed = 0.0
+            while !Task.isCancelled {
+                let game = MiniGameRegistry.descriptor(for: games[Int(rng.next() % UInt64(games.count))])
+                reply(.nowPlaying(game.id))
+                let seconds = Double.lerp(5, 14, rng.unit())
+                do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+                elapsed += seconds
+                let tier = TugRules.tier(start: settings.difficulty.startTier, elapsed: elapsed)
+                let result: MiniGameResult = rng.chance(0.7) ? .success : .failure
+                let event = TugEvent(by: .guest, seconds: TugRules.seconds(for: result, game: game, tier: tier),
+                                     game: game.id, won: result == .success)
+                reply(.tugPush(event))
+            }
+        }
+    }
+}
+#endif
