@@ -71,6 +71,8 @@ struct TargetPracticePuzzle: Equatable {
     var targetAmplitude: Double = 0
     /// Seconds for one full up-and-down cycle of a moving target.
     var targetPeriod: Double = 3
+    /// The bullseye strip is drawn and pays a bonus. Off where bonuses are (no time bank to pay into).
+    var bullseye = true
 
     /// Target centre height at `time` seconds into the round.
     func targetY(at time: Double) -> Double {
@@ -157,7 +159,23 @@ enum TargetPracticeGenerator {
     /// The arrow must pass at least this far above the barrier for a layout to count as clearable.
     static let barrierMargin = 0.15
 
-    static func generate(difficulty: Double, rng: inout SeededRNG) -> TargetPracticePuzzle {
+    /// With `bonuses` off the board has no bullseye strip; the layout is the same.
+    static func generate(difficulty: Double, rng: inout SeededRNG, bonuses: Bool = true) -> TargetPracticePuzzle {
+        var puzzle = layout(difficulty: difficulty, rng: &rng)
+        puzzle.bullseye = bonuses
+        return puzzle
+    }
+
+    /// Infinite: one arrow per setup, at the tier's layout. Setup `index` of a run gets its own
+    /// generator, derived from the run's seed, so each setup can be rebuilt on its own.
+    static func endlessSetup(seed: UInt64, index: Int, tier: Tier, bonuses: Bool) -> TargetPracticePuzzle {
+        var rng = SeededRNG(seed: seed &+ UInt64(index) &* 0xD1B5_4A32_D192_ED03)
+        var puzzle = generate(difficulty: tier.difficulty, rng: &rng, bonuses: bonuses)
+        puzzle.shots = 1
+        return puzzle
+    }
+
+    private static func layout(difficulty: Double, rng: inout SeededRNG) -> TargetPracticePuzzle {
         let p = params(difficulty: difficulty)
         for _ in 0..<200 {
             let x = Double.lerp(p.targetX.lowerBound, p.targetX.upperBound, rng.unit())

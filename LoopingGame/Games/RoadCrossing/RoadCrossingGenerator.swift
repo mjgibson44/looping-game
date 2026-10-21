@@ -167,13 +167,14 @@ enum RoadCrossingGenerator {
 
     static let maxAttempts = 200
 
-    static func generate(difficulty: Double, rng: inout SeededRNG) -> RoadCrossingPuzzle {
+    /// With `bonuses` off (no time bank to pay into) no car is swapped for a bonus diamond.
+    static func generate(difficulty: Double, rng: inout SeededRNG, bonuses: Bool = true) -> RoadCrossingPuzzle {
         let p = params(difficulty: difficulty)
         var lanes = makeLanes(p, rng: &rng)
         for attempt in 1...maxAttempts {
             let candidate = RoadCrossingPuzzle(lanes: lanes, attempts: attempt)
             let result = RoadCrossingBot.run(candidate, dt: 1.0 / 120)
-            if result.won { return addingBonus(to: candidate, chance: p.bonusChance, rng: &rng) }
+            if result.won { return bonuses ? addingBonus(to: candidate, chance: p.bonusChance, rng: &rng) : candidate }
             // Repair: re-roll the traffic lanes around where the bot got stuck or hit.
             var rows = Array(result.row...min(result.row + 2, lanes.count - 1)).filter { !lanes[$0].isSafe }
             // Out of time on (or hopping into) a safe row: the slow part was behind, so re-roll the

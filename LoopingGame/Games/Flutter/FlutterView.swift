@@ -11,7 +11,7 @@ struct FlutterView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         var rng = ctx.makeRNG()
-        let puzzle = FlutterGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
+        let puzzle = FlutterGenerator.generate(difficulty: ctx.difficulty, rng: &rng, bonuses: ctx.rules.bonuses)
         _model = State(initialValue: FlutterModel(puzzle: puzzle))
     }
 
