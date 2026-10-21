@@ -15,6 +15,7 @@ struct PracticeView: View {
         case lives = "Lives"
         case livesExpert = "Lives Expert"
         case infinite = "Infinite"
+        case points = "Points"
         var id: String { rawValue }
 
         var rules: MiniGameRules {
@@ -23,6 +24,7 @@ struct PracticeView: View {
             case .lives: MiniGameRules(bonuses: false)
             case .livesExpert: MiniGameRules(bonuses: false, hardcore: true)
             case .infinite: MiniGameRules(bonuses: false, infinite: true)
+            case .points: MiniGameRules(bonuses: false, scored: true)
             }
         }
     }
@@ -317,6 +319,8 @@ private struct PracticeGameView: View {
     @State private var bonuses: TimeInterval = 0
     /// Infinite: the score the game last reported.
     @State private var progress = 0
+    /// Points: the quality the game reported.
+    @State private var quality: Double?
 
     var body: some View {
         ZStack {
@@ -349,7 +353,7 @@ private struct PracticeGameView: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
                     Text(descriptor.title).font(.headline)
-                    Text(caption ?? (rules.infinite ? "Infinite · \(progress)" : "Tier \(tier.rawValue)"))
+                    Text(caption ?? captionText)
                         .font(.caption)
                         .foregroundStyle(Theme.mutedInk)
                 }
@@ -370,6 +374,12 @@ private struct PracticeGameView: View {
                 }
             }
         }
+    }
+
+    private var captionText: String {
+        if rules.infinite { return "Infinite · \(progress)" }
+        if rules.scored, let quality { return "Tier \(tier.rawValue) · Quality \(Int((quality * 100).rounded()))%" }
+        return "Tier \(tier.rawValue)"
     }
 
     private var context: MiniGameContext {
@@ -397,6 +407,10 @@ private struct PracticeGameView: View {
             progress: { score in
                 guard self.attempt == attempt else { return }
                 self.progress = score
+            },
+            score: { quality in
+                guard self.attempt == attempt else { return }
+                self.quality = quality
             }
         )
     }
@@ -406,6 +420,7 @@ private struct PracticeGameView: View {
         penalties = 0
         bonuses = 0
         progress = 0
+        quality = nil
         result = nil
         attempt += 1
     }

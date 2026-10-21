@@ -48,6 +48,10 @@ struct MiniGameRules: Equatable {
     /// Infinite style: the game never ends in a win. It keeps going, getting harder over time
     /// (`InfiniteRamp`), until the player loses, and reports its score with `MiniGameContext.progress`.
     var infinite = false
+    /// Points duel: the game is scored by how well it was played, not just won or lost. A game with
+    /// its own measure (`PointsScoring.measure`) reports it with `MiniGameContext.score` right before
+    /// it finishes, and may show a guide for it (a dot in the centre of each gate).
+    var scored = false
 
     static let standard = MiniGameRules()
 }
@@ -69,6 +73,9 @@ struct MiniGameContext {
     var rules = MiniGameRules.standard
     /// Infinite style: report the score so far (rows stacked, gates passed, hits) whenever it changes.
     var progress: @MainActor (Int) -> Void = { _ in }
+    /// Points duel: how well the game was played, 0...1, reported right before `finish`. On a win it's
+    /// the quality of the win (1 is perfect); on a loss, how far the player got before losing.
+    var score: @MainActor (Double) -> Void = { _ in }
 
     func makeRNG() -> SeededRNG { SeededRNG(seed: seed) }
 

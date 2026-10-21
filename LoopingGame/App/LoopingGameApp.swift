@@ -34,7 +34,7 @@ struct RootView: View {
         return config
     }
 
-    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...6` and `-rules Timed|Lives|"Lives Expert"|Infinite`)
+    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...6` and `-rules Timed|Lives|"Lives Expert"|Infinite|Points`)
     /// to open straight into one game in Practice.
     static var practiceLaunch: (id: MiniGameID, tier: Tier, rules: PracticeView.Rules)? {
         #if DEBUG
