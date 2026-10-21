@@ -9,8 +9,8 @@ struct IceColdBeerBand: Equatable {
     /// World heights of the band's bottom and top edges.
     let y0: Double
     let y1: Double
-    /// The tier the band's holes were laid out at.
-    let tier: Tier
+    /// The climb level the band's holes were laid out at (`IceColdBeerClimb.level(atHeight:)`).
+    let level: Int
     /// Free-space margin kept around each of the band's holes' capture circles along the corridor.
     let clearance: Double
     let holes: [Point]
@@ -31,18 +31,18 @@ struct IceColdBeerBand: Equatable {
 /// so every band is passable and joins the band below. A band's corridor is laid out a band ahead of
 /// its holes, so the holes just below a join keep clear of the corridor above it too.
 ///
-/// Bands get denser with height, through the same per-tier table as the normal board. The tier is the
-/// Infinite ramp's at the moment a player climbing at a steady `pace` reaches the band: tier 3 at the
-/// start up to tier 6 from `pace * 30` units up (score 36). It goes by height rather than by the clock
-/// so the board is the same whoever plays it; the fire still follows the clock.
+/// Bands get denser with height, a climb level every `levelHeight` (about a view, 12 points): level 3
+/// at the start, the per-tier table up to level 6, then denser still with no top
+/// (`IceColdBeerGenerator.climbSettings(level:)`). It goes by height rather than by the clock so the
+/// board is the same whoever plays it; the fire follows the clock.
 struct IceColdBeerClimb: Equatable {
     typealias Point = IceColdBeerPuzzle.Point
 
     static let bandHeight = 0.5
     static let waypointsPerBand = 2
-    /// The steady climb (units/s) that sets which tier a height is laid out at. A little faster than the
-    /// fire, which a player has to outclimb.
-    static let pace = 0.12
+    /// The level the climb starts at, and the height of each level after it.
+    static let startLevel = 3
+    static let levelHeight = 1.2
     /// Corridor waypoints stay this far in from the rails...
     static let corridorX = 0.14...0.86
     /// ...and step this far sideways from one to the next, so the way up wanders and needs tilting.
@@ -78,9 +78,9 @@ struct IceColdBeerClimb: Equatable {
     /// Every hole in the bands held now.
     var holes: [Point] { bands.flatMap(\.holes) }
 
-    /// The tier the band starting at height `y` is laid out at.
-    static func tier(atHeight y: Double) -> Tier {
-        InfiniteRamp.tier(at: max(0, y) / pace)
+    /// The climb level the band starting at height `y` is laid out at.
+    static func level(atHeight y: Double) -> Int {
+        startLevel + Int(max(0, y) / levelHeight)
     }
 
     /// Lays out bands until the board reaches `y`.
@@ -134,8 +134,8 @@ struct IceColdBeerClimb: Equatable {
     ) -> IceColdBeerBand {
         let y0 = Double(index) * bandHeight
         let y1 = y0 + bandHeight
-        let tier = tier(atHeight: y0)
-        let settings = IceColdBeerGenerator.settings(for: tier)
+        let level = level(atHeight: y0)
+        let settings = IceColdBeerGenerator.climbSettings(level: level)
         let count = Int((Double(settings.holeCount) * bandHeight / boardHoleSpan).rounded())
         let keepOut = IceColdBeerPuzzle.captureRadius + settings.clearance + corridorMargin
         let route = (below?.corridor ?? []) + corridor + above
@@ -179,7 +179,7 @@ struct IceColdBeerClimb: Equatable {
             ))
         }
         return IceColdBeerBand(
-            index: index, y0: y0, y1: y1, tier: tier, clearance: settings.clearance, holes: holes, corridor: corridor
+            index: index, y0: y0, y1: y1, level: level, clearance: settings.clearance, holes: holes, corridor: corridor
         )
     }
 

@@ -146,8 +146,8 @@ struct RunMode: Hashable, Codable {
     /// The rules this mode's games play by.
     var rules: MiniGameRules {
         switch style {
-        case .timed: .standard
-        case .lives: MiniGameRules(bonuses: false, hardcore: difficulty == .expert)
+        case .timed: MiniGameRules(expert: difficulty == .expert)
+        case .lives: MiniGameRules(bonuses: false, hardcore: difficulty == .expert, expert: difficulty == .expert)
         case .infinite: MiniGameRules(bonuses: false, infinite: true)
         }
     }

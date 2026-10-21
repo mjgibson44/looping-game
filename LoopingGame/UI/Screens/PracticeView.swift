@@ -22,7 +22,7 @@ struct PracticeView: View {
             switch self {
             case .standard: .standard
             case .lives: MiniGameRules(bonuses: false)
-            case .livesExpert: MiniGameRules(bonuses: false, hardcore: true)
+            case .livesExpert: MiniGameRules(bonuses: false, hardcore: true, expert: true)
             case .infinite: MiniGameRules(bonuses: false, infinite: true)
             case .points: MiniGameRules(bonuses: false, scored: true)
             }

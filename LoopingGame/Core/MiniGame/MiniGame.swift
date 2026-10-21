@@ -45,6 +45,9 @@ struct MiniGameRules: Equatable {
     /// Lives Expert's harsher rules. Stacker: a block that reaches the far edge without being dropped
     /// loses. Ice Cold Beer: fire rises from the bottom and burns the ball if it catches it.
     var hardcore = false
+    /// Expert difficulty (Timed or Lives, and Expert duels). Stacker: the block doesn't bounce back, so
+    /// reaching the far edge without a drop loses (Infinite plays it this way too).
+    var expert = false
     /// Infinite style: the game never ends in a win. It keeps going, getting harder over time
     /// (`InfiniteRamp`), until the player loses, and reports its score with `MiniGameContext.progress`.
     var infinite = false

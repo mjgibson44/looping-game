@@ -163,8 +163,9 @@ struct RotationAcrossPacksTests {
 
     @Test func rulesFollowTheMode() {
         #expect(RunMode.standard.rules == .standard)
+        #expect(RunMode(difficulty: .expert).rules == MiniGameRules(expert: true))
         #expect(RunMode(style: .lives).rules == MiniGameRules(bonuses: false))
-        #expect(RunMode(style: .lives, difficulty: .expert).rules == MiniGameRules(bonuses: false, hardcore: true))
+        #expect(RunMode(style: .lives, difficulty: .expert).rules == MiniGameRules(bonuses: false, hardcore: true, expert: true))
         #expect(RunMode.infinite(.stacker).rules == MiniGameRules(bonuses: false, infinite: true))
     }
 

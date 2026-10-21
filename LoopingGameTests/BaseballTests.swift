@@ -353,6 +353,8 @@ struct BaseballTests {
             // Every pitch so far was hit fair (the current one too, if it has been hit).
             #expect(model.hits == model.pitchIndex || (model.hits == model.pitchIndex + 1 && model.contactTiming != nil))
             #expect(model.hits > 20)
+            // Every hit scores 1...10 by how close to the middle it was.
+            #expect(model.points >= model.hits && model.points <= model.hits * BaseballModel.maxHitPoints)
             // Tier 3 for the first 10 s, stepping up to tier 6 and staying there.
             #expect(tiers.first == .three)
             #expect(tiers == tiers.sorted())
@@ -397,5 +399,12 @@ struct BaseballTests {
         let c = playInfinite(seed: 10, seconds: 40)
         #expect(a.model.hits == b.model.hits && a.tiers == b.tiers && a.model.pitch == b.model.pitch)
         #expect(a.model.pitch != c.model.pitch)
+    }
+
+    @Test func infiniteHitsScoreByTheMiddle() {
+        #expect(BaseballModel.hitPoints(timing: 0) == BaseballModel.maxHitPoints)
+        #expect(BaseballModel.hitPoints(timing: 0.5) == BaseballModel.maxHitPoints / 2)
+        #expect(BaseballModel.hitPoints(timing: -0.5) == BaseballModel.maxHitPoints / 2)
+        #expect(BaseballModel.hitPoints(timing: 1) == 1)
     }
 }

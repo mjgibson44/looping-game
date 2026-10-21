@@ -73,8 +73,13 @@ struct IslandGolfModel {
     let infinite: Bool
     /// Infinite: the run's seed, from which each green's own seed is derived.
     private let seed: UInt64
-    /// Infinite: greens held so far (the score). The current green's index.
+    /// Infinite: greens held so far. The current green's index.
     private(set) var greens = 0
+    /// Infinite: the score, points for every green held by how close to the pin the ball stopped
+    /// (`greenPoints`), with a big bonus for a hole in one.
+    private(set) var points = 0
+    /// Infinite: what the last green scored, for the result word.
+    private(set) var lastPoints = 0
     /// Infinite: the tier the current green was drawn from.
     private(set) var tier: Tier?
     /// Degrees, 0 straight up the hole, positive right.
@@ -113,6 +118,16 @@ struct IslandGolfModel {
         guard phase == .done, let shot else { return nil }
         if shot.holed { return Self.holeInOneBonus }
         return shot.bullseye ? Self.bullseyeBonus : nil
+    }
+
+    /// Infinite: up to this many points for a ball on the green, by how close to the pin it stopped
+    /// (the same measure as a Points duel's), at least 1...
+    static let maxGreenPoints = 10
+    /// ...and this many for a hole in one.
+    static let holeInOnePoints = 30
+
+    static func greenPoints(quality: Double, holed: Bool) -> Int {
+        holed ? holeInOnePoints : max(1, Int((Double(maxGreenPoints) * quality).rounded()))
     }
 
     /// Scored: how close to the pin the ball stopped, 1 when holed falling linearly to 0 at the
@@ -210,7 +225,11 @@ struct IslandGolfModel {
                 phaseTime = 0
                 phase = .done
                 // Infinite scores the green the moment the ball stops on it.
-                if infinite, shot?.restsOnGreen == true { greens += 1 }
+                if infinite, let shot, shot.restsOnGreen {
+                    greens += 1
+                    lastPoints = Self.greenPoints(quality: quality, holed: shot.holed)
+                    points += lastPoints
+                }
             }
         case .done:
             phaseTime += dt

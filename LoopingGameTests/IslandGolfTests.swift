@@ -357,6 +357,8 @@ struct IslandGolfTests {
             #expect(model.outcome != .won, "Infinite never wins")
             // The bot's frame timing misses a green now and then, but it should get well along.
             #expect(model.greens >= 5, "seed \(seed) held \(model.greens)")
+            // Every green held scores 1...10 by how close to the pin, or 30 for a hole in one.
+            #expect(model.points >= model.greens && model.points <= model.greens * IslandGolfModel.holeInOnePoints)
             #expect(Set(seen.map(\.pin.x)).count == seen.count, "a fresh green each time")
             if model.tier == .six { reachedTierSix += 1 }
         }
@@ -379,5 +381,13 @@ struct IslandGolfTests {
         whiffed.tapSwing()
         while whiffed.outcome == .playing { whiffed.step(dt: Self.dt) }
         #expect(whiffed.outcome == .lost && whiffed.greens == 0)
+    }
+
+    @Test func infiniteGreensScoreByThePin() {
+        #expect(IslandGolfModel.greenPoints(quality: 1, holed: true) == IslandGolfModel.holeInOnePoints)
+        #expect(IslandGolfModel.greenPoints(quality: 1, holed: false) == IslandGolfModel.maxGreenPoints)
+        #expect(IslandGolfModel.greenPoints(quality: 0.44, holed: false) == 4)
+        #expect(IslandGolfModel.greenPoints(quality: 0, holed: false) == 1)
+        #expect(IslandGolfModel.holeInOnePoints > IslandGolfModel.maxGreenPoints * 2)
     }
 }

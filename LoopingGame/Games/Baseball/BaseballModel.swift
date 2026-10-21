@@ -79,6 +79,10 @@ struct BaseballModel {
     /// Seconds since `result` was set.
     private(set) var resultTime: Double = 0
     private(set) var hits = 0
+    /// Infinite: the score, points for every fair hit by how close to the middle it was (`hitPoints`).
+    private(set) var points = 0
+    /// Infinite: what the last hit scored, for the result word.
+    private(set) var lastPoints = 0
     private(set) var strikes = 0
     private(set) var outcome: Outcome = .playing
 
@@ -115,6 +119,15 @@ struct BaseballModel {
     /// count as 0).
     var quality: Double {
         results.prefix(Self.scoredPitches).map(Self.pitchQuality).reduce(0, +) / Double(Self.scoredPitches)
+    }
+
+    /// Infinite: up to this many points a hit...
+    static let maxHitPoints = 10
+
+    /// ...by how close to dead centre the contact was (the same measure as a Points duel's), at least
+    /// 1 for any fair hit.
+    static func hitPoints(timing: Double) -> Int {
+        max(1, Int((Double(maxHitPoints) * pitchQuality(.hit(timing: timing))).rounded()))
     }
 
     var canSwing: Bool { outcome == .playing && result == nil && swingStart == nil }
@@ -212,6 +225,10 @@ struct BaseballModel {
             let error = start + Self.contactDelay - pitch.arrival
             if abs(error) <= window {
                 hits += 1
+                if infinite {
+                    lastPoints = Self.hitPoints(timing: error / window)
+                    points += lastPoints
+                }
                 result = .hit(timing: error / window)
                 return
             }

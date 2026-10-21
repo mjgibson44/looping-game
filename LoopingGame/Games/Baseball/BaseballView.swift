@@ -45,8 +45,8 @@ struct BaseballView: View {
             Haptics.thud()
             if bonuses, model.hitDownTheMiddle { ctx.bonus(BaseballModel.middleBonus) }
         }
-        .onChange(of: model.hits) { _, hits in
-            if ctx.rules.infinite { ctx.progress(hits) }
+        .onChange(of: model.points) { _, points in
+            if ctx.rules.infinite { ctx.progress(points) }
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
@@ -58,10 +58,10 @@ struct BaseballView: View {
             pitches
         } else if model.infinite {
             HStack(spacing: 6) {
-                Text("Hits")
+                Text("Points")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.mutedInk)
-                Text("\(model.hits)")
+                Text("\(model.points)")
                     .font(.subheadline.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(Theme.ink)
@@ -131,8 +131,9 @@ struct BaseballView: View {
         context.fill(fair, with: .color(Theme.success.opacity(0.12)))
         context.stroke(fair, with: .color(Theme.mutedInk.opacity(0.5)), lineWidth: hairline)
 
-        // Scored: a dashed guide straight up the middle, where perfect contact sends the ball.
-        if model.scored {
+        // Scored and Infinite: a dashed guide straight up the middle, where perfect contact sends the
+        // ball and scores the most.
+        if model.scored || model.infinite {
             var guide = Path()
             guide.move(to: home)
             guide.addLine(to: CGPoint(x: home.x, y: home.y - fence))
@@ -246,6 +247,7 @@ struct BaseballView: View {
 
         // Result word.
         let word: (String, Color)? = switch model.result {
+        case .hit where model.infinite: ("Hit! +\(model.lastPoints)", Theme.success)
         case .hit: bonuses && model.hitDownTheMiddle ? ("Down the middle!", Theme.success) : ("Hit!", Theme.success)
         case .foul: ("Foul", Theme.failure)
         case .strike: ("Strike", Theme.failure)

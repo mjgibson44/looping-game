@@ -37,8 +37,8 @@ struct IslandGolfView: View {
             // The ball has stopped: a hole in one or the bullseye earns its bonus now.
             if bonuses, let bonus = model.bonusSeconds { ctx.bonus(bonus) }
         }
-        .onChange(of: model.greens) { _, greens in
-            if ctx.rules.infinite { ctx.progress(greens) }
+        .onChange(of: model.points) { _, points in
+            if ctx.rules.infinite { ctx.progress(points) }
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
@@ -214,8 +214,9 @@ struct IslandGolfView: View {
         }
 
         if model.phase == .done, let shot = model.shot {
-            let word = shot.holed ? "Hole in one!" : bonuses && shot.bullseye ? "Bullseye!" : shot.restsOnGreen ? "On the green!"
+            var word = shot.holed ? "Hole in one!" : bonuses && shot.bullseye ? "Bullseye!" : shot.restsOnGreen ? "On the green!"
                 : shot.whiff ? "Mishit" : shot.landsOnGreen ? "Rolled off" : "Splash!"
+            if model.infinite, shot.restsOnGreen { word += " +\(model.lastPoints)" }
             let color = shot.restsOnGreen ? Theme.success : Theme.failure
             let text = Text(word).font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(color)
             context.draw(text, at: CGPoint(x: size.width / 2, y: size.height * 0.62))

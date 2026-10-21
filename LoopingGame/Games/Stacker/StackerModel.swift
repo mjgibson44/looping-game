@@ -33,7 +33,8 @@ struct StackerModel {
     static let infiniteHeadroom = 3
 
     let puzzle: StackerPuzzle
-    /// Hardcore: the block doesn't bounce back, so carrying it past the far edge loses.
+    /// Expert (Timed or Lives) and Infinite: the block doesn't bounce back, so carrying it past the far
+    /// edge loses.
     let hardcore: Bool
     /// Infinite: the block is one cell wide, the tower never ends and the pace follows `InfiniteRamp`.
     let infinite: Bool
@@ -59,7 +60,7 @@ struct StackerModel {
 
     init(puzzle: StackerPuzzle, rules: MiniGameRules = .standard) {
         self.puzzle = puzzle
-        hardcore = rules.hardcore
+        hardcore = rules.hardcore || rules.expert || rules.infinite
         infinite = rules.infinite
         let spawn = Self.spawn(row: 0, width: infinite ? 1 : puzzle.scheduledWidth(row: 0), puzzle: puzzle)
         position = Double(spawn.segment.left)

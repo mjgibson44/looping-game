@@ -148,8 +148,8 @@ final class DuelSession {
         let play = play
         let rules = switch format {
         case .showdown: MiniGameRules(bonuses: false, infinite: true)
-        case .points: MiniGameRules(bonuses: false, scored: true)
-        case .tugOfWar: MiniGameRules(bonuses: false)
+        case .points: MiniGameRules(bonuses: false, expert: settings.difficulty == .expert, scored: true)
+        case .tugOfWar: MiniGameRules(bonuses: false, expert: settings.difficulty == .expert)
         }
         return MiniGameContext(
             difficulty: tier.difficulty,

@@ -88,8 +88,9 @@ struct IceColdBeerModel {
     /// The holes on the board: the puzzle's, or in Infinite those of the climb's bands held now.
     var holes: [IceColdBeerPuzzle.Point] { climb?.holes ?? puzzle.holes }
 
-    /// The tier setting the fire's pace right now: the ramp's in Infinite, else the round's.
-    var currentTier: Tier { infinite ? InfiniteRamp.tier(at: time) : tier }
+    /// The tier setting the fire's pace outside Infinite (Infinite's fire follows
+    /// `IceColdBeerGenerator.climbFireRate(time:)`).
+    var currentTier: Tier { tier }
 
     func barHeight(at x: Double) -> Double {
         leftY + (rightY - leftY) * x / IceColdBeerPuzzle.width
@@ -123,15 +124,16 @@ struct IceColdBeerModel {
         ballVX += ax * dt
         ballX += ballVX * dt
 
-        // The fire rises at a steady rate once its delay is up. In Infinite it hurries to catch up
-        // when it's fallen far behind the ball.
+        // The fire rises at a steady rate once its delay is up. In Infinite it keeps speeding up, and
+        // hurries to catch up when it's fallen behind the ball.
         if hasFire, time > IceColdBeerGenerator.fireDelay {
             let rising = min(dt, time - IceColdBeerGenerator.fireDelay)
-            var rate = IceColdBeerGenerator.fireRate(for: currentTier)
             if infinite {
-                rate += IceColdBeerGenerator.catchUp(gap: ballY - IceColdBeerPuzzle.ballRadius - fireY)
+                let rate = IceColdBeerGenerator.climbFireRate(time: time)
+                    + IceColdBeerGenerator.catchUp(gap: ballY - IceColdBeerPuzzle.ballRadius - fireY)
                 fireY += rate * rising
             } else {
+                let rate = IceColdBeerGenerator.fireRate(for: currentTier)
                 fireY = min(fireY + rate * rising, IceColdBeerPuzzle.height + 0.1)
             }
         }

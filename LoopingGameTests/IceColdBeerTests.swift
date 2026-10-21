@@ -504,8 +504,8 @@ struct IceColdBeerTests {
                         #expect(d >= band.keepOut, "seed \(seed) band \(k)")
                     }
                 }
-                // Spaced at the tier's spacing, across the join too.
-                let spacing = IceColdBeerGenerator.settings(for: band.tier).minSpacing
+                // Spaced at the level's spacing, across the join too.
+                let spacing = IceColdBeerGenerator.climbSettings(level: band.level).minSpacing
                 let neighbours = band.holes + (k > 0 ? bands[k - 1].holes : [])
                 for (i, hole) in band.holes.enumerated() {
                     for (j, other) in neighbours.enumerated() where j != i {
@@ -516,13 +516,12 @@ struct IceColdBeerTests {
         }
     }
 
-    /// A long climb, well into tier 6, is passable from the start to the top, across every join (a
-    /// grid search over the stitched bands).
+    /// A long climb, far past the densest levels, is passable from the start to the top, across every
+    /// join (a grid search over the stitched bands).
     @Test func longClimbIsConnected() {
         for seed in UInt64(0)..<16 {
             let climb = laidOut(seed: seed, bands: 72)
-            let tierSix = climb.bands.filter { $0.tier == .six }
-            #expect(tierSix.count >= 60)
+            #expect(climb.bands.last!.level > 25)
             let start = Point(x: climb.startX, y: IceColdBeerPuzzle.barMin)
             let top = climb.bands.last!.corridor.last!
             #expect(IceColdBeerClimb.path(through: climb.bands, from: start, to: top) != nil, "seed \(seed)")
@@ -530,7 +529,7 @@ struct IceColdBeerTests {
         // The check does catch a blocked joint.
         var climb = laidOut(seed: 1, bands: 4)
         let wall = IceColdBeerBand(
-            index: 2, y0: 1.0, y1: 1.5, tier: .six, clearance: 0.031,
+            index: 2, y0: 1.0, y1: 1.5, level: 6, clearance: 0.031,
             holes: stride(from: 0.0, through: 1.0, by: 0.08).map { Point(x: $0, y: 1.02) }, corridor: []
         )
         let bands = climb.bands.map { $0.index == 2 ? wall : $0 }
@@ -539,28 +538,39 @@ struct IceColdBeerTests {
         #expect(climb.bands.isEmpty)
     }
 
-    /// Bands follow the ramp by height: tier 3 at the bottom up to tier 6, with more holes as it goes.
+    /// Bands go up a level every `levelHeight`, from level 3, with no top, and keep getting denser past
+    /// the tiers' level 6 until spacing and clearance reach their floors.
     @Test func climbGetsDenserWithHeight() {
-        let climbs = (UInt64(0)..<40).map { laidOut(seed: $0, bands: 20) }
+        let climbs = (UInt64(0)..<40).map { laidOut(seed: $0, bands: 40) }
         let bands = climbs[0].bands
-        #expect(bands.first!.tier == .three)
-        #expect(bands.map(\.tier) == bands.map { IceColdBeerClimb.tier(atHeight: $0.y0) })
-        #expect(bands.map(\.tier) == bands.map(\.tier).sorted())
-        #expect(bands.last!.tier == .six)
-        func averageHoles(_ tier: Tier) -> Double {
-            let matching = climbs.flatMap(\.bands).filter { $0.tier == tier && $0.index > 0 }
+        #expect(bands.first!.level == IceColdBeerClimb.startLevel)
+        #expect(bands.map(\.level) == bands.map { IceColdBeerClimb.level(atHeight: $0.y0) })
+        #expect(bands.map(\.level) == bands.map(\.level).sorted())
+        #expect(bands.last!.level == IceColdBeerClimb.startLevel + Int(bands.last!.y0 / IceColdBeerClimb.levelHeight))
+        func averageHoles(_ level: Int) -> Double {
+            let matching = climbs.flatMap(\.bands).filter { $0.level == level && $0.index > 0 }
             return Double(matching.map(\.holes.count).reduce(0, +)) / Double(matching.count)
         }
-        let averages = [Tier.three, .four, .five, .six].map(averageHoles)
-        print("IceColdBeer climb holes per band by tier 3...6: \(averages)")
+        let averages = [3, 5, 7, 9, 11].map(averageHoles)
+        print("IceColdBeer climb holes per band by level 3, 5, 7, 9, 11: \(averages)")
         #expect(averages == averages.sorted())
-        #expect(averages.last! > averages.first! + 1.5)
+        #expect(averages.last! > averages.first! + 3)
+
+        // The tiers up to level 6, then more holes, tighter, down to floors.
+        #expect(IceColdBeerGenerator.climbSettings(level: 4) == IceColdBeerGenerator.settings(for: .four))
+        #expect(IceColdBeerGenerator.climbSettings(level: 6) == IceColdBeerGenerator.settings(for: .six))
+        let seven = IceColdBeerGenerator.climbSettings(level: 7)
+        #expect(seven.holeCount > IceColdBeerGenerator.settings(for: .six).holeCount)
+        #expect(seven.minSpacing < IceColdBeerGenerator.settings(for: .six).minSpacing)
+        let far = IceColdBeerGenerator.climbSettings(level: 100)
+        #expect(far.minSpacing == 0.11 && far.clearance == 0.022)
     }
 
     /// Follows the corridor up with the same careful player as the normal game, adding each band's
     /// corridor to its route as it's laid out.
     private func climbBot(
-        _ start: IceColdBeerModel, limit: Double, watch: (IceColdBeerModel, IceColdBeerModel) -> Void = { _, _ in }
+        _ start: IceColdBeerModel, limit: Double, slack: Double = 0.03, speed: Double = 0.85,
+        watch: (IceColdBeerModel, IceColdBeerModel) -> Void = { _, _ in }
     ) -> IceColdBeerModel {
         var model = start
         var path = [model.ball]
@@ -583,7 +593,7 @@ struct IceColdBeerTests {
         }
         while model.outcome == .playing && model.time < limit {
             extend()
-            if model.ball.distance(to: carrot(at: s)) < 0.03 { s = min(lengths.last!, s + 0.85 * dt) }
+            if model.ball.distance(to: carrot(at: s)) < slack { s = min(lengths.last!, s + speed * dt) }
             let before = model
             steer(&model, toward: carrot(at: s))
             watch(before, model)
@@ -591,7 +601,7 @@ struct IceColdBeerTests {
         return model
     }
 
-    /// The scripted climber gets well up the endless board, the score is the best height in tenths,
+    /// A brisk scripted climber gets well up the endless board, the score is the best height in tenths,
     /// and the camera keeps the ball in the lower middle of the view, scrolling smoothly.
     @Test func scriptedClimberGetsWellUp() {
         var scores: [Int] = []
@@ -599,7 +609,7 @@ struct IceColdBeerTests {
             var lastScore = 0
             var maxCameraStep = 0.0
             var framing: [Double] = []
-            let model = climbBot(IceColdBeerModel(climbSeed: seed), limit: 90) { before, after in
+            let model = climbBot(IceColdBeerModel(climbSeed: seed), limit: 90, slack: 0.05, speed: 1.2) { before, after in
                 // The score only grows, and it's the best height climbed so far.
                 #expect(after.score >= lastScore)
                 lastScore = after.score
@@ -627,7 +637,9 @@ struct IceColdBeerTests {
         }
         scores.sort()
         print("IceColdBeer climb bot scores: median \(scores[scores.count / 2]) min \(scores.first!) max \(scores.last!)")
-        #expect(scores[scores.count / 2] >= 80)
+        // The fire starts faster than a careful player climbs and keeps speeding up, so this player
+        // moves along briskly; it still gets well up, but no run lasts.
+        #expect(scores[scores.count / 2] >= 60)
         #expect(scores.first! >= 30)
     }
 
@@ -639,26 +651,32 @@ struct IceColdBeerTests {
 
         var engaged = 0
         var widest = 0.0
-        for seed in UInt64(0)..<8 {
-            _ = climbBot(IceColdBeerModel(climbSeed: seed), limit: 60) { before, after in
-                guard after.outcome == .playing, before.time > IceColdBeerGenerator.fireDelay else { return }
+        // A level bar raised flat out climbs far faster than the fire until it meets a hole.
+        for seed in UInt64(0)..<30 {
+            var model = IceColdBeerModel(climbSeed: seed)
+            while model.outcome == .playing && model.time < 30 {
+                let before = model
+                model.step(dt: dt, left: 1, right: 1)
+                let after = model
+                guard after.outcome == .playing, before.time > IceColdBeerGenerator.fireDelay else { continue }
                 let gap = before.ballY - IceColdBeerPuzzle.ballRadius - before.fireY
                 let rise = (after.fireY - before.fireY) / dt
-                let base = IceColdBeerGenerator.fireRate(for: InfiniteRamp.tier(at: after.time))
-                widest = max(widest, gap)
+                let base = IceColdBeerGenerator.climbFireRate(time: after.time)
+                // (The fire waits `fireDelay` at the start, so a flat-out climb gets a head start first.)
+                if before.time > IceColdBeerGenerator.fireDelay + 4 { widest = max(widest, gap) }
                 if gap > IceColdBeerGenerator.catchUpGap + 0.05 {
                     engaged += 1
                     #expect(rise > base + 0.03)
                 } else if gap < IceColdBeerGenerator.catchUpGap - 0.02 {
                     // (The model measures the gap after this step's bar move, so allow a little.)
-                    #expect(abs(rise - base) < 1e-9)
+                    #expect(abs(rise - base) < 1e-6)
                 }
             }
         }
         print("IceColdBeer fire catch-up engaged \(engaged) steps, widest gap \(widest)")
         #expect(engaged > 0)
-        // Even flat out (0.5/s) the fire holds within about one and a half units.
-        #expect(widest < IceColdBeerGenerator.catchUpGap + (IceColdBeerPuzzle.endSpeed - 0.08) / IceColdBeerGenerator.catchUpGain + 0.05)
+        // Even flat out (0.5/s) the fire stays within about a view below.
+        #expect(widest < IceColdBeerGenerator.catchUpGap + (IceColdBeerPuzzle.endSpeed - IceColdBeerGenerator.climbFireStart) / IceColdBeerGenerator.catchUpGain + 0.05)
     }
 
     @Test func idleBarBurnsInInfinite() {
@@ -670,7 +688,8 @@ struct IceColdBeerTests {
         #expect(model.score == 0)
         #expect(model.cameraY == 0)
         let ballBottom = IceColdBeerPuzzle.barMin - IceColdBeerPuzzle.ballRadius
-        #expect(abs(model.time - IceColdBeerGenerator.fireTime(toReach: ballBottom, tier: .three)) < 2 * dt)
+        let rising = (ballBottom - IceColdBeerGenerator.fireStart) / IceColdBeerGenerator.climbFireStart
+        #expect(abs(model.time - (IceColdBeerGenerator.fireDelay + rising)) < 0.05)
     }
 
     /// Infinite has no lit hole and no top: raising the bar flat out climbs past the normal board's top
@@ -691,14 +710,15 @@ struct IceColdBeerTests {
         if case .hole = model.loss {} else { Issue.record("expected a hole, got \(String(describing: model.loss))") }
     }
 
-    /// The fire's pace follows the Infinite ramp over play time; outside Infinite it's the round's tier.
-    @Test func infiniteFireFollowsTheRamp() {
-        var tiers: [Tier] = []
-        _ = climbBot(IceColdBeerModel(climbSeed: 1), limit: 45) { _, model in
-            #expect(model.currentTier == InfiniteRamp.tier(at: model.time))
-            if tiers.last != model.currentTier { tiers.append(model.currentTier) }
-        }
-        #expect(tiers == [.three, .four, .five, .six])
+    /// Infinite's fire starts faster than any tier's and keeps speeding up with no limit; outside
+    /// Infinite it's the round's tier.
+    @Test func infiniteFireKeepsSpeedingUp() {
+        let start = IceColdBeerGenerator.climbFireRate(time: 0)
+        #expect(start == IceColdBeerGenerator.climbFireStart)
+        #expect(start > IceColdBeerGenerator.fireRate(for: .six))
+        let rates = [0.0, 30, 60, 120, 600].map { IceColdBeerGenerator.climbFireRate(time: $0) }
+        #expect(rates == rates.sorted() && Set(rates).count == rates.count)
+        #expect(IceColdBeerGenerator.climbFireRate(time: 600) > IceColdBeerPuzzle.endSpeed)
         var hardcore = IceColdBeerModel(puzzle: handmade(), rules: Self.hardcore, tier: .four)
         for _ in 0..<(120 * 3) { hardcore.step(dt: dt, left: 1, right: 1) }
         #expect(hardcore.currentTier == .four)
