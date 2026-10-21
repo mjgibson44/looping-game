@@ -56,6 +56,28 @@ struct TetrisPlacementModel {
     /// The next few pieces after the current one.
     var upcoming: ArraySlice<TetrisShape> { pieces.dropFirst(pieceIndex + 1).prefix(puzzle.previewCount) }
 
+    /// Pieces dropped so far, counting the one that ended the game.
+    var piecesUsed: Int { outcome == .playing ? pieceIndex : pieceIndex + 1 }
+
+    /// Points duel quality. A win scores pieces used against the carved solution (matching it, or
+    /// beating it, is full marks); a loss scores the share of the required lines cleared.
+    var quality: Double {
+        switch outcome {
+        case .playing: 0
+        case .won: Self.winQuality(piecesUsed: piecesUsed, solutionLength: puzzle.solutionLength)
+        case .lost: Self.lossQuality(linesCleared: linesCleared, requiredLines: puzzle.requiredLines)
+        }
+    }
+
+    static func winQuality(piecesUsed: Int, solutionLength: Int) -> Double {
+        min(1, Double(max(1, solutionLength)) / Double(max(1, piecesUsed)))
+    }
+
+    static func lossQuality(linesCleared: Int, requiredLines: Int) -> Double {
+        guard requiredLines > 0 else { return 0 }
+        return min(1, max(0, Double(linesCleared) / Double(requiredLines)))
+    }
+
     var spawnY: Int { TetrisPuzzle.height - (current?.height ?? 0) }
 
     /// Row the current piece would land on if dropped now.

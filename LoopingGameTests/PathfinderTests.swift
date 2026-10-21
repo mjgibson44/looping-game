@@ -143,4 +143,30 @@ struct PathfinderTests {
         model.move(.forward)
         #expect(model.moves == 3)
     }
+
+    // MARK: - Points quality
+
+    @Test func movesQualityFallsFromParToTheLimit() {
+        #expect(PathfinderModel.movesQuality(moves: 5, shortest: 5, moveLimit: 9) == 1)
+        #expect(PathfinderModel.movesQuality(moves: 7, shortest: 5, moveLimit: 9) == 0.5)
+        #expect(PathfinderModel.movesQuality(moves: 9, shortest: 5, moveLimit: 9) == 0)
+        #expect(PathfinderModel.movesQuality(moves: 4, shortest: 4, moveLimit: 4) == 1)  // no slack
+    }
+
+    @Test func qualityIsReportedForWinsOnly() {
+        var straight = PathfinderModel(puzzle: openGrid(limit: 7))
+        for _ in 0..<3 { straight.move(.forward) }
+        #expect(straight.quality == 1)
+
+        // Par 3, limit 7: a 5-move detour is halfway.
+        var detour = PathfinderModel(puzzle: openGrid(limit: 7))
+        for move: PathfinderMove in [.forward, .left, .right, .right, .left] { detour.move(move) }
+        #expect(detour.outcome == .won)
+        #expect(detour.quality == 0.5)
+
+        var crashed = PathfinderModel(puzzle: openGrid(rocks: [Cell(column: 1, row: 2)]))
+        crashed.move(.forward)
+        #expect(crashed.outcome == .lost)
+        #expect(crashed.quality == 0)
+    }
 }

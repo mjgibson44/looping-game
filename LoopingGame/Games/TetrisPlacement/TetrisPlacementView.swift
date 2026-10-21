@@ -150,8 +150,10 @@ struct TetrisPlacementView: View {
         guard !reported, outcome != .playing else { return }
         reported = true
         let result: MiniGameResult = outcome == .won ? .success : .failure
+        let quality = model.quality
         Task {
             try? await Task.sleep(for: .seconds(0.4))
+            if ctx.rules.scored { ctx.score(quality) }
             ctx.finish(result)
         }
     }
