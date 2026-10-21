@@ -272,13 +272,30 @@ struct IceColdBeerTests {
     /// Follows the generator's corridor with a "carrot" that only advances while the ball keeps
     /// up. Tilts the bar around the ball to steer x and lifts the bar to steer y.
     private func runBot(_ puzzle: IceColdBeerPuzzle, viaBonus: Bool = false) -> IceColdBeerModel {
-        var path = smoothed(IceColdBeerGenerator.path(for: puzzle)!, puzzle)
-        if viaBonus, let bonus = puzzle.bonus {
-            path = smoothed(IceColdBeerGenerator.path(for: puzzle, from: puzzle.start, to: bonus)!, puzzle)
-                + smoothed(IceColdBeerGenerator.path(for: puzzle, from: bonus, to: puzzle.target)!, puzzle).dropFirst()
-        }
+        runBot(IceColdBeerModel(puzzle: puzzle), viaBonus: viaBonus)
+    }
+
+    /// Plays `model` with the scripted player until it's won or lost, `limit` seconds pass, or (in
+    /// Infinite) `boards` lit holes are sunk. It plans a fresh route on every new board.
+    private func runBot(
+        _ start: IceColdBeerModel, viaBonus: Bool = false, limit: Double = 30, boards: Int = .max,
+        watch: (IceColdBeerModel) -> Void = { _ in }
+    ) -> IceColdBeerModel {
+        var model = start
+        var board = -1
+        var path: [Point] = []
         var lengths = [0.0]
-        for i in 1..<path.count { lengths.append(lengths[i - 1] + path[i].distance(to: path[i - 1])) }
+        var s = 0.0
+        func plan(_ puzzle: IceColdBeerPuzzle) {
+            path = smoothed(IceColdBeerGenerator.path(for: puzzle)!, puzzle)
+            if viaBonus, let bonus = puzzle.bonus {
+                path = smoothed(IceColdBeerGenerator.path(for: puzzle, from: puzzle.start, to: bonus)!, puzzle)
+                    + smoothed(IceColdBeerGenerator.path(for: puzzle, from: bonus, to: puzzle.target)!, puzzle).dropFirst()
+            }
+            lengths = [0.0]
+            for i in 1..<path.count { lengths.append(lengths[i - 1] + path[i].distance(to: path[i - 1])) }
+            s = 0
+        }
         func carrot(at s: Double) -> Point {
             guard let i = lengths.firstIndex(where: { $0 >= s }), i > 0 else { return s <= 0 ? path[0] : path.last! }
             let f = (s - lengths[i - 1]) / max(lengths[i] - lengths[i - 1], 1e-9)
@@ -286,11 +303,14 @@ struct IceColdBeerTests {
         }
         func clamp(_ v: Double, _ limit: Double) -> Double { min(max(v, -limit), limit) }
 
-        var model = IceColdBeerModel(puzzle: puzzle)
-        var s = 0.0
         let tau = 0.05
-        let gEff = puzzle.gravity * IceColdBeerPuzzle.rollingFactor
-        while model.outcome == .playing && model.time < 30 {
+        while model.outcome == .playing && model.time < limit && model.score < boards {
+            if model.boardIndex != board {
+                board = model.boardIndex
+                plan(model.puzzle)
+            }
+            let puzzle = model.puzzle
+            let gEff = puzzle.gravity * IceColdBeerPuzzle.rollingFactor
             let ball = model.ball
             if ball.distance(to: carrot(at: s)) < 0.03 { s = min(lengths.last!, s + 0.85 * dt) }
             let goal = carrot(at: s)
@@ -308,6 +328,7 @@ struct IceColdBeerTests {
                 return rate >= 0 ? rate.squareRoot() : -(-rate).squareRoot()
             }
             model.step(dt: dt, left: stick(leftWanted, model.leftY), right: stick(rightWanted, model.rightY))
+            watch(model)
         }
         return model
     }
@@ -343,5 +364,158 @@ struct IceColdBeerTests {
         }
         print("IceColdBeer bonus bot d=\(difficulty) \(wins)/\(seeds)")
         #expect(wins >= seeds * 9 / 10)
+    }
+
+    // MARK: - No bonuses
+
+    private static let noBonuses = MiniGameRules(bonuses: false)
+    private static let hardcore = MiniGameRules(bonuses: false, hardcore: true)
+    private static let infinite = MiniGameRules(bonuses: false, infinite: true)
+
+    @Test(arguments: difficulties)
+    func boardsWithoutBonusAreValidAndSolvable(difficulty: Double) {
+        let settings = IceColdBeerGenerator.settings(difficulty: difficulty)
+        for seed in UInt64(0)..<200 {
+            var rng = SeededRNG(seed: seed)
+            let p = IceColdBeerGenerator.make(difficulty: difficulty, rng: &rng, withBonus: false)
+            #expect(p.bonus == nil)
+            #expect(p.holes.count == settings.holeCount, "seed \(seed)")
+            #expect(IceColdBeerGenerator.path(for: p) != nil, "no corridor for seed \(seed) d \(difficulty)")
+        }
+    }
+
+    @Test func standardRulesHaveNoFire() {
+        var model = IceColdBeerModel(puzzle: handmade(), rules: Self.noBonuses)
+        for _ in 0..<(120 * 30) { model.step(dt: dt, left: 0, right: 0) }
+        #expect(!model.hasFire)
+        #expect(model.outcome == .playing)
+        #expect(model.fireY == IceColdBeerGenerator.fireStart)
+    }
+
+    // MARK: - Fire
+
+    @Test(arguments: Tier.allCases)
+    func fireBurnsABallThatStaysDown(tier: Tier) {
+        var model = IceColdBeerModel(puzzle: handmade(), rules: Self.hardcore, tier: tier)
+        var lastFire = model.fireY
+        while model.outcome == .playing && model.time < 30 {
+            model.step(dt: dt, left: 0, right: 0)
+            // Nothing for the delay, then a steady climb.
+            if model.time <= IceColdBeerGenerator.fireDelay { #expect(model.fireY == IceColdBeerGenerator.fireStart) }
+            #expect(model.fireY >= lastFire)
+            lastFire = model.fireY
+        }
+        #expect(model.outcome == .lost)
+        #expect(model.loss == .burned)
+        let ballBottom = IceColdBeerPuzzle.barMin - IceColdBeerPuzzle.ballRadius
+        let expected = IceColdBeerGenerator.fireTime(toReach: ballBottom, tier: tier)
+        #expect(abs(model.time - expected) < 2 * dt)
+        // A beat to get going: it isn't instant.
+        #expect(model.time >= 2)
+    }
+
+    /// The fire hurries the player without racing them: it doesn't reach the lit hole's band before
+    /// the round's reward in seconds at any tier, and a ball held at the top outlasts it for longer.
+    @Test(arguments: Tier.allCases)
+    func fireLeavesTimeToReachTheTarget(tier: Tier) {
+        let reward = IceColdBeerGame.descriptor.reward
+        let band = IceColdBeerPuzzle.targetBand.lowerBound - IceColdBeerPuzzle.captureRadius - IceColdBeerPuzzle.ballRadius
+        let reaches = IceColdBeerGenerator.fireTime(toReach: band, tier: tier)
+        print("IceColdBeer fire tier \(tier.rawValue) reaches the target band after \(reaches)s")
+        #expect(reaches >= reward)
+        if tier != .one {
+            let easier = Tier(rawValue: tier.rawValue - 1)!
+            #expect(IceColdBeerGenerator.fireRate(for: tier) > IceColdBeerGenerator.fireRate(for: easier))
+        }
+    }
+
+    /// The same careful player as above wins every board with the fire chasing it, at every tier.
+    @Test(arguments: Tier.allCases)
+    func scriptedPlayerOutrunsTheFire(tier: Tier) {
+        let rate = IceColdBeerGenerator.fireRate(for: tier)
+        // The least slack the bot had: how many seconds the fire was from catching the ball.
+        var slack = Double.infinity
+        var times: [Double] = []
+        for seed in UInt64(0)..<100 {
+            var rng = SeededRNG(seed: seed)
+            let p = IceColdBeerGenerator.make(difficulty: tier.difficulty, rng: &rng, withBonus: false)
+            let model = runBot(IceColdBeerModel(puzzle: p, rules: Self.hardcore, tier: tier)) { model in
+                if model.outcome == .playing, model.boardTime > IceColdBeerGenerator.fireDelay {
+                    slack = min(slack, (model.ballY - IceColdBeerPuzzle.ballRadius - model.fireY) / rate)
+                }
+            }
+            #expect(model.outcome == .won, "seed \(seed) tier \(tier.rawValue) loss \(String(describing: model.loss)) t \(model.time)")
+            times.append(model.time)
+        }
+        times.sort()
+        print("IceColdBeer fire bot tier \(tier.rawValue) median \(times[50])s max \(times.last!)s least slack \(slack)s")
+        #expect(slack > 1.5)
+    }
+
+    // MARK: - Infinite
+
+    @Test func infiniteSinkingTheLitHoleDealsTheNextBoard() {
+        let seed: UInt64 = 5
+        let first = IceColdBeerGenerator.board(seed: seed, index: 0, tier: .three, withBonus: false)
+        var model = IceColdBeerModel(puzzle: first, rules: Self.infinite, seed: seed)
+        model = runBot(model, boards: 1)
+        #expect(model.outcome == .playing)
+        #expect(model.score == 1)
+        #expect(model.sinking > 0)
+        #expect(model.boardIndex == 0)
+        // The ball rests in the hole for a beat, then a fresh board starts from the bottom.
+        let sunkAt = model.time
+        while model.sinking > 0 { model.step(dt: dt, left: 1, right: -1) }
+        #expect(model.time - sunkAt >= IceColdBeerModel.sinkBeat - dt)
+        #expect(model.boardIndex == 1)
+        #expect(model.puzzle != first)
+        #expect(model.puzzle == IceColdBeerGenerator.board(seed: seed, index: 1, tier: model.currentTier, withBonus: false))
+        #expect(model.puzzle.bonus == nil)
+        #expect(model.leftY == IceColdBeerPuzzle.barMin && model.rightY == IceColdBeerPuzzle.barMin)
+        #expect(model.ballX == model.puzzle.startX && model.ballVX == 0)
+        #expect(model.fireY == IceColdBeerGenerator.fireStart)
+        #expect(model.boardTime == 0)
+    }
+
+    @Test func infiniteBoardSeedsAreDeterministicAndDistinct() {
+        #expect(IceColdBeerGenerator.boardSeed(9, index: 0) == 9)
+        let seeds = (0..<200).map { IceColdBeerGenerator.boardSeed(9, index: $0) }
+        #expect(Set(seeds).count == seeds.count)
+        #expect(seeds == (0..<200).map { IceColdBeerGenerator.boardSeed(9, index: $0) })
+        #expect(IceColdBeerGenerator.boardSeed(10, index: 3) != IceColdBeerGenerator.boardSeed(9, index: 3))
+    }
+
+    /// Boards get more holes as the ramp steps up, and the fire climbs a little faster.
+    @Test func infiniteBoardsFollowTheRamp() {
+        for seed in UInt64(0)..<8 {
+            let first = IceColdBeerGenerator.board(seed: seed, index: 0, tier: .three, withBonus: false)
+            let model = runBot(IceColdBeerModel(puzzle: first, rules: Self.infinite, seed: seed), limit: 600, boards: 12)
+            #expect(model.outcome == .playing, "seed \(seed) lost \(String(describing: model.loss)) on board \(model.boardIndex)")
+            #expect(model.score == 12)
+            #expect(model.time > 40)
+            // The last board was dealt well after 30s, at tier 6.
+            #expect(model.puzzle.holes.count == IceColdBeerGenerator.settings(for: .six).holeCount)
+            print("IceColdBeer infinite seed \(seed): 12 boards in \(model.time)s")
+        }
+        // The pace follows the ramp over the whole run, not per board.
+        let first = IceColdBeerGenerator.board(seed: 1, index: 0, tier: .three, withBonus: false)
+        var tiers: [Tier] = []
+        _ = runBot(IceColdBeerModel(puzzle: first, rules: Self.infinite, seed: 1), limit: 45) { model in
+            #expect(model.currentTier == InfiniteRamp.tier(at: model.time))
+            if tiers.last != model.currentTier { tiers.append(model.currentTier) }
+        }
+        #expect(tiers == [.three, .four, .five, .six])
+        // Outside Infinite it's the round's tier throughout.
+        var hardcore = IceColdBeerModel(puzzle: handmade(), rules: Self.hardcore, tier: .four)
+        for _ in 0..<(120 * 3) { hardcore.step(dt: dt, left: 1, right: 1) }
+        #expect(hardcore.currentTier == .four)
+    }
+
+    @Test func infiniteNeverWinsAndLosesToTheFire() {
+        var model = IceColdBeerModel(puzzle: handmade(), rules: Self.infinite)
+        while model.outcome == .playing && model.time < 60 { model.step(dt: dt, left: 0, right: 0) }
+        #expect(model.outcome == .lost)
+        #expect(model.loss == .burned)
+        #expect(model.score == 0)
     }
 }

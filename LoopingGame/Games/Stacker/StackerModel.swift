@@ -29,7 +29,14 @@ struct StackerModel {
     static let trimLifetime = 0.5
     /// Seconds awarded for stacking every row without trimming a single cell.
     static let perfectBonus = 3.0
+    /// Infinite: empty rows kept above the moving block once the tower nears the top of the board.
+    static let infiniteHeadroom = 3
+
     let puzzle: StackerPuzzle
+    /// Hardcore: the block doesn't bounce back, so carrying it past the far edge loses.
+    let hardcore: Bool
+    /// Infinite: the block is one cell wide, the tower never ends and the pace follows `InfiniteRamp`.
+    let infinite: Bool
     /// Placed segments, index = row.
     private(set) var placed: [Segment] = []
     /// Continuous travel of the moving block in cells, between 0 and `columns - width`. It's only
@@ -43,10 +50,16 @@ struct StackerModel {
     private(set) var outcome: Outcome = .playing
     /// True until a drop trims a cell. A win that is still perfect earns `perfectBonus`.
     private(set) var isPerfect = true
+    /// Hardcore: the round was lost by carrying the block off the far edge.
+    private(set) var ranOff = false
+    /// Play time stepped while playing, for the Infinite pace.
+    private(set) var elapsed: Double = 0
 
-    init(puzzle: StackerPuzzle) {
+    init(puzzle: StackerPuzzle, rules: MiniGameRules = .standard) {
         self.puzzle = puzzle
-        let spawn = Self.spawn(row: 0, width: puzzle.scheduledWidth(row: 0), puzzle: puzzle)
+        hardcore = rules.hardcore
+        infinite = rules.infinite
+        let spawn = Self.spawn(row: 0, width: infinite ? 1 : puzzle.scheduledWidth(row: 0), puzzle: puzzle)
         position = Double(spawn.segment.left)
         width = spawn.segment.width
         direction = spawn.direction
@@ -54,6 +67,25 @@ struct StackerModel {
 
     /// Row the moving block is on.
     var row: Int { placed.count }
+
+    /// Infinite: rows stacked so far.
+    var score: Int { placed.count }
+
+    /// The lowest row on screen; the board shows `StackerPuzzle.rows` rows from here. Infinite scrolls
+    /// up once the tower nears the top, so the moving block stays `infiniteHeadroom` rows below it.
+    var visibleBottom: Int {
+        guard infinite else { return 0 }
+        return max(0, row - (StackerPuzzle.rows - 1 - Self.infiniteHeadroom))
+    }
+
+    /// Seconds per one-cell step right now. Infinite uses the base interval of the tier at the current
+    /// play time, with no per-row speedup, so tier 6's base pace is as fast as it gets.
+    var stepInterval: Double {
+        if infinite {
+            return StackerGenerator.tuning(for: InfiniteRamp.tier(at: elapsed)).baseStepInterval
+        }
+        return puzzle.stepInterval(row: row)
+    }
 
     private var maxLeft: Double { Double(StackerPuzzle.columns - width) }
 
@@ -75,13 +107,22 @@ struct StackerModel {
             trimmed.removeAll { $0.age >= Self.trimLifetime }
         }
         guard outcome == .playing else { return }
-        move(by: dt / puzzle.stepInterval(row: row))
+        let cells = dt / stepInterval
+        elapsed += dt
+        move(by: cells)
     }
 
-    /// Advances the block's travel by `cells` along its direction, bouncing off the edges.
+    /// Advances the block's travel by `cells` along its direction, bouncing off the edges (or, in
+    /// hardcore, running off the far one).
     mutating func move(by cells: Double) {
-        guard maxLeft > 0 else { return }
+        guard maxLeft > 0, outcome == .playing else { return }
         position += Double(direction) * cells
+        if hardcore {
+            // The edge cell is drawn while the travel is within half a cell of it, so past that the
+            // block has had its full step on the last cell.
+            if position > maxLeft + 0.5 || position < -0.5 { runOff() }
+            return
+        }
         while position < 0 || position > maxLeft {
             if position > maxLeft {
                 position = 2 * maxLeft - position
@@ -91,6 +132,18 @@ struct StackerModel {
                 direction = 1
             }
         }
+    }
+
+    /// Hardcore: the block went past the far edge without being dropped, so it falls away and loses.
+    private mutating func runOff() {
+        let edge = Segment(left: direction > 0 ? Int(maxLeft) : 0, width: width)
+        position = Double(edge.left)
+        for column in edge.left...edge.right {
+            trimmed.append(TrimmedCell(column: column, row: row, age: 0))
+        }
+        isPerfect = false
+        ranOff = true
+        outcome = .lost
     }
 
     /// Locks the moving block where it's drawn, trimming any overhang.
@@ -117,12 +170,12 @@ struct StackerModel {
             return result
         }
         placed.append(kept)
-        if placed.count == StackerPuzzle.rows {
+        if !infinite, placed.count == StackerPuzzle.rows {
             outcome = .won
             return result
         }
 
-        let nextWidth = min(puzzle.scheduledWidth(row: placed.count), kept.width)
+        let nextWidth = infinite ? 1 : min(puzzle.scheduledWidth(row: placed.count), kept.width)
         let spawn = Self.spawn(row: placed.count, width: nextWidth, puzzle: puzzle)
         position = Double(spawn.segment.left)
         width = spawn.segment.width
