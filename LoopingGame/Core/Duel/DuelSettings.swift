@@ -5,6 +5,9 @@ enum DuelFormat: String, CaseIterable, Identifiable, Codable {
     /// Best of 5 rounds. Each round both players play the same Infinite game with the same seed;
     /// whoever scores more wins it.
     case showdown
+    /// Best of 5. Each round is the same 5 games for both players, each scored up to 100 by how well
+    /// it was played (`PointsScoring`); the higher total wins it.
+    case points
     /// One shared bank split between the players. Your wins pull time off their side onto yours,
     /// your losses give some back, and the player whose side empties loses.
     case tugOfWar
@@ -14,6 +17,7 @@ enum DuelFormat: String, CaseIterable, Identifiable, Codable {
     var title: String {
         switch self {
         case .showdown: "Showdown"
+        case .points: "Points"
         case .tugOfWar: "Tug of War"
         }
     }
@@ -21,6 +25,7 @@ enum DuelFormat: String, CaseIterable, Identifiable, Codable {
     var symbol: String {
         switch self {
         case .showdown: "infinity"
+        case .points: "star.circle.fill"
         case .tugOfWar: "arrow.left.and.right"
         }
     }
@@ -28,6 +33,7 @@ enum DuelFormat: String, CaseIterable, Identifiable, Codable {
     var summary: String {
         switch self {
         case .showdown: "Best of 5. Each round is one Infinite game, the same for both of you. Outlast your opponent."
+        case .points: "Best of 5. Each round is 5 games, the same for both of you, scored up to 100 by how well you play them."
         case .tugOfWar: "Play games back to back. Every win takes time off your opponent's side; empty it to win."
         }
     }
@@ -37,13 +43,13 @@ enum DuelFormat: String, CaseIterable, Identifiable, Codable {
 /// picked the same ones.
 struct DuelSettings: Hashable, Codable {
     var format = DuelFormat.showdown
-    /// Tug of War: the games played. Showdown always plays the Infinite games.
+    /// Points and Tug of War: the games played. Showdown always plays the Infinite games.
     var pack = GamePack.all
-    /// Tug of War: the tier it starts at.
+    /// Points and Tug of War: the tier it starts at.
     var difficulty = RunDifficulty.classic
 
     /// Bump when the duel messages change, so different builds never get matched.
-    static let protocolVersion = 1
+    static let protocolVersion = 2
 
     /// Showdown ignores the pack and difficulty, so they don't split its players.
     var normalized: DuelSettings {
@@ -60,7 +66,7 @@ struct DuelSettings: Hashable, Codable {
     }
 
     var title: String {
-        format == .showdown ? "Showdown" : "Tug of War · \(pack.title) \(difficulty.title)"
+        format == .showdown ? "Showdown" : "\(format.title) · \(pack.title) \(difficulty.title)"
     }
 
     init(format: DuelFormat = .showdown, pack: GamePack = .all, difficulty: RunDifficulty = .classic) {

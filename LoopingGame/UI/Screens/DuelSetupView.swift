@@ -22,7 +22,7 @@ struct DuelSetupView: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.mutedInk)
                     .fixedSize(horizontal: false, vertical: true)
-                if settings.format == .tugOfWar {
+                if settings.format != .showdown {
                     setting("Pack", selection: $settings.pack)
                     setting("Difficulty", selection: $settings.difficulty)
                 }

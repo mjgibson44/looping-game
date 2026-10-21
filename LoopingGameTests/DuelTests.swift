@@ -4,10 +4,10 @@ import Foundation
 
 struct DuelRulesTests {
     @Test func showdownScoreThenTimeThenReplay() {
-        let a = ShowdownEntry(score: 5, seconds: 20)
-        #expect(ShowdownRules.winner(host: a, guest: ShowdownEntry(score: 4, seconds: 60)) == .host)
-        #expect(ShowdownRules.winner(host: a, guest: ShowdownEntry(score: 5, seconds: 21)) == .guest)
-        #expect(ShowdownRules.winner(host: a, guest: ShowdownEntry(score: 5, seconds: 20.001)) == nil)
+        let a = DuelEntry(score: 5, seconds: 20)
+        #expect(ShowdownRules.winner(host: a, guest: DuelEntry(score: 4, seconds: 60)) == .host)
+        #expect(ShowdownRules.winner(host: a, guest: DuelEntry(score: 5, seconds: 21)) == .guest)
+        #expect(ShowdownRules.winner(host: a, guest: DuelEntry(score: 5, seconds: 20.001)) == nil)
         #expect(ShowdownRules.survivorHasWon(out: a, survivorScore: 6))
         #expect(!ShowdownRules.survivorHasWon(out: a, survivorScore: 5))
     }
@@ -23,6 +23,34 @@ struct DuelRulesTests {
         #expect(rope.side(.host) == TugRope.sideSeconds - 6)
         #expect(rope.apply(TugEvent(by: .guest, seconds: 100, game: .stacker, won: true)) == .guest)
         #expect(rope.side(.host) == 0)
+    }
+
+    @Test func pointsScoreQualityAndAnyWinBeatsAnyLoss() {
+        let game = MiniGameRegistry.descriptor(for: .cubeCount)
+        let reward = Tier.one.reward(game.reward)
+        #expect(PointsScoring.speedQuality(elapsed: 0, reward: reward) == 1)
+        #expect(PointsScoring.speedQuality(elapsed: reward * PointsScoring.parShare, reward: reward) == 1)
+        #expect(PointsScoring.speedQuality(elapsed: reward, reward: reward) == 0)
+        #expect(PointsScoring.points(for: .success, game: game, tier: .one, elapsed: 1, reported: nil) == 100)
+        #expect(PointsScoring.points(for: .success, game: game, tier: .one, elapsed: 60, reported: nil) == 50)
+        let stacker = MiniGameRegistry.descriptor(for: .stacker)
+        #expect(PointsScoring.points(for: .success, game: stacker, tier: .one, elapsed: 60, reported: 0.8) == 90)
+        #expect(PointsScoring.points(for: .failure, game: stacker, tier: .one, elapsed: 1, reported: 1) == 30)
+        // Pathfinder: half speed, half moves.
+        let path = MiniGameRegistry.descriptor(for: .pathfinder)
+        #expect(PointsScoring.points(for: .success, game: path, tier: .one, elapsed: 0, reported: 0) == 75)
+        #expect(!PointsScoring.games(in: .all).contains(.jumper))
+        #expect(!PointsScoring.games(in: .all).contains(.flashCount))
+        #expect(!PointsScoring.games(in: .all).contains(.ledges))
+    }
+
+    @Test func pointsTieGoesToTheQuickerThenReplays() {
+        let a = DuelEntry(score: 400, seconds: 50)
+        #expect(PointsRules.winner(host: a, guest: DuelEntry(score: 401, seconds: 90)) == .guest)
+        #expect(PointsRules.winner(host: a, guest: DuelEntry(score: 400, seconds: 49)) == .guest)
+        #expect(PointsRules.winner(host: a, guest: DuelEntry(score: 400, seconds: 50)) == nil)
+        #expect(PointsRules.tier(start: .one, round: 3) == .three)
+        #expect(PointsRules.tier(start: .four, round: 5) == .six)
     }
 
     @Test func tugTierClimbsFromTheDifficulty() {
@@ -190,5 +218,59 @@ struct DuelSessionTests {
         #expect(duel.host.matchNumber == 2 && duel.guest.matchNumber == 2)
         #expect(duel.host.rope == TugRope() && duel.guest.winner == nil)
         #expect(duel.guest.phase == .intro)
+    }
+
+    /// Plays the session's round through: every game won in `seconds` with `quality` reported.
+    private func playPointsRound(_ session: DuelSession, seconds: TimeInterval, quality: Double, link: Duel) {
+        session.advance(by: session.config.introDuration + 0.01)
+        for _ in 0..<PointsRules.gamesPerRound {
+            session.advance(by: session.config.readyDuration + 0.01)
+            session.advance(by: seconds)
+            session.score(play: session.play, quality: quality)
+            session.finish(play: session.play, result: .success)
+            link.deliver()
+            session.advance(by: session.config.gameResultDuration + 0.01)
+            link.deliver()
+        }
+    }
+
+    @Test func pointsRoundsAreTheSameGamesAndTheHigherTotalWins() {
+        let duel = Duel(DuelSettings(format: .points, pack: .agility))
+        #expect(duel.host.roundGames.count == PointsRules.gamesPerRound)
+        #expect(duel.host.roundGames == duel.guest.roundGames)
+        #expect(duel.host.gameSeed == duel.guest.gameSeed)
+        #expect(duel.host.roundGames.allSatisfy { PointsScoring.measure(for: $0) != nil && $0.pack == .agility })
+        #expect(duel.guest.context().rules.scored)
+
+        playPointsRound(duel.guest, seconds: 3, quality: 0.9, link: duel)
+        #expect(duel.guest.phase == .out)
+        #expect(duel.host.opponentGames == PointsRules.gamesPerRound)
+        playPointsRound(duel.host, seconds: 3, quality: 0.5, link: duel)
+        guard case .roundResult(let round) = duel.guest.phase else {
+            Issue.record("guest should see the result")
+            return
+        }
+        #expect(round.winner == .guest)
+        #expect(round.guest.score > round.host.score)
+        #expect(round.host.games == PointsRules.gamesPerRound)
+        #expect(duel.host.rounds == duel.guest.rounds)
+
+        // The next round comes from the host, a tier up.
+        duel.advance(duel.host.config.roundResultDuration + 0.01)
+        #expect(duel.host.roundIndex == 2 && duel.guest.roundIndex == 2)
+        #expect(duel.guest.tier == .two)
+        #expect(duel.host.roundGames == duel.guest.roundGames)
+    }
+
+    @Test func aPointsMatchIsBestOfFive() {
+        let duel = Duel(DuelSettings(format: .points))
+        for _ in 0..<DuelRounds.toWin {
+            playPointsRound(duel.host, seconds: 2, quality: 1, link: duel)
+            playPointsRound(duel.guest, seconds: 2, quality: 0, link: duel)
+            duel.advance(duel.host.config.roundResultDuration + 0.01)
+        }
+        #expect(duel.host.phase == .over && duel.guest.phase == .over)
+        #expect(duel.host.didWin && !duel.guest.didWin)
+        #expect(duel.guest.opponentRoundWins == 3)
     }
 }

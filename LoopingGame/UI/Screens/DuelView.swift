@@ -74,8 +74,14 @@ struct DuelView: View {
                     .transition(.opacity)
             }
         case .gameResult(let result):
-            ResultCard(result: result, delta: session.lastGain)
-                .transition(.scale(scale: 0.9).combined(with: .opacity))
+            if session.format == .points {
+                PointsCard(result: result, points: session.lastPoints, total: session.myScore,
+                           played: session.myGames, of: session.roundGames.count)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+            } else {
+                ResultCard(result: result, delta: session.lastGain)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
         case .out:
             DuelOutCard(session: session)
                 .transition(.opacity)
@@ -99,7 +105,11 @@ private struct DuelHUD: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if session.isShowdown { showdown } else { tug }
+            switch session.format {
+            case .showdown: showdown
+            case .points: points
+            case .tugOfWar: tug
+            }
             if let onLeave {
                 Button(action: onLeave) {
                     Image(systemName: "xmark")
@@ -129,8 +139,21 @@ private struct DuelHUD: View {
         }
     }
 
+    /// Each player's points this round, games played as pips, and rounds won.
+    private var points: some View {
+        HStack(spacing: 8) {
+            player("You", score: session.myScore, isOut: false, wins: session.myRoundWins,
+                   color: Theme.accent, alignment: .leading, played: session.myGames)
+            Text("R\(session.roundIndex)")
+                .font(.caption.weight(.heavy))
+                .foregroundStyle(Theme.mutedInk)
+            player(session.opponentName, score: session.opponentScore, isOut: false,
+                   wins: session.opponentRoundWins, color: Theme.ink, alignment: .trailing, played: session.opponentGames)
+        }
+    }
+
     private func player(_ name: String, score: Int, isOut: Bool, wins: Int, color: Color,
-                        alignment: HorizontalAlignment) -> some View {
+                        alignment: HorizontalAlignment, played: Int? = nil) -> some View {
         let isLeading = alignment == .leading
         return VStack(alignment: alignment, spacing: 3) {
             HStack(spacing: 6) {
@@ -147,16 +170,28 @@ private struct DuelHUD: View {
                 if isLeading { outTag(isOut) }
             }
             HStack(spacing: 4) {
-                ForEach(0..<ShowdownRules.roundsToWin, id: \.self) { index in
+                ForEach(0..<DuelRounds.toWin, id: \.self) { index in
                     Capsule()
                         .fill(index < wins ? Theme.warning : Theme.surfaceStrong)
                         .frame(width: 18, height: 6)
                 }
+                if let played {
+                    // Games played this round.
+                    HStack(spacing: 3) {
+                        ForEach(0..<PointsRules.gamesPerRound, id: \.self) { index in
+                            Circle()
+                                .fill(index < played ? color : Theme.surfaceStrong)
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                    .padding(.leading, 4)
+                }
             }
+            .environment(\.layoutDirection, isLeading ? .leftToRight : .rightToLeft)
         }
         .frame(maxWidth: .infinity, alignment: isLeading ? .leading : .trailing)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name): \(score)\(isOut ? ", out" : ""), \(wins) rounds won")
+        .accessibilityLabel("\(name): \(score)\(isOut ? ", out" : "")\(played.map { ", \($0) games played" } ?? ""), \(wins) rounds won")
     }
 
     @ViewBuilder
@@ -180,7 +215,7 @@ private struct DuelHUD: View {
                 Text("You \(Int(mine.rounded()))s")
                     .foregroundStyle(Theme.accent)
                 Spacer()
-                Text("Tier \(session.tugTier.rawValue)")
+                Text("Tier \(session.tier.rawValue)")
                     .font(.caption2.weight(.heavy))
                     .foregroundStyle(Theme.mutedInk)
                 Spacer()
@@ -223,7 +258,26 @@ private struct DuelIntro: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            if session.isShowdown, let game = session.current {
+            if session.format == .points {
+                Text(session.attempt > 1 ? "Round \(session.roundIndex) · Replay" : "Round \(session.roundIndex)")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(Theme.mutedInk)
+                HStack(spacing: 10) {
+                    ForEach(Array(session.roundGames.enumerated()), id: \.offset) { _, game in
+                        Image(systemName: game.symbol)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 52, height: 52)
+                            .background(Circle().fill(Theme.accent))
+                    }
+                }
+                Text("5 games, up to 100 points each")
+                    .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    .multilineTextAlignment(.center)
+                Text("Tier \(session.tier.rawValue) · Score more than \(session.opponentName)")
+                    .font(.headline)
+                    .foregroundStyle(Theme.mutedInk)
+            } else if session.isShowdown, let game = session.current {
                 Text(session.attempt > 1 ? "Round \(session.roundIndex) · Replay" : "Round \(session.roundIndex)")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(Theme.mutedInk)
@@ -255,20 +309,27 @@ private struct DuelIntro: View {
     }
 }
 
-/// Showdown: out of the round, watching to see whether the opponent passes the score.
+/// Showdown: out of the round, watching to see whether the opponent passes the score. Points: done
+/// with the round's games, waiting for the opponent to finish theirs.
 private struct DuelOutCard: View {
     let session: DuelSession
 
+    private var waitingText: String {
+        guard session.opponentEntry == nil else { return "Waiting for the result" }
+        if session.format == .points {
+            return "\(session.opponentName) has \(session.opponentScore) after \(session.opponentGames) of \(session.roundGames.count) games"
+        }
+        return "\(session.opponentName) is on \(session.opponentScore) and still going"
+    }
+
     var body: some View {
         VStack(spacing: 14) {
-            Text("Out")
+            Text(session.format == .points ? "Round done" : "Out")
                 .font(.system(size: 40, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.failure)
-            Text("You scored \(session.myScore)")
+                .foregroundStyle(session.format == .points ? Theme.ink : Theme.failure)
+            Text(session.format == .points ? "You scored \(session.myScore) points" : "You scored \(session.myScore)")
                 .font(.title2.weight(.bold))
-            Text(session.opponentEntry == nil
-                 ? "\(session.opponentName) is on \(session.opponentScore) and still going"
-                 : "Waiting for the result")
+            Text(waitingText)
                 .font(.headline)
                 .foregroundStyle(Theme.mutedInk)
                 .multilineTextAlignment(.center)
@@ -282,7 +343,7 @@ private struct DuelOutCard: View {
 
 private struct DuelRoundCard: View {
     let session: DuelSession
-    let round: ShowdownRound
+    let round: DuelRound
 
     private var title: String {
         switch round.winner {
@@ -309,7 +370,7 @@ private struct DuelRoundCard: View {
         .padding(.horizontal, 24)
     }
 
-    private func column(_ name: String, entry: ShowdownEntry, color: Color) -> some View {
+    private func column(_ name: String, entry: DuelEntry, color: Color) -> some View {
         VStack(spacing: 4) {
             Text(name)
                 .font(.subheadline.weight(.semibold))
@@ -318,7 +379,7 @@ private struct DuelRoundCard: View {
             Text("\(entry.score)")
                 .font(.system(size: 54, weight: .heavy, design: .rounded).monospacedDigit())
                 .foregroundStyle(color)
-            Text(GameOverView.clock(Double(entry.centiseconds) / 100))
+            Text(GameOverView.clock(entry.seconds))
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(Theme.mutedInk)
         }
@@ -354,7 +415,7 @@ private struct DuelSummaryView: View {
                             .foregroundStyle(Theme.mutedInk)
                     }
                 }
-                if session.isShowdown { showdownRounds } else { tugTotals }
+                if session.playsRounds { roundsTable } else { tugTotals }
             }
             .padding(.horizontal, 16)
             .padding(.top, 20)
@@ -388,7 +449,7 @@ private struct DuelSummaryView: View {
         return nil
     }
 
-    private var showdownRounds: some View {
+    private var roundsTable: some View {
         VStack(spacing: 12) {
             Text("\(session.myRoundWins) – \(session.opponentRoundWins)")
                 .font(.system(size: 64, weight: .heavy, design: .rounded).monospacedDigit())
@@ -412,14 +473,14 @@ private struct DuelSummaryView: View {
         }
     }
 
-    private func roundRow(_ round: ShowdownRound) -> some View {
+    private func roundRow(_ round: DuelRound) -> some View {
         let mine = round.entry(session.side)
         let theirs = round.entry(session.side.other)
         let symbol = round.winner == nil ? "equal.circle.fill" : round.winner == session.side ? "checkmark.circle.fill" : "xmark.circle.fill"
         let color = round.winner == nil ? Theme.warning : round.winner == session.side ? Theme.success : Theme.failure
         return HStack(spacing: 10) {
             Image(systemName: symbol).foregroundStyle(color)
-            Text(MiniGameRegistry.descriptor(for: round.game).title)
+            Text(round.games.count == 1 ? MiniGameRegistry.descriptor(for: round.games[0]).title : "Round \(round.index)")
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("\(mine.score)").frame(width: 46, alignment: .trailing)
@@ -437,10 +498,50 @@ private struct DuelSummaryView: View {
             Text("\(Int(mine.rounded()))s – \(Int(theirs.rounded()))s")
                 .font(.system(size: 54, weight: .heavy, design: .rounded).monospacedDigit())
                 .foregroundStyle(Theme.accent)
-            Text("You won \(session.gamesWon) of \(session.gamesPlayed) games, up to tier \(session.tugTier.rawValue)")
+            Text("You won \(session.gamesWon) of \(session.gamesPlayed) games, up to tier \(session.tier.rawValue)")
                 .font(.headline)
                 .foregroundStyle(Theme.mutedInk)
                 .multilineTextAlignment(.center)
+        }
+    }
+}
+
+/// Points: what the game just scored, between games.
+private struct PointsCard: View {
+    let result: MiniGameResult
+    let points: Int
+    let total: Int
+    let played: Int
+    let of: Int
+
+    @State private var appeared = false
+
+    private var color: Color { result == .success ? Theme.success : Theme.failure }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(color.opacity(0.18))
+                    .frame(width: 150, height: 150)
+                    .scaleEffect(appeared ? 1 : 0.5)
+                Circle()
+                    .fill(color)
+                    .frame(width: 104, height: 104)
+                Image(systemName: result == .success ? "checkmark" : "xmark")
+                    .font(.system(size: 50, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .scaleEffect(appeared ? 1 : 0.3)
+            }
+            Text("+\(points)")
+                .font(.system(size: 48, weight: .heavy, design: .rounded).monospacedDigit())
+                .foregroundStyle(color)
+            Text("\(total) points · \(played) of \(of) games")
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(Theme.mutedInk)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { appeared = true }
         }
     }
 }

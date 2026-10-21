@@ -8,43 +8,62 @@ enum DuelSide: String, Codable, Equatable {
     var other: DuelSide { self == .host ? .guest : .host }
 }
 
-// MARK: - Showdown
+// MARK: - Rounds (Showdown and Points)
 
-/// How far one player got in a Showdown round.
-struct ShowdownEntry: Codable, Equatable {
+/// How one player did in a round.
+struct DuelEntry: Codable, Equatable {
+    /// Showdown: the Infinite score. Points: the round's total points.
     let score: Int
-    /// Play time lasted, in hundredths of a second. Whole numbers so both players compare exactly.
+    /// Play time in the round, in hundredths of a second. Whole numbers so both players compare exactly.
     let centiseconds: Int
+    /// Points: games finished in the round so far.
+    var games = 0
 
-    init(score: Int, seconds: TimeInterval) {
+    init(score: Int, seconds: TimeInterval, games: Int = 0) {
         self.score = score
         centiseconds = Int((seconds * 100).rounded())
+        self.games = games
     }
+
+    var seconds: TimeInterval { TimeInterval(centiseconds) / 100 }
 }
 
-/// One finished Showdown round.
-struct ShowdownRound: Codable, Equatable, Identifiable {
+/// One finished round.
+struct DuelRound: Codable, Equatable, Identifiable {
     let index: Int
-    /// A round that ends in an exact tie is played again with a new game: attempt 1, 2...
+    /// A round that ends in an exact tie is played again with new games: attempt 1, 2...
     let attempt: Int
-    let game: MiniGameID
-    let host: ShowdownEntry
-    let guest: ShowdownEntry
+    let games: [MiniGameID]
+    let host: DuelEntry
+    let guest: DuelEntry
     /// Nil for a tie, which is replayed.
     let winner: DuelSide?
 
     var id: String { "\(index).\(attempt)" }
 
-    func entry(_ side: DuelSide) -> ShowdownEntry { side == .host ? host : guest }
+    func entry(_ side: DuelSide) -> DuelEntry { side == .host ? host : guest }
+}
+
+/// Best of 5 rounds, for the formats played in rounds.
+enum DuelRounds {
+    static let count = 5
+    static var toWin: Int { count / 2 + 1 }
+
+    static func wins(_ rounds: [DuelRound], for side: DuelSide) -> Int {
+        rounds.filter { $0.winner == side }.count
+    }
+
+    /// The side that has won the match, if either has.
+    static func matchWinner(_ rounds: [DuelRound]) -> DuelSide? {
+        if wins(rounds, for: .host) >= toWin { return .host }
+        if wins(rounds, for: .guest) >= toWin { return .guest }
+        return nil
+    }
 }
 
 enum ShowdownRules {
-    /// Best of 5.
-    static let rounds = 5
-    static var roundsToWin: Int { rounds / 2 + 1 }
-
     /// Both players are out: the higher score wins, then the longer time lasted. An exact tie is nil.
-    static func winner(host: ShowdownEntry, guest: ShowdownEntry) -> DuelSide? {
+    static func winner(host: DuelEntry, guest: DuelEntry) -> DuelSide? {
         if host.score != guest.score { return host.score > guest.score ? .host : .guest }
         if host.centiseconds != guest.centiseconds { return host.centiseconds > guest.centiseconds ? .host : .guest }
         return nil
@@ -52,20 +71,25 @@ enum ShowdownRules {
 
     /// One player is out and the other is still playing: the round is theirs as soon as they beat the
     /// score, so nobody waits around for a game that's already decided.
-    static func survivorHasWon(out: ShowdownEntry, survivorScore: Int) -> Bool {
+    static func survivorHasWon(out: DuelEntry, survivorScore: Int) -> Bool {
         survivorScore > out.score
     }
+}
 
-    /// Rounds each side has won.
-    static func wins(_ rounds: [ShowdownRound], for side: DuelSide) -> Int {
-        rounds.filter { $0.winner == side }.count
+enum PointsRules {
+    /// Games in a round. Both players play the same ones with the same seeds.
+    static let gamesPerRound = 5
+
+    /// Both finished: the higher total wins, then the quicker time. An exact tie is nil.
+    static func winner(host: DuelEntry, guest: DuelEntry) -> DuelSide? {
+        if host.score != guest.score { return host.score > guest.score ? .host : .guest }
+        if host.centiseconds != guest.centiseconds { return host.centiseconds < guest.centiseconds ? .host : .guest }
+        return nil
     }
 
-    /// The side that has won the match, if either has.
-    static func matchWinner(_ rounds: [ShowdownRound]) -> DuelSide? {
-        if wins(rounds, for: .host) >= roundsToWin { return .host }
-        if wins(rounds, for: .guest) >= roundsToWin { return .guest }
-        return nil
+    /// The tier climbs a step each round from the difficulty's start tier.
+    static func tier(start: Tier, round: Int) -> Tier {
+        Tier(rawValue: min(start.rawValue + max(0, round - 1), Tier.six.rawValue)) ?? .six
     }
 }
 
@@ -133,14 +157,14 @@ enum DuelMessage: Codable, Equatable {
     /// Either: the game being played, for the other player's HUD.
     case nowPlaying(MiniGameID)
 
-    /// Host: a Showdown round starts.
-    case showdownRound(index: Int, attempt: Int, game: MiniGameID, seed: UInt64)
-    /// Either: the live score in the current round, with the play time so far.
-    case showdownScore(index: Int, attempt: Int, entry: ShowdownEntry)
-    /// Either: out of the current round.
-    case showdownOut(index: Int, attempt: Int, entry: ShowdownEntry)
+    /// Host: a round starts (Showdown and Points). Each game's seed is drawn from `seed` in order.
+    case round(index: Int, attempt: Int, games: [MiniGameID], seed: UInt64)
+    /// Either: how the round is going (Showdown: the live score; Points: the total so far).
+    case roundScore(index: Int, attempt: Int, entry: DuelEntry)
+    /// Either: finished the round (Showdown: out; Points: played every game).
+    case roundDone(index: Int, attempt: Int, entry: DuelEntry)
     /// Host: the round's result.
-    case showdownResult(ShowdownRound)
+    case roundResult(DuelRound)
 
     /// Guest: a game finished; the host applies it to the bank.
     case tugPush(TugEvent)

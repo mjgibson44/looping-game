@@ -200,9 +200,13 @@ final class BotDuelConnection: BufferedDuelConnection {
             reply(.hello(version: version, settings: settings))
         case .start:
             if settings.format == .tugOfWar { playTug() }
-        case .showdownRound(let index, let attempt, _, _):
-            playShowdown(index: index, attempt: attempt)
-        case .showdownResult, .tugState(_, _, .some):
+        case .round(let index, let attempt, let games, _):
+            if games.count == 1 {
+                playShowdown(index: index, attempt: attempt)
+            } else {
+                playPoints(index: index, attempt: attempt, games: games)
+            }
+        case .roundResult, .tugState(_, _, .some):
             task?.cancel()
         case .rematch:
             Task { @MainActor in
@@ -232,9 +236,26 @@ final class BotDuelConnection: BufferedDuelConnection {
             for score in 1...outAt {
                 do { try await pause(1.2...3.5) } catch { return }
                 if score == outAt { break }
-                reply(.showdownScore(index: index, attempt: attempt, entry: ShowdownEntry(score: score, seconds: seconds())))
+                reply(.roundScore(index: index, attempt: attempt, entry: DuelEntry(score: score, seconds: seconds())))
             }
-            reply(.showdownOut(index: index, attempt: attempt, entry: ShowdownEntry(score: outAt - 1, seconds: seconds())))
+            reply(.roundDone(index: index, attempt: attempt, entry: DuelEntry(score: outAt - 1, seconds: seconds())))
+        }
+    }
+
+    private func playPoints(index: Int, attempt: Int, games: [MiniGameID]) {
+        task?.cancel()
+        task = Task { @MainActor in
+            var total = 0
+            var time = 0.0
+            for (played, game) in games.enumerated() {
+                reply(.nowPlaying(game))
+                let seconds = Double.lerp(4, 11, rng.unit())
+                do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+                time += seconds
+                total += rng.chance(0.8) ? 50 + Int(rng.next() % 46) : Int(rng.next() % 20)
+                reply(.roundScore(index: index, attempt: attempt, entry: DuelEntry(score: total, seconds: time, games: played + 1)))
+            }
+            reply(.roundDone(index: index, attempt: attempt, entry: DuelEntry(score: total, seconds: time, games: games.count)))
         }
     }
 
