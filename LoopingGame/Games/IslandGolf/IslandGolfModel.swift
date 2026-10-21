@@ -9,6 +9,7 @@ import Foundation
 /// In Infinite there's one shot per green and no win: every ball that stops on the green scores
 /// and brings a fresh green from the tier at the current play time (`InfiniteRamp`); the first
 /// shot that misses ends it.
+/// Scored (a Points duel), a ball on the green scores by how close to the pin it stopped (`quality`).
 struct IslandGolfModel {
     enum Outcome: Equatable { case playing, won, lost }
     enum Phase: Equatable { case aiming, backswing, downswing, flying, rolling, done }
@@ -112,6 +113,20 @@ struct IslandGolfModel {
         guard phase == .done, let shot else { return nil }
         if shot.holed { return Self.holeInOneBonus }
         return shot.bullseye ? Self.bullseyeBonus : nil
+    }
+
+    /// Scored: how close to the pin the ball stopped, 1 when holed falling linearly to 0 at the
+    /// green's edge (measured out from the pin through the ball). 0 off the green or before it stops.
+    var quality: Double {
+        guard phase == .done, let shot, shot.restsOnGreen else { return 0 }
+        return Self.quality(rest: shot.rest, holed: shot.holed, on: puzzle)
+    }
+
+    static func quality(rest: Point, holed: Bool, on puzzle: IslandGolfPuzzle) -> Double {
+        if holed { return 1 }
+        let edge = puzzle.edgeDistance(fromPinThrough: rest)
+        guard edge > 0 else { return 0 }
+        return min(1, max(0, 1 - rest.distance(to: puzzle.pin) / edge))
     }
 
     /// A mishit only dribbles, so it doesn't hang in the air as long.

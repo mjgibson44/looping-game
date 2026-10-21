@@ -245,6 +245,82 @@ struct BaseballTests {
         }
     }
 
+    // MARK: - Scored
+
+    /// Plays a scored at-bat, swinging at each pitch with the offset `offsets[pitchIndex]` (nil
+    /// takes the pitch).
+    private func playScored(_ puzzle: BaseballPuzzle, offsets: [Double?]) -> BaseballModel {
+        var model = BaseballModel(puzzle: puzzle, scored: true)
+        var steps = 0
+        while model.outcome == .playing && steps < 120 * 60 {
+            if model.canSwing, model.pitchIndex < offsets.count, let offset = offsets[model.pitchIndex],
+               model.pitchTime >= model.pitch.arrival - BaseballModel.contactDelay + offset {
+                model.swing()
+            }
+            model.step(dt: Self.dt)
+            steps += 1
+        }
+        return model
+    }
+
+    @Test func pitchQualityIsCloseness() {
+        #expect(BaseballModel.pitchQuality(.hit(timing: 0)) == 1)
+        #expect(BaseballModel.pitchQuality(.hit(timing: 0.25)) == 0.75)
+        #expect(BaseballModel.pitchQuality(.hit(timing: -0.5)) == 0.5)
+        #expect(BaseballModel.pitchQuality(.hit(timing: 1)) == 0)
+        #expect(BaseballModel.pitchQuality(.foul(timing: 1.2)) == 0)
+        #expect(BaseballModel.pitchQuality(.strike) == 0)
+    }
+
+    @Test(arguments: difficulties)
+    func scoredIsAlwaysThreePitches(difficulty: Double) {
+        for seed in UInt64(0)..<100 {
+            let p = puzzle(seed: seed, difficulty: difficulty)
+            #expect(p.pitches.count >= BaseballModel.scoredPitches)
+            // Perfect timing on all three: three hits, won, nearly full marks (the 120 Hz step
+            // costs a little timing).
+            let perfect = playScored(p, offsets: [0, 0, 0])
+            #expect(perfect.outcome == .won, "seed \(seed)")
+            #expect(perfect.hits == 3 && perfect.results.count == 3)
+            #expect(perfect.quality > 0.6 && perfect.quality <= 1)
+            let expected = perfect.results.map(BaseballModel.pitchQuality).reduce(0, +) / 3
+            #expect(abs(perfect.quality - expected) < 1e-12)
+            // One hit then two taken pitches: still three pitches, won, a third of the one hit.
+            let one = playScored(p, offsets: [0, nil, nil])
+            #expect(one.outcome == .won && one.hits == 1 && one.results.count == 3)
+            #expect(one.results.dropFirst().allSatisfy { $0 == .strike })
+            #expect(abs(one.quality - BaseballModel.pitchQuality(one.results[0]) / 3) < 1e-12)
+            // Two strikes, then a hit on the last pitch: won.
+            let late = playScored(p, offsets: [nil, nil, 0])
+            #expect(late.outcome == .won && late.results.count == 3 && late.hits == 1)
+        }
+    }
+
+    @Test func scoredWithoutAFairHitLoses() {
+        let p = puzzle(seed: 2, difficulty: 0.35)
+        let taken = playScored(p, offsets: [nil, nil, nil])
+        #expect(taken.outcome == .lost && taken.results == [.strike, .strike, .strike])
+        #expect(taken.quality == 0)
+        let fouls = playScored(p, offsets: [p.window * 1.5, -p.window * 1.5, p.window * 1.5])
+        #expect(fouls.outcome == .lost && fouls.results.count == 3 && fouls.hits == 0)
+        #expect(fouls.quality == 0)
+    }
+
+    @Test func scoredRewardsTimingCloserToTheMiddle() {
+        let p = puzzle(seed: 4, difficulty: Tier.one.difficulty)
+        let centred = playScored(p, offsets: [0, 0, 0])
+        let offCentre = playScored(p, offsets: [p.window * 0.6, -p.window * 0.6, p.window * 0.6])
+        #expect(offCentre.outcome == .won)
+        #expect(centred.quality > offCentre.quality)
+        #expect(offCentre.quality < 0.6)
+    }
+
+    @Test func unscoredStillEndsOnTheFirstHit() {
+        let p = puzzle(seed: 2, difficulty: 0.35)
+        let model = play(p)
+        #expect(!model.scored && model.outcome == .won && model.results.count == 1)
+    }
+
     // MARK: - Infinite
 
     /// Plays an Infinite at-bat with perfect timing for `seconds`, swinging on every pitch until

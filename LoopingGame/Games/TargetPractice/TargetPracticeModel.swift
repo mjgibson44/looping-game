@@ -34,6 +34,8 @@ struct TargetPracticeShot: Equatable {
     var bullseye = false
     /// The arrow stuck in the barrier.
     var blocked = false
+    /// For a hit: how far above (+) or below (−) the target's centre the tip struck.
+    var offset: Double?
 }
 
 struct TargetPracticeModel {
@@ -75,6 +77,21 @@ struct TargetPracticeModel {
 
     /// The arrow that won the round hit the bullseye strip. The view awards the bonus once.
     var bonusEarned: Bool { shots.last?.bullseye == true }
+
+    /// Scored (a Points duel): the average of a shots factor (1 for a first-arrow hit, 2/3 for the
+    /// second, 1/3 for the third) and accuracy (1 at the target's centre, 0 at its top or bottom
+    /// edge). 0 until an arrow hits.
+    var quality: Double {
+        guard let index = shots.firstIndex(where: \.hit), let offset = shots[index].offset else { return 0 }
+        return Self.quality(arrow: index, of: puzzle.shots, offset: offset, halfHeight: puzzle.targetHalfHeight)
+    }
+
+    /// `arrow` is the hitting arrow's index from 0, out of `shots` arrows.
+    static func quality(arrow: Int, of shots: Int, offset: Double, halfHeight: Double) -> Double {
+        let shotsFactor = Double(max(0, shots - arrow)) / Double(max(1, shots))
+        let accuracy = halfHeight > 0 ? min(1, max(0, 1 - abs(offset) / halfHeight)) : 0
+        return (shotsFactor + accuracy) / 2
+    }
 
     init(puzzle: TargetPracticePuzzle) {
         self.puzzle = puzzle
@@ -203,6 +220,7 @@ struct TargetPracticeModel {
             shot.hit = true
             // Where the tip struck decides the bullseye; the arrow stays stuck there.
             shot.bullseye = puzzle.bullseye && abs(entry.y - targetY) <= puzzle.stripHalfHeight + tune.stripForgiveness
+            shot.offset = entry.y - targetY
             shot.trace[shot.trace.count - 1] = entry
         } else if blocked {
             shot.blocked = true

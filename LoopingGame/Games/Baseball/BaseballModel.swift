@@ -6,6 +6,8 @@ import Foundation
 /// as strikes. A fair hit inside the narrow cone straight up centre field earns a bonus.
 /// In Infinite the at-bat never ends in a win: every fair hit scores, a single strike or foul is
 /// out, and each pitch comes from the tier at the current play time (`InfiniteRamp`).
+/// Scored (a Points duel) is exactly `scoredPitches` pitches, each scored by how close to the
+/// middle of the window the contact was (`quality`); it's won if any of them was hit fair.
 /// Deterministic for a given sequence of `step(dt:)` and `swing()` calls.
 struct BaseballModel {
     enum Outcome: Equatable { case playing, won, lost }
@@ -37,6 +39,8 @@ struct BaseballModel {
     /// middle" and earns `middleBonus`. 10° is the middle quarter of the fair timing window.
     static let middleConeAngle = 10.0 * Double.pi / 180
     static let middleBonus: TimeInterval = 2
+    /// Scored rules: the at-bat is always this many pitches.
+    static let scoredPitches = 3
 
     /// Bat geometry in field units: the hands pivot beside the plate.
     static let batPivot = (x: 0.36, y: 0.82)
@@ -49,6 +53,8 @@ struct BaseballModel {
     let puzzle: BaseballPuzzle
     /// Infinite rules: endless pitches, no win, and one strike or foul ends it.
     let infinite: Bool
+    /// Scored rules: exactly `scoredPitches` pitches, won if any was hit fair.
+    let scored: Bool
     /// Draws Infinite's pitches. Unused otherwise.
     private var rng: SeededRNG
     /// The pitch being thrown (or about to be).
@@ -65,16 +71,21 @@ struct BaseballModel {
     private(set) var swingStart: Double?
     private var contactChecked = false
     /// How the current pitch ended, once it has.
-    private(set) var result: Result?
+    private(set) var result: Result? {
+        didSet { if let result { results.append(result) } }
+    }
+    /// How each pitch so far ended, oldest first (the current one too, once it has).
+    private(set) var results: [Result] = []
     /// Seconds since `result` was set.
     private(set) var resultTime: Double = 0
     private(set) var hits = 0
     private(set) var strikes = 0
     private(set) var outcome: Outcome = .playing
 
-    init(puzzle: BaseballPuzzle) {
+    init(puzzle: BaseballPuzzle, scored: Bool = false) {
         self.puzzle = puzzle
         infinite = false
+        self.scored = scored
         rng = SeededRNG(seed: 0)
         pitch = puzzle.pitches[0]
         window = puzzle.window
@@ -83,6 +94,7 @@ struct BaseballModel {
     /// An endless Infinite at-bat, starting at `InfiniteRamp.startTier`.
     init(infiniteSeed seed: UInt64) {
         infinite = true
+        scored = false
         rng = SeededRNG(seed: seed)
         let tier = InfiniteRamp.tier(at: 0)
         let settings = BaseballGenerator.settings(for: tier)
@@ -90,6 +102,19 @@ struct BaseballModel {
         self.tier = tier
         window = settings.window
         puzzle = BaseballPuzzle(pitches: [pitch], hitsNeeded: .max, strikesAllowed: 1, window: window)
+    }
+
+    /// Scored: one pitch's share of the quality. A fair hit scores by how close to perfect the
+    /// contact was (1 dead centre, 0 at the edge of the fair window); anything else scores 0.
+    static func pitchQuality(_ result: Result) -> Double {
+        guard case .hit(let timing) = result else { return 0 }
+        return max(0, 1 - abs(timing))
+    }
+
+    /// Scored: the average pitch quality over all `scoredPitches` pitches (pitches not yet thrown
+    /// count as 0).
+    var quality: Double {
+        results.prefix(Self.scoredPitches).map(Self.pitchQuality).reduce(0, +) / Double(Self.scoredPitches)
     }
 
     var canSwing: Bool { outcome == .playing && result == nil && swingStart == nil }
@@ -204,26 +229,35 @@ struct BaseballModel {
 
     /// After the result beat: end the at-bat or bring the next pitch.
     private mutating func finishPitch() {
-        if !infinite && hits >= puzzle.hitsNeeded {
+        if scored, results.count >= Self.scoredPitches {
+            outcome = hits > 0 ? .won : .lost
+        } else if scored {
+            nextPitch()
+        } else if !infinite && hits >= puzzle.hitsNeeded {
             outcome = .won
         } else if strikes >= puzzle.strikesAllowed {
             outcome = .lost
         } else {
-            pitchIndex += 1
-            if infinite {
-                let tier = InfiniteRamp.tier(at: time)
-                let settings = BaseballGenerator.settings(for: tier)
-                pitch = BaseballGenerator.pitch(settings, rng: &rng)
-                self.tier = tier
-                window = settings.window
-            } else {
-                pitch = puzzle.pitches[min(pitchIndex, puzzle.pitches.count - 1)]
-            }
-            pitchTime = 0
-            swingStart = nil
-            contactChecked = false
-            result = nil
-            resultTime = 0
+            nextPitch()
         }
+    }
+
+    /// Bring the next pitch.
+    private mutating func nextPitch() {
+        pitchIndex += 1
+        if infinite {
+            let tier = InfiniteRamp.tier(at: time)
+            let settings = BaseballGenerator.settings(for: tier)
+            pitch = BaseballGenerator.pitch(settings, rng: &rng)
+            self.tier = tier
+            window = settings.window
+        } else {
+            pitch = puzzle.pitches[min(pitchIndex, puzzle.pitches.count - 1)]
+        }
+        pitchTime = 0
+        swingStart = nil
+        contactChecked = false
+        result = nil
+        resultTime = 0
     }
 }

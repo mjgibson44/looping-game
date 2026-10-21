@@ -259,6 +259,51 @@ struct TargetPracticeTests {
         #expect(!Self.shoot(&over, angle: angle, power: overPower))
     }
 
+    // MARK: - Scored
+
+    @Test func qualityAveragesShotsAndAccuracy() {
+        func q(_ arrow: Int, _ offset: Double) -> Double {
+            TargetPracticeModel.quality(arrow: arrow, of: 3, offset: offset, halfHeight: 0.5)
+        }
+        #expect(q(0, 0) == 1)
+        #expect(abs(q(1, 0) - (1 + 2.0 / 3) / 2) < 1e-12)
+        #expect(abs(q(2, 0) - (1 + 1.0 / 3) / 2) < 1e-12)
+        #expect(q(0, 0.25) == 0.75)
+        #expect(q(0, -0.25) == 0.75)
+        #expect(q(0, 0.5) == 0.5, "the edge of the board is no accuracy")
+        #expect(q(0, 0.55) == 0.5, "the hit forgiveness past the edge counts as the edge")
+        #expect(abs(q(2, 0.5) - 1.0 / 6) < 1e-12)
+    }
+
+    @Test func modelQualityUsesTheHittingArrow() throws {
+        let puzzle = Self.stillTarget()
+        let heights = [puzzle.targetY, puzzle.targetY + 0.25]
+        let angle = try #require(Self.angle(reaching: heights, on: puzzle))
+        // A first-arrow hit dead centre: near full marks.
+        var centre = TargetPracticeModel(puzzle: puzzle)
+        #expect(centre.quality == 0)
+        #expect(Self.shoot(&centre, angle: angle, power: try #require(Self.power(toHit: heights[0], angle: angle, on: puzzle))))
+        let offset = try #require(centre.shots.last?.offset)
+        #expect(abs(offset) < 0.05)
+        #expect(centre.quality > 0.95)
+        // A miss, then a hit halfway up: the second arrow's factor and about half accuracy.
+        var second = TargetPracticeModel(puzzle: puzzle)
+        #expect(!Self.shoot(&second, angle: 5, power: 0))
+        Self.settle(&second)
+        #expect(Self.shoot(&second, angle: angle, power: try #require(Self.power(toHit: heights[1], angle: angle, on: puzzle))))
+        let secondOffset = try #require(second.shots.last?.offset)
+        #expect(abs(secondOffset - 0.25) < 0.05)
+        #expect(abs(second.quality - TargetPracticeModel.quality(arrow: 1, of: 3, offset: secondOffset, halfHeight: 0.5)) < 1e-12)
+        #expect(second.quality < centre.quality)
+        // Three misses: nothing.
+        var misses = TargetPracticeModel(puzzle: puzzle)
+        for _ in 0..<3 {
+            _ = Self.shoot(&misses, angle: 5, power: 0)
+            Self.settle(&misses)
+        }
+        #expect(misses.outcome == .lost && misses.quality == 0)
+    }
+
     @Test(arguments: difficulties)
     func everyTierHasAReachableBullseye(difficulty: Double) {
         // Sweep the real model: some aim and power on the meters hits the strip.

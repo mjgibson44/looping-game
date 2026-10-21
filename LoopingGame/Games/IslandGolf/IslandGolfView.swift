@@ -83,6 +83,7 @@ struct IslandGolfView: View {
     private func report(_ outcome: IslandGolfModel.Outcome) {
         guard outcome != .playing, !reported else { return }
         reported = true
+        if ctx.rules.scored { ctx.score(outcome == .won ? model.quality : 0) }
         ctx.finish(outcome == .won ? .success : .failure)
     }
 
