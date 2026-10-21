@@ -16,10 +16,11 @@ struct RunModeTests {
     }
 
     @Test func everyModeHasItsOwnBoardAndBest() {
-        #expect(RunMode.all.count == 12)
-        #expect(Set(RunMode.all.map(GameCenter.leaderboardID(for:))).count == 12)
-        #expect(Set(RunMode.all.map(HighScoreStore.key(for:))).count == 12)
-        #expect(Set(RunMode.all.map(\.title)).count == 12)
+        let count = 12 + MiniGameID.infiniteGames.count
+        #expect(RunMode.all.count == count)
+        #expect(Set(RunMode.all.map(GameCenter.leaderboardID(for:))).count == count)
+        #expect(Set(RunMode.all.map(HighScoreStore.key(for:))).count == count)
+        #expect(Set(RunMode.all.map(\.title)).count == count)
         // The original mode keeps its scores.
         #expect(GameCenter.leaderboardID(for: .standard) == "com.mgibson.loopinggame.streak.v3")
         #expect(HighScoreStore.key(for: .standard) == "bestScore")
@@ -141,5 +142,65 @@ struct RotationAcrossPacksTests {
         let first = puzzle.next(using: &rng)
         RotationStore.save(puzzle)
         #expect(RotationStore.load(pool: MiniGameID.allCases).played == Set(agility.prefix(4)).union([first]))
+    }
+
+    @Test func infiniteDropsPackAndDifficulty() {
+        let draft = RunMode(pack: .puzzle, style: .infinite, difficulty: .expert, game: .jumper)
+        #expect(draft.normalized == .infinite(.jumper))
+        #expect(draft.normalized.title == "Infinite Jumper")
+        #expect(draft.normalized.key == "infinite.jumper")
+        // The other styles drop the game, so a remembered Infinite pick doesn't split their bests.
+        #expect(RunMode(pack: .puzzle, style: .lives, game: .jumper).normalized == RunMode(pack: .puzzle, style: .lives))
+    }
+
+    @Test func modesSavedBeforeInfiniteStillDecode() throws {
+        let old = #"{"pack":"puzzle","style":"lives","difficulty":"expert"}"#
+        let mode = try JSONDecoder().decode(RunMode.self, from: Data(old.utf8))
+        #expect(mode == RunMode(pack: .puzzle, style: .lives, difficulty: .expert))
+        let unknown = #"{"pack":"puzzle","style":"duel","difficulty":"expert","game":"nope"}"#
+        #expect(try JSONDecoder().decode(RunMode.self, from: Data(unknown.utf8)).style == .timed)
+    }
+
+    @Test func rulesFollowTheMode() {
+        #expect(RunMode.standard.rules == .standard)
+        #expect(RunMode(style: .lives).rules == MiniGameRules(bonuses: false))
+        #expect(RunMode(style: .lives, difficulty: .expert).rules == MiniGameRules(bonuses: false, hardcore: true))
+        #expect(RunMode.infinite(.stacker).rules == MiniGameRules(bonuses: false, infinite: true))
+    }
+
+    @Test func infiniteRampStepsEveryTenSecondsFromTierThree() {
+        #expect(InfiniteRamp.tier(at: 0) == .three)
+        #expect(InfiniteRamp.tier(at: 9.9) == .three)
+        #expect(InfiniteRamp.tier(at: 10) == .four)
+        #expect(InfiniteRamp.tier(at: 25) == .five)
+        #expect(InfiniteRamp.tier(at: 30) == .six)
+        #expect(InfiniteRamp.tier(at: 1000) == .six)
+    }
+
+    @Test func infiniteRunPlaysOneGameUntilALoss() {
+        let session = RunSession(config: RunConfig(mode: .infinite(.ski), recordsStats: false), seed: 5)
+        #expect(session.current.id == .ski)
+        let ctx = session.context()
+        #expect(ctx.rules.infinite && !ctx.rules.bonuses)
+        #expect(ctx.tier == InfiniteRamp.startTier)
+        session.advance(by: session.config.readyDuration + 0.01)
+        session.advance(by: 120)  // no clock to run out
+        #expect(session.phase == .playing)
+        ctx.progress(4)
+        ctx.bonus(3)
+        #expect(session.score == 4)
+        ctx.progress(9)
+        #expect(session.score == 9)
+        ctx.finish(.failure)
+        #expect(session.phase == .over)
+        #expect(session.score == 9)
+    }
+
+    @Test func livesRunIgnoresBonuses() {
+        let session = RunSession(config: RunConfig(mode: RunMode(style: .lives), recordsStats: false), seed: 8)
+        session.advance(by: session.config.readyDuration + 0.01)
+        session.context().bonus(5)
+        session.finish(round: session.round, result: .success)
+        #expect(session.lastRound.gameBonus == 0)
     }
 }

@@ -28,8 +28,10 @@ struct RunConfig {
 }
 
 extension RunConfig {
-    /// The games the run draws from.
-    var games: [MiniGameID] { pool ?? mode.pack.games }
+    /// The games the run draws from. Infinite plays its one game.
+    var games: [MiniGameID] { mode.style == .infinite ? [mode.infiniteGame] : pool ?? mode.pack.games }
+    /// Infinite doesn't play the game cycle, so it neither reads nor moves it.
+    var usesRotation: Bool { recordsStats && mode.style != .infinite }
 }
 
 /// One run: the time bank, the score, and which mini game is up.
@@ -92,6 +94,9 @@ final class RunSession {
     private(set) var suddenDeathLimit: TimeInterval = 0
     /// Lives style: losses left before the run ends.
     private(set) var lives: Int
+    /// Infinite: the score of games already finished (only a game that ends in a win, which an
+    /// Infinite game never should, is followed by another). `score` adds the current game's progress.
+    private var finishedProgress = 0
 
     private var selector: GameSelector
     private var rng: SeededRNG
@@ -112,7 +117,7 @@ final class RunSession {
     init(config: RunConfig = RunConfig(), seed: UInt64 = UInt64.random(in: .min ... .max)) {
         self.config = config
         var rng = SeededRNG(seed: seed)
-        var selector = config.recordsStats ? RotationStore.load(pool: config.games) : GameSelector(pool: config.games)
+        var selector = config.usesRotation ? RotationStore.load(pool: config.games) : GameSelector(pool: config.games)
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
         roundSeed = rng.next()
         // The cycle is saved only when a game actually starts (see `advance`), so a session that's
@@ -127,7 +132,10 @@ final class RunSession {
 
     /// Lives style: no clock, and the run ends when the lives run out.
     var usesLives: Bool { config.mode.style == .lives }
-    var difficulty: Double { tier.difficulty }
+    /// Infinite: one game until the first loss. No clock; the game reports its own score.
+    var isInfinite: Bool { config.mode.style == .infinite }
+    /// Infinite games ramp up from `InfiniteRamp.startTier` on their own.
+    var difficulty: Double { isInfinite ? InfiniteRamp.startTier.difficulty : tier.difficulty }
     /// Expert starts at a higher tier and climbs from there with the same gaps between tiers.
     var tier: Tier { Tier.forScore(score + Tier.thresholds[config.mode.difficulty.startTier]!) }
     /// What winning the current game adds: its reward, scaled down by the tier.
@@ -144,7 +152,9 @@ final class RunSession {
             seed: roundSeed,
             finish: { [weak self] result in self?.finish(round: round, result: result) },
             penalize: { [weak self] seconds in self?.penalize(round: round, seconds: seconds) },
-            bonus: { [weak self] seconds in self?.bonus(round: round, seconds: seconds) }
+            bonus: { [weak self] seconds in self?.bonus(round: round, seconds: seconds) },
+            rules: config.mode.rules,
+            progress: { [weak self] score in self?.progress(round: round, score: score) }
         )
     }
 
@@ -192,10 +202,10 @@ final class RunSession {
             if readyRemaining <= 0 {
                 phase = .playing
                 // This game now counts as played in the cycle.
-                if config.recordsStats { RotationStore.save(selector) }
+                if config.usesRotation { RotationStore.save(selector) }
             }
         case .playing:
-            if usesLives {
+            if usesLives || isInfinite {
                 currentGameElapsed += dt
                 history.advance(by: dt)
                 return
@@ -247,6 +257,10 @@ final class RunSession {
         let outcome: GameStats.Outcome = result == .success ? .win : .loss
         recordStats(outcome)
         let tierPlayed = tier
+        if isInfinite {
+            finishInfinite(result, tierPlayed: tierPlayed)
+            return
+        }
         if usesLives {
             finishWithLives(result, tierPlayed: tierPlayed)
             return
@@ -287,7 +301,7 @@ final class RunSession {
     }
 
     func penalize(round: Int, seconds: TimeInterval) {
-        guard round == self.round, phase == .playing, !isSuddenDeath, !usesLives else { return }
+        guard round == self.round, phase == .playing, !isSuddenDeath, !usesLives, !isInfinite else { return }
         let bankBefore = timeRemaining
         timeRemaining = max(0, timeRemaining - seconds)
         history.recordJump(from: bankBefore, to: timeRemaining)
@@ -297,11 +311,17 @@ final class RunSession {
     }
 
     /// Holds the bonus until the game is won (`finish` pays it with the reward); a loss forfeits it.
-    /// Sudden death and the Lives style pay no time, so bonuses are ignored there.
+    /// Sudden death and the styles without a clock pay no time, so bonuses are ignored there.
     func bonus(round: Int, seconds: TimeInterval) {
-        guard round == self.round, phase == .playing, seconds > 0, !isSuddenDeath, !usesLives else { return }
+        guard round == self.round, phase == .playing, seconds > 0, !isSuddenDeath, config.mode.rules.bonuses else { return }
         currentGameBonus += seconds
         Sound.play(.bonus)
+    }
+
+    /// Infinite: the current game's score so far.
+    func progress(round: Int, score: Int) {
+        guard round == self.round, phase == .playing, isInfinite else { return }
+        self.score = finishedProgress + max(0, score)
     }
 
     /// The bank stays at zero: the game on screen carries on, and every game after it must be won
@@ -365,8 +385,24 @@ final class RunSession {
         interstitialRemaining = config.interstitialDuration
     }
 
+    /// An Infinite game ends with a loss, which ends the run. Should one end in a win anyway, its score
+    /// is kept and a fresh round of the same game carries on.
+    private func finishInfinite(_ result: MiniGameResult, tierPlayed: Tier) {
+        recordRound(result == .success ? .win : .loss, tier: tierPlayed)
+        switch result {
+        case .success:
+            finishedProgress = score
+            lastRound = RoundSummary()
+            phase = .result(.success, delta: 0)
+            interstitialRemaining = config.interstitialDuration
+        case .failure:
+            endRun()
+        }
+    }
+
+    /// The home screen's table is win rates, which Infinite (always a loss in the end) would skew.
     private func recordStats(_ outcome: GameStats.Outcome) {
-        guard config.recordsStats else { return }
+        guard config.recordsStats, !isInfinite else { return }
         GameStatsStore.record(current.id, outcome: outcome, seconds: currentGameElapsed)
     }
 

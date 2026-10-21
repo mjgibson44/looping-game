@@ -58,7 +58,7 @@ struct RootView: View {
     }
 
     @State private var screen = practiceLaunch == nil ? Screen.home : Screen.practice
-    @State private var mode = RunModeStore.last
+    @State private var mode = RunModeStore.last.normalized
 
     var body: some View {
         Group {
