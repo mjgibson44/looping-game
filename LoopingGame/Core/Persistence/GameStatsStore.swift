@@ -18,6 +18,16 @@ struct GameStats: Codable, Equatable {
 
     enum Outcome { case win, loss, timeout }
 
+    /// Several games' results added together, as if they were one game.
+    static func total(_ all: some Sequence<GameStats>) -> GameStats {
+        all.reduce(into: GameStats()) { total, stats in
+            total.wins += stats.wins
+            total.losses += stats.losses
+            total.timeouts += stats.timeouts
+            total.finishedSeconds += stats.finishedSeconds
+        }
+    }
+
     mutating func record(_ outcome: Outcome, seconds: Double) {
         switch outcome {
         case .win:

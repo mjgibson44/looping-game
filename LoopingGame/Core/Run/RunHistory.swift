@@ -94,7 +94,7 @@ struct RunHistory: Equatable {
     /// Play time at which each tier after the first began.
     var tierStarts: [TierStart] {
         var starts: [TierStart] = []
-        var previous = Tier.one
+        var previous = rounds.first?.tier ?? .one
         for round in rounds where round.tier != previous {
             starts.append(TierStart(tier: round.tier, playTime: round.startedAt))
             previous = round.tier

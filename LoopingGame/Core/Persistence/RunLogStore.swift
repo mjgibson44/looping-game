@@ -7,6 +7,10 @@ struct RunLog: Codable, Equatable {
         let score: Int
         let games: Int
         let date: Date
+        /// Nil for runs logged before there were modes, which were all the standard mode.
+        var mode: RunMode? = nil
+
+        var runMode: RunMode { mode ?? .standard }
     }
 
     static let limit = 100
@@ -33,9 +37,9 @@ enum RunLogStore {
         return log
     }
 
-    static func record(score: Int, games: Int, date: Date = .now) {
+    static func record(score: Int, games: Int, mode: RunMode, date: Date = .now) {
         var log = load()
-        log.record(.init(score: score, games: games, date: date))
+        log.record(.init(score: score, games: games, date: date, mode: mode))
         if let data = try? JSONEncoder().encode(log) {
             UserDefaults.standard.set(data, forKey: key)
         }
@@ -53,7 +57,8 @@ enum StatsMigration {
     static func run() {
         let defaults = UserDefaults.standard
         guard defaults.integer(forKey: versionKey) < current else { return }
-        for key in ["gameStats", "bestScore", "runLog", "rotation.played", "rotation.last"] {
+        let bestScores = RunMode.all.map(HighScoreStore.key(for:))
+        for key in ["gameStats", "runLog", "rotation.played", "rotation.last"] + bestScores {
             defaults.removeObject(forKey: key)
         }
         defaults.set(current, forKey: versionKey)

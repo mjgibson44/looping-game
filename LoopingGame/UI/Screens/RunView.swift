@@ -19,6 +19,8 @@ struct RunView: View {
                 flash: session.flash,
                 fullScale: session.isSuddenDeath ? session.suddenDeathLimit : session.config.maxBank,
                 isSuddenDeath: session.isSuddenDeath,
+                lives: session.usesLives ? session.lives : nil,
+                maxLives: session.config.startingLives,
                 onPause: session.phase == .over || session.isPaused ? nil : { session.pause() }
             )
 
@@ -38,14 +40,17 @@ struct RunView: View {
                 case .result(let result, let delta):
                     ResultCard(result: result, delta: delta, summary: session.lastRound,
                                winsInARow: session.isSuddenDeath ? nil : session.winsInARow,
-                               streakEvery: session.config.streakBonusEvery,
-                               isSuddenDeath: session.isSuddenDeath)
+                               streakEvery: session.usesLives ? session.config.lifeBackEvery : session.config.streakBonusEvery,
+                               isSuddenDeath: session.isSuddenDeath,
+                               lives: session.usesLives ? session.lives : nil,
+                               maxLives: session.config.startingLives)
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                 case .tierUp(let tier):
                     TierUpCard(tier: tier)
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 case .over:
                     GameOverView(
+                        mode: session.config.mode,
                         score: session.score,
                         isNewBest: session.isNewBest,
                         history: session.history,
@@ -90,7 +95,9 @@ struct RunView: View {
             case .result(.failure, _): Haptics.failure()
             case .over:
                 Haptics.failure(.gameOver)
-                GameCenter.shared.submit(score: session.score)
+                if session.config.recordsStats {
+                    GameCenter.shared.submit(score: session.score, mode: session.config.mode)
+                }
             case .tierUp: Haptics.success(.tierUp)
             case .ready, .playing: break
             }
@@ -189,6 +196,9 @@ struct ResultCard: View {
     var streakEvery = 5
     /// A sudden death win adds no time, so the card says "Sudden death" instead of "+0s".
     var isSuddenDeath = false
+    /// Lives style: lives left after this game, shown as hearts instead of the time change.
+    var lives: Int?
+    var maxLives = 3
 
     @State private var appeared = false
 
@@ -209,16 +219,32 @@ struct ResultCard: View {
                     .foregroundStyle(.white)
                     .scaleEffect(appeared ? 1 : 0.3)
             }
-            Text(isSuddenDeath ? "Sudden death" : String(format: "%+.0fs", delta))
-                .font(.system(size: 40, weight: .heavy, design: .rounded))
-                .foregroundStyle(isSuddenDeath ? Theme.failure : color)
+            if let lives {
+                if result == .failure {
+                    Text("−1 life")
+                        .font(.system(size: 40, weight: .heavy, design: .rounded))
+                        .foregroundStyle(color)
+                }
+                hearts(lives)
+            } else {
+                Text(isSuddenDeath ? "Sudden death" : String(format: "%+.0fs", delta))
+                    .font(.system(size: 40, weight: .heavy, design: .rounded))
+                    .foregroundStyle(isSuddenDeath ? Theme.failure : color)
+            }
             if summary.gameBonus > 0 {
-                bonusLine("Bonus", seconds: summary.gameBonus, symbol: "star.fill")
+                bonusLine("Bonus \(seconds(summary.gameBonus))", symbol: "star.fill")
             }
             if let step = summary.streakStep {
-                bonusLine("\(step) in a row", seconds: summary.streakBonus, symbol: "flame.fill")
+                if lives == nil {
+                    bonusLine("\(step) in a row \(seconds(summary.streakBonus))", symbol: "flame.fill")
+                } else {
+                    bonusLine(summary.gainedLife ? "\(step) in a row +1 life" : "\(step) in a row",
+                              symbol: summary.gainedLife ? "heart.fill" : "flame.fill")
+                }
             }
-            if let winsInARow, result == .success, summary.streakStep == nil, winsInARow > 0 {
+            // In the Lives style the pips count towards a life back, so they show only when one is lost.
+            if let winsInARow, result == .success, summary.streakStep == nil, winsInARow > 0,
+               (lives ?? 0) < maxLives {
                 streakPips(winsInARow % streakEvery)
             }
         }
@@ -227,9 +253,23 @@ struct ResultCard: View {
         }
     }
 
-    private func bonusLine(_ title: String, seconds: TimeInterval, symbol: String) -> some View {
+    private func seconds(_ seconds: TimeInterval) -> String { String(format: "%+.0fs", seconds) }
+
+    private func hearts(_ lives: Int) -> some View {
+        HStack(spacing: 10) {
+            ForEach(0..<maxLives, id: \.self) { index in
+                Image(systemName: index < lives ? "heart.fill" : "heart")
+                    .foregroundStyle(index < lives ? Theme.failure : Theme.mutedInk.opacity(0.5))
+            }
+        }
+        .font(.system(size: 34, weight: .bold))
+        .accessibilityElement()
+        .accessibilityLabel("\(lives) of \(maxLives) lives left")
+    }
+
+    private func bonusLine(_ title: String, symbol: String) -> some View {
         Label {
-            Text("\(title) \(String(format: "%+.0fs", seconds))")
+            Text(title)
         } icon: {
             Image(systemName: symbol)
         }
@@ -244,7 +284,7 @@ struct ResultCard: View {
             ForEach(0..<streakEvery, id: \.self) { index in
                 Capsule()
                     .fill(index < filled ? Theme.warning : Theme.surfaceStrong)
-                    .frame(width: 22, height: 7)
+                    .frame(width: streakEvery > 5 ? 16 : 22, height: 7)
             }
         }
         .accessibilityLabel("\(filled) of \(streakEvery) in a row")

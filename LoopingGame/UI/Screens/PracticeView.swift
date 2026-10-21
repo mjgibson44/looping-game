@@ -57,25 +57,14 @@ struct PracticeView: View {
                         Text("Every game is played at the lowest tier, then every game at the next tier, and so on.")
                     }
                 }
-                Section {
-                    ForEach(MiniGameRegistry.all) { game in
-                        gameRow(game)
-                    }
-                } header: {
-                    if mode == .several {
-                        HStack {
-                            Text(picked.isEmpty ? "Games" : "\(picked.count) selected")
-                            Spacer()
-                            Button(picked.count == MiniGameRegistry.all.count ? "Clear" : "Select all") {
-                                if picked.count == MiniGameRegistry.all.count {
-                                    picked = []
-                                } else {
-                                    picked = Set(MiniGameRegistry.all.map(\.id))
-                                }
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .textCase(nil)
+                ForEach(GamePack.groups) { pack in
+                    let games = MiniGameRegistry.all.filter { $0.id.pack == pack }
+                    Section {
+                        ForEach(games) { game in
+                            gameRow(game)
                         }
+                    } header: {
+                        packHeader(pack, games: games.map(\.id))
                     }
                 }
             }
@@ -155,6 +144,30 @@ struct PracticeView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Tier \(tier.rawValue)")
                 .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+    }
+
+    /// The pack's name; in "Several games" also how many of its games are ticked, and a button to
+    /// tick or clear them all.
+    private func packHeader(_ pack: GamePack, games: [MiniGameID]) -> some View {
+        HStack {
+            Label(pack.title, systemImage: pack.symbol)
+            if mode == .several {
+                let count = games.filter(picked.contains).count
+                if count > 0 {
+                    Text("\(count) of \(games.count)")
+                }
+                Spacer()
+                Button(count == games.count ? "Clear" : "Select all") {
+                    if count == games.count {
+                        picked.subtract(games)
+                    } else {
+                        picked.formUnion(games)
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+                .textCase(nil)
             }
         }
     }
