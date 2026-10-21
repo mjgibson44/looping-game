@@ -370,10 +370,11 @@ struct StackerTests {
         return time
     }
 
-    @Test func infiniteBlockIsOneWideAndTheTowerNeverEnds() {
+    /// Infinite starts three wide and stays that wide while every drop lands square.
+    @Test func infiniteStartsThreeWideAndTheTowerNeverEnds() {
         var model = StackerModel(puzzle: puzzle(difficulty: InfiniteRamp.startTier.difficulty), rules: Self.infinite)
         for row in 0..<60 {
-            #expect(model.width == 1)
+            #expect(model.width == StackerModel.infiniteWidth)
             #expect(model.score == row)
             _ = stackOneRow(&model)
             #expect(model.outcome == .playing)
@@ -402,13 +403,36 @@ struct StackerTests {
         #expect(standard.visibleBottom == 0)
     }
 
+    /// Steps until the block no longer overlaps the row below at all.
+    private func moveClear(_ model: inout StackerModel) {
+        let below = model.placed.last!
+        while model.outcome == .playing && model.current.right >= below.left && model.current.left <= below.right {
+            model.step(dt: 1.0 / 240)
+        }
+    }
+
+    /// An overhang narrows the block, as in the normal game, and it never widens again.
+    @Test func infiniteOverhangNarrowsTheBlock() {
+        var model = StackerModel(puzzle: puzzle(), rules: Self.infinite)
+        for _ in 0..<5 { _ = stackOneRow(&model) }
+        let below = model.placed.last!
+        // Drop one cell off: two of the three cells land.
+        while model.current.left != below.left + 1 && model.current.left != below.left - 1 { model.step(dt: 1.0 / 240) }
+        #expect(model.drop() == StackerModel.DropResult(kept: 2, trimmed: 1))
+        #expect(model.width == 2 && model.outcome == .playing)
+        for _ in 0..<10 {
+            _ = stackOneRow(&model)
+            #expect(model.width == 2)
+        }
+        #expect(model.score == 16)
+    }
+
     @Test func infiniteMissLoses() {
         var model = StackerModel(puzzle: puzzle(), rules: Self.infinite)
         for _ in 0..<15 { _ = stackOneRow(&model) }
-        let column = model.placed.last!.left
-        while model.current.left == column { model.step(dt: 1.0 / 240) }
+        moveClear(&model)
         let result = model.drop()
-        #expect(result == StackerModel.DropResult(kept: 0, trimmed: 1))
+        #expect(result == StackerModel.DropResult(kept: 0, trimmed: StackerModel.infiniteWidth))
         #expect(model.outcome == .lost)
         #expect(model.score == 15)
     }
@@ -442,8 +466,7 @@ struct StackerTests {
         model.step(dt: 0.5)
         #expect(model.elapsed == 0.5)
         _ = stackOneRow(&model)
-        let column = model.placed.last!.left
-        while model.current.left == column { model.step(dt: 1.0 / 240) }
+        moveClear(&model)
         model.drop()
         let at = model.elapsed
         model.step(dt: 1)

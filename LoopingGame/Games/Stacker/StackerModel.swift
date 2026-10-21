@@ -31,12 +31,15 @@ struct StackerModel {
     static let perfectBonus = 3.0
     /// Infinite: empty rows kept above the moving block once the tower nears the top of the board.
     static let infiniteHeadroom = 3
+    /// Infinite: the block's width at the start. It stays this wide until a drop overhangs.
+    static let infiniteWidth = 3
 
     let puzzle: StackerPuzzle
     /// Expert (Timed or Lives) and Infinite: the block doesn't bounce back, so carrying it past the far
     /// edge loses.
     let hardcore: Bool
-    /// Infinite: the block is one cell wide, the tower never ends and the pace follows `InfiniteRamp`.
+    /// Infinite: the block starts `infiniteWidth` cells wide and only narrows when a drop trims it, the
+    /// tower never ends and the pace follows `InfiniteRamp`.
     let infinite: Bool
     /// Placed segments, index = row.
     private(set) var placed: [Segment] = []
@@ -62,7 +65,7 @@ struct StackerModel {
         self.puzzle = puzzle
         hardcore = rules.hardcore || rules.expert || rules.infinite
         infinite = rules.infinite
-        let spawn = Self.spawn(row: 0, width: infinite ? 1 : puzzle.scheduledWidth(row: 0), puzzle: puzzle)
+        let spawn = Self.spawn(row: 0, width: infinite ? Self.infiniteWidth : puzzle.scheduledWidth(row: 0), puzzle: puzzle)
         position = Double(spawn.segment.left)
         width = spawn.segment.width
         direction = spawn.direction
@@ -187,7 +190,7 @@ struct StackerModel {
             return result
         }
 
-        let nextWidth = infinite ? 1 : min(puzzle.scheduledWidth(row: placed.count), kept.width)
+        let nextWidth = infinite ? kept.width : min(puzzle.scheduledWidth(row: placed.count), kept.width)
         let spawn = Self.spawn(row: placed.count, width: nextWidth, puzzle: puzzle)
         position = Double(spawn.segment.left)
         width = spawn.segment.width
