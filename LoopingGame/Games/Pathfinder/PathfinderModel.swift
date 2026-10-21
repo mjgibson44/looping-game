@@ -37,6 +37,18 @@ struct PathfinderModel: Equatable {
     /// Won in exactly the fewest possible moves.
     var madePar: Bool { outcome == .won && moves == puzzle.shortest }
 
+    /// Points duel quality (the moves half; the duel adds speed). A win in par is 1, falling
+    /// linearly to 0 at the move limit; a loss is 0.
+    var quality: Double {
+        guard outcome == .won else { return 0 }
+        return Self.movesQuality(moves: moves, shortest: puzzle.shortest, moveLimit: puzzle.moveLimit)
+    }
+
+    static func movesQuality(moves: Int, shortest: Int, moveLimit: Int) -> Double {
+        let quality = 1 - Double(moves - shortest) / Double(max(1, moveLimit - shortest))
+        return min(1, max(0, quality))
+    }
+
     mutating func move(_ move: PathfinderMove) {
         guard outcome == .playing else { return }
         heading = heading.applying(move)

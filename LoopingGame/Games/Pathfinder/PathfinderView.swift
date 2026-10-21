@@ -17,7 +17,7 @@ struct PathfinderView: View {
                 VStack(spacing: 12) {
                     HStack(spacing: 18) {
                         movesLeft
-                        if ctx.rules.bonuses { par }
+                        if ctx.rules.bonuses || ctx.rules.scored { par }
                     }
                     .miniGamePlayArea()
                     Canvas { context, size in draw(in: &context, size: size) }
@@ -42,10 +42,11 @@ struct PathfinderView: View {
             .contentTransition(.numericText())
     }
 
-    /// The fewest moves that reach the flag, and the bonus for matching it. Greys out once it's
-    /// out of reach.
+    /// The fewest moves that reach the flag, and the bonus for matching it (just the par in a Points
+    /// duel, where it means full marks for moves). Greys out once it's out of reach.
     private var par: some View {
-        Label("Par \(model.puzzle.shortest) · +\(Int(PathfinderModel.parBonus))s", systemImage: "star.fill")
+        let bonus = ctx.rules.bonuses ? " · +\(Int(PathfinderModel.parBonus))s" : ""
+        return Label("Par \(model.puzzle.shortest)\(bonus)", systemImage: "star.fill")
             .font(.headline)
             .foregroundStyle(model.canMakePar ? Theme.warning : Theme.mutedInk.opacity(0.5))
     }
@@ -61,8 +62,10 @@ struct PathfinderView: View {
         reported = true
         if outcome == .lost { Haptics.thud() }
         if ctx.rules.bonuses, model.madePar { ctx.bonus(PathfinderModel.parBonus) }
+        let quality = model.quality
         Task {
             try? await Task.sleep(for: .milliseconds(outcome == .lost ? 500 : 200))
+            if ctx.rules.scored { ctx.score(quality) }
             ctx.finish(outcome == .won ? .success : .failure)
         }
     }

@@ -373,4 +373,73 @@ struct TetrisPlacementTests {
             #expect(shape.height <= TetrisPuzzle.height - TetrisPuzzle.dangerRow)
         }
     }
+
+    // MARK: - Points quality
+
+    @Test func winQualityComparesPiecesWithTheSolution() {
+        #expect(TetrisPlacementModel.winQuality(piecesUsed: 5, solutionLength: 5) == 1)
+        #expect(TetrisPlacementModel.winQuality(piecesUsed: 4, solutionLength: 5) == 1)  // beating it is capped
+        #expect(TetrisPlacementModel.winQuality(piecesUsed: 10, solutionLength: 5) == 0.5)
+    }
+
+    @Test func lossQualityIsTheShareOfLinesCleared() {
+        #expect(TetrisPlacementModel.lossQuality(linesCleared: 0, requiredLines: 3) == 0)
+        #expect(TetrisPlacementModel.lossQuality(linesCleared: 1, requiredLines: 4) == 0.25)
+        #expect(TetrisPlacementModel.lossQuality(linesCleared: 0, requiredLines: 0) == 0)
+    }
+
+    @Test func playingTheCarvedSolutionScoresFullMarks() {
+        for seed in 0..<UInt64(120) {
+            let difficulty = Tier.allCases[Int(seed) % Tier.allCases.count].difficulty
+            var model = TetrisPlacementModel(puzzle: puzzle(difficulty: difficulty, seed: seed &+ 500))
+            for column in model.puzzle.solution where model.outcome == .playing {
+                play(&model, column: column)
+            }
+            #expect(model.outcome == .won)
+            #expect(model.piecesUsed == model.puzzle.solutionLength)
+            #expect(model.quality == 1, "seed \(seed)")
+        }
+    }
+
+    @Test func extraPiecesLowerTheWinQuality() {
+        // A 4-row stack with a one-wide well: one I down the well clears the 4 lines needed, so the
+        // solution is one piece. Wasting the first I at the side halves the quality.
+        var board = TetrisBoard(width: TetrisPuzzle.width, height: TetrisPuzzle.height)
+        for y in 0..<4 {
+            for x in 0..<TetrisPuzzle.width where x != 4 { board[x, y] = .garbage }
+        }
+        let vertical = TetrisShape.all[1]
+        let p = TetrisPuzzle(
+            board: board, pieces: [vertical, vertical], solution: [4, 4], startsFromLeft: [true, true],
+            stepInterval: 0.2, isCarved: true, requiredLines: 4
+        )
+        #expect(p.solutionLength == 1)
+        var model = TetrisPlacementModel(puzzle: p)
+        play(&model, column: 0)
+        #expect(model.outcome == .playing)
+        play(&model, column: 4)
+        #expect(model.outcome == .won)
+        #expect(model.piecesUsed == 2)
+        #expect(model.quality == 0.5)
+    }
+
+    @Test func aLossScoresTheLinesCleared() {
+        // An 11-row stack with a 4-wide gap: a flat I fills the bottom row (1 line of 4), then a
+        // standing I at the side pokes over the danger line.
+        var board = TetrisBoard(width: TetrisPuzzle.width, height: TetrisPuzzle.height)
+        for y in 0..<11 {
+            for x in 0..<TetrisPuzzle.width where !(3...6).contains(x) { board[x, y] = .garbage }
+        }
+        let flat = TetrisShape.all[0], standing = TetrisShape.all[1]
+        let p = TetrisPuzzle(
+            board: board, pieces: [flat, standing], solution: [3, 3], startsFromLeft: [true, true],
+            stepInterval: 0.2, isCarved: true, requiredLines: 4
+        )
+        var model = TetrisPlacementModel(puzzle: p)
+        play(&model, column: 3)
+        #expect(model.linesCleared == 1)
+        play(&model, column: 0)
+        #expect(model.outcome == .lost)
+        #expect(model.quality == 0.25)
+    }
 }
