@@ -49,9 +49,10 @@ struct SkiModel {
     }
 
     /// An endless course from `seed`. `tierAt` gives the tier after so many seconds of play
-    /// (`MiniGameContext.tier(at:)`); each stretch takes the tier of when the skier reaches it.
-    init(endlessSeed seed: UInt64, tierAt: @escaping (Double) -> Tier) {
-        var endless = SkiEndless(seed: seed, tierAt: tierAt)
+    /// (`MiniGameContext.tier(at:)`), and `overdriveAt` the steps past tier 6 (`InfiniteRamp.overdrive`);
+    /// each stretch takes them from when the skier reaches it.
+    init(endlessSeed seed: UInt64, tierAt: @escaping (Double) -> Tier, overdriveAt: @escaping (Double) -> Double) {
+        var endless = SkiEndless(seed: seed, tierAt: tierAt, overdriveAt: overdriveAt)
         puzzle = endless.next()
         self.endless = endless
         trail = [SkiPoint(x: SkiTuning.width / 2, y: 0)]
@@ -182,9 +183,10 @@ struct SkiModel {
 
 /// Lays out an endless slalom (Infinite) one stretch of `gatesPerStretch` gates at a time, each from
 /// the seed and the stretch's index (never the system RNG). Each stretch carries on from the last gate
-/// of the one before, at the tier of the moment the skier reaches it: downhill speed doesn't depend on
-/// steering, so that moment is known when the stretch is laid out. The skier's speed is the speed of
-/// the stretch it's in.
+/// of the one before, at the tier (and, past tier 6, the overdrive) of the moment the skier reaches it:
+/// downhill speed doesn't depend on steering, so that moment is known when the stretch is laid out.
+/// The skier's speed is the speed of the stretch it's in, so past tier 6 it creeps up a stretch at a
+/// time until `SkiGenerator.endlessCeiling`.
 struct SkiEndless {
     static let gatesPerStretch = 4
     /// The course is laid out at least this far (units) past the skier: beyond the top of the view.
@@ -197,10 +199,13 @@ struct SkiEndless {
         let startY: Double
         let speed: Double
         let tier: Tier
+        /// Steps past tier 6 the stretch was laid out at.
+        let overdrive: Double
     }
 
     let seed: UInt64
     let tierAt: (Double) -> Tier
+    let overdriveAt: (Double) -> Double
     /// Stretches laid out so far.
     private(set) var count = 0
     /// The stretches' speeds, in course order. Those wholly behind the skier are dropped.
@@ -211,9 +216,10 @@ struct SkiEndless {
     private(set) var endTime = 0.0
     private(set) var lastGate: SkiGate?
 
-    init(seed: UInt64, tierAt: @escaping (Double) -> Tier) {
+    init(seed: UInt64, tierAt: @escaping (Double) -> Tier, overdriveAt: @escaping (Double) -> Double) {
         self.seed = seed
         self.tierAt = tierAt
+        self.overdriveAt = overdriveAt
     }
 
     /// The seed for stretch `index`.
@@ -225,9 +231,11 @@ struct SkiEndless {
     /// Lays out the next stretch.
     mutating func next() -> SkiPuzzle {
         let tier = tierAt(endTime)
+        let overdrive = overdriveAt(endTime)
         var rng = SeededRNG(seed: Self.stretchSeed(seed, index: count))
-        let stretch = SkiGenerator.stretch(for: tier, gates: Self.gatesPerStretch, after: lastGate, rng: &rng)
-        segments.append(Segment(startY: endY, speed: stretch.speed, tier: tier))
+        let stretch = SkiGenerator.stretch(for: tier, overdrive: overdrive, gates: Self.gatesPerStretch,
+                                           after: lastGate, rng: &rng)
+        segments.append(Segment(startY: endY, speed: stretch.speed, tier: tier, overdrive: overdrive))
         endTime += (stretch.finishY - endY) / stretch.speed
         endY = stretch.finishY
         lastGate = stretch.gates.last

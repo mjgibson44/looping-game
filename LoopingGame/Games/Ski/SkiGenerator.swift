@@ -277,14 +277,63 @@ enum SkiGenerator {
         return build(p, after: nil, endless: false, rng: &rng)
     }
 
+    // MARK: - Endless (Infinite)
+
+    /// Infinite: the hardest an endless course gets, reached `overdriveSteps` steps past tier 6
+    /// (`InfiniteRamp.overdrive`, 130 s of play). From tier 6 every setting moves steadily toward this
+    /// row, then stays there:
+    ///
+    /// ┌────────────┬───────┬──────┬───────────┬─────────┬──────────┬───────┬───────┐
+    /// │            │ Speed │ Open │ Gap (s)   │ Obst/gap│ Corridor │ Line@ │ Guard │
+    /// ├────────────┼───────┼──────┼───────────┼─────────┼──────────┼───────┼───────┤
+    /// │ Tier 6     │  7.2  │ 0.95 │ 0.74–0.82 │  8.8    │  0.26    │ 0.70  │ 0.95  │
+    /// │ Ceiling    │ 10.8  │ 0.80 │ 0.68–0.76 │ 14.8    │  0.20    │ 0.75  │ 1.0   │
+    /// └────────────┴───────┴──────┴───────────┴─────────┴──────────┴───────┴───────┘
+    ///
+    /// The ceiling is as tight as stays fair: at 10.8 units/s a gate shows 0.75 s before the skier
+    /// reaches it (about a reaction time plus the swing across); a 0.68 s gap is the shortest in which
+    /// the racing line can still swing from one side's widest offset to the other side's narrowest
+    /// within `reachFraction` of the lateral speed; line rocks placed later than 75% of a gap mostly no
+    /// longer fit a swing round them, so there'd be fewer of them; and a 0.8 opening leaves the skier
+    /// ±0.3 to pass.
+    static let endlessCeiling = Params(speed: 10.8, gateCount: 6, opening: 0.8, gapTime: 0.68...0.76,
+                                       offset: 0.6...1.15, obstacleCount: 74, corridorMargin: 0.2,
+                                       sameSideChance: 0.2, lineRockChance: 1.0, lineRockAt: 0.75,
+                                       guardChance: 1.0, diamonds: 0)
+    /// Overdrive steps (10 s each) from tier 6 to `endlessCeiling`.
+    static let overdriveSteps = 10.0
+
+    /// Infinite: the settings for a stretch at `tier`, `overdrive` steps past tier 6
+    /// (`InfiniteRamp.overdrive`). With no overdrive, the tier's own row (without diamonds).
+    static func endlessParams(for tier: Tier, overdrive: Double = 0) -> Params {
+        var p = params(for: tier)
+        p.diamonds = 0
+        guard overdrive > 0 else { return p }
+        let c = endlessCeiling
+        let f = min(1, overdrive / overdriveSteps)
+        func mix(_ a: Double, _ b: Double) -> Double { Double.lerp(a, b, f) }
+        p.speed = mix(p.speed, c.speed)
+        p.opening = mix(p.opening, c.opening)
+        p.gapTime = mix(p.gapTime.lowerBound, c.gapTime.lowerBound)...mix(p.gapTime.upperBound, c.gapTime.upperBound)
+        p.offset = mix(p.offset.lowerBound, c.offset.lowerBound)...mix(p.offset.upperBound, c.offset.upperBound)
+        p.obstacleCount = Int.lerp(p.obstacleCount, c.obstacleCount, f)
+        p.corridorMargin = mix(p.corridorMargin, c.corridorMargin)
+        p.sameSideChance = mix(p.sameSideChance, c.sameSideChance)
+        p.lineRockChance = mix(p.lineRockChance, c.lineRockChance)
+        p.lineRockAt = mix(p.lineRockAt, c.lineRockAt)
+        p.guardChance = mix(p.guardChance, c.guardChance)
+        return p
+    }
+
     /// One stretch of an endless course: `gates` gates continuing from `previous` (the last gate of the
     /// stretch before; nil for the first stretch, which starts at the top of the slope). It has no
     /// finish line and no diamonds, and ends at its last gate. Course y is the endless course's own.
     /// Obstacles keep a full corridor's clearance (above and below) from the gate it starts from and
     /// the gate it ends at, so stretches join without one's obstacles crowding the other's racing line.
-    static func stretch(for tier: Tier, gates count: Int, after previous: SkiGate?, rng: inout SeededRNG) -> SkiPuzzle {
-        var p = params(for: tier)
-        p.diamonds = 0
+    /// Past tier 6, `overdrive` makes it faster and tighter (`endlessParams`).
+    static func stretch(for tier: Tier, overdrive: Double = 0, gates count: Int, after previous: SkiGate?,
+                        rng: inout SeededRNG) -> SkiPuzzle {
+        var p = endlessParams(for: tier, overdrive: overdrive)
         // The tier's obstacles per gap between gates.
         p.obstacleCount = Int((Double(p.obstacleCount * count) / Double(p.gateCount - 1)).rounded())
         p.gateCount = count

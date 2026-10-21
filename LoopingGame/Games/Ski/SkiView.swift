@@ -8,7 +8,8 @@ struct SkiView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         if ctx.rules.infinite {
-            _model = State(initialValue: SkiModel(endlessSeed: ctx.seed, tierAt: { ctx.tier(at: $0) }))
+            _model = State(initialValue: SkiModel(endlessSeed: ctx.seed, tierAt: { ctx.tier(at: $0) },
+                                                      overdriveAt: { InfiniteRamp.overdrive(at: $0) }))
         } else {
             var rng = ctx.makeRNG()
             let puzzle = SkiGenerator.generate(difficulty: ctx.difficulty, bonuses: ctx.rules.bonuses, rng: &rng)
