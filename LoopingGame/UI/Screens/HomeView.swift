@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     let onPlay: (RunMode) -> Void
+    let onDuel: (DuelConnection, DuelSettings) -> Void
     let onPractice: () -> Void
 
     @State private var stats: [MiniGameID: GameStats] = GameStatsStore.all()
@@ -11,6 +12,7 @@ struct HomeView: View {
     @State private var lastMode = RunModeStore.last.normalized
     @State private var showsLeaderboard = false
     @State private var showsSetup = false
+    @State private var showsDuelSetup = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -49,17 +51,11 @@ struct HomeView: View {
 
             statsTable
 
-            Button { showsSetup = true } label: {
-                Label("Play", systemImage: "play.fill")
-                    .font(.system(.title2, design: .rounded).weight(.heavy))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 60)
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                            .fill(Theme.accent)
-                    )
+            HStack(spacing: 12) {
+                playButton("Play Solo", systemImage: "play.fill", tint: Theme.accent) { showsSetup = true }
+                playButton("Duel", systemImage: "person.2.fill", tint: Theme.ink) { showsDuelSetup = true }
+                    .frame(maxWidth: 140)
             }
-            .buttonStyle(.plain)
 
             Button(action: onPractice) {
                 Text("Practice")
@@ -78,6 +74,12 @@ struct HomeView: View {
             lastMode = RunModeStore.last.normalized
         }
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }
+        .sheet(isPresented: $showsDuelSetup) {
+            DuelSetupView { connection, settings in
+                showsDuelSetup = false
+                onDuel(connection, settings)
+            }
+        }
         .sheet(isPresented: $showsSetup) {
             RunSetupView { mode in
                 showsSetup = false
@@ -128,6 +130,19 @@ struct HomeView: View {
         }
         .padding(12)
         .card()
+    }
+
+    private func playButton(_ title: String, systemImage: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(.title2, design: .rounded).weight(.heavy))
+                .foregroundStyle(Theme.background)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 60)
+                .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(tint))
+        }
+        .buttonStyle(.plain)
     }
 
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

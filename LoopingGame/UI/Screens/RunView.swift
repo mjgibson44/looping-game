@@ -135,7 +135,7 @@ private struct PauseMenu: View {
     }
 }
 
-private struct ReadyBadge: View {
+struct ReadyBadge: View {
     let game: MiniGameDescriptor
 
     var body: some View {

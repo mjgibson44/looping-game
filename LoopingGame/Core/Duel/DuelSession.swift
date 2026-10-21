@@ -76,6 +76,8 @@ final class DuelSession {
     private(set) var tugElapsed: TimeInterval = 0
     private(set) var gamesPlayed = 0
     private(set) var gamesWon = 0
+    /// What the player's last game moved the bank, for the result card.
+    private(set) var lastGain: Double = 0
 
     private let connection: DuelConnection
     private var matchSeed: UInt64 = 0
@@ -222,8 +224,8 @@ final class DuelSession {
         } else {
             gamesPlayed += 1
             if result == .success { gamesWon += 1 }
-            let event = TugEvent(by: side, seconds: TugRules.seconds(for: result, game: game, tier: tugTier),
-                                 game: game.id, won: result == .success)
+            lastGain = TugRules.seconds(for: result, game: game, tier: tugTier)
+            let event = TugEvent(by: side, seconds: lastGain, game: game.id, won: result == .success)
             phase = .gameResult(result)
             phaseRemaining = config.gameResultDuration
             if isHost { applyTug(event) } else { connection.send(.tugPush(event)) }
