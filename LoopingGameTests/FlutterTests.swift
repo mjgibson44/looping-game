@@ -297,4 +297,71 @@ struct FlutterTests {
             #expect(plain.gates == normal.gates && plain.speed == normal.speed)
         }
     }
+
+    // MARK: - Points quality
+
+    @Test func gateAccuracyIsOneAtTheCentreAndZeroAtTheLimit() {
+        let gap = 2.0
+        let limit = gap / 2 - FlutterTuning.hitRadius
+        #expect(FlutterModel.accuracy(offset: 0, gapHeight: gap) == 1)
+        #expect(abs(FlutterModel.accuracy(offset: limit / 2, gapHeight: gap) - 0.5) < 1e-9)
+        #expect(abs(FlutterModel.accuracy(offset: -limit / 4, gapHeight: gap) - 0.75) < 1e-9)
+        #expect(FlutterModel.accuracy(offset: limit, gapHeight: gap) == 0)
+        #expect(FlutterModel.accuracy(offset: -limit - 0.5, gapHeight: gap) == 0)
+    }
+
+    @Test func winQualityIsTheAccuracyAtTheGatesCentreLine() {
+        let gate = course(gapY: FlutterTuning.startY)
+        var model = FlutterModel(puzzle: gate)
+        var crossingY: Double?
+        for _ in 0..<Int(10 / Self.dt) {
+            guard model.outcome == .playing else { break }
+            if model.y < FlutterTuning.startY - 0.35 && model.vy < 0 { model.flap() }
+            model.step(dt: Self.dt)
+            if crossingY == nil, model.birdWorldX >= 6 { crossingY = model.y }
+        }
+        #expect(model.outcome == .won)
+        #expect(model.gateAccuracies.count == 1)
+        let expected = FlutterModel.accuracy(offset: (crossingY ?? 0) - FlutterTuning.startY, gapHeight: 2.4)
+        #expect(abs(model.quality - expected) < 1e-9)
+        #expect(model.quality > 0 && model.quality <= 1)
+    }
+
+    @Test(arguments: tiers)
+    func scriptedWinsAverageTheirGates(tier: Tier) {
+        var wins = 0
+        for seed in UInt64(0)..<40 {
+            let model = Self.runBot(puzzle(seed: seed, tier: tier))
+            if model.outcome == .won {
+                wins += 1
+                #expect(model.gateAccuracies.count == model.puzzle.gates.count)
+                let mean = model.gateAccuracies.reduce(0, +) / Double(model.gateAccuracies.count)
+                #expect(abs(model.quality - mean) < 1e-9)
+                #expect(model.quality > 0.3 && model.quality <= 1, "seed \(seed) quality \(model.quality)")
+            } else {
+                #expect(abs(model.quality - Double(model.passedGates) / Double(model.puzzle.gates.count)) < 1e-9)
+            }
+        }
+        #expect(wins > 20)
+    }
+
+    @Test func lossReportsTheShareOfGatesPassed() {
+        // The first gap is at the start height; the second sits high up, so a bird that holds its height hits it.
+        let gates = [
+            FlutterGate(x: 6, baseY: 3.4, gapHeight: 2.4, amplitude: 0, phase: 0),
+            FlutterGate(x: 12, baseY: 5.8, gapHeight: 1.6, amplitude: 0, phase: 0),
+        ]
+        var model = FlutterModel(puzzle: FlutterPuzzle(speed: 3, gates: gates, bonus: nil))
+        for _ in 0..<Int(10 / Self.dt) {
+            guard model.outcome == .playing else { break }
+            if model.y < 3.05 && model.vy < 0 { model.flap() }
+            model.step(dt: Self.dt)
+        }
+        #expect(model.outcome == .lost)
+        #expect(model.passedGates == 1 && model.hitGate == 1)
+        #expect(model.quality == 0.5)
+
+        // Never flapping falls before the first gate: nothing to show.
+        #expect(Self.run(puzzle(seed: 1, tier: .one), flapEvery: nil).quality == 0)
+    }
 }

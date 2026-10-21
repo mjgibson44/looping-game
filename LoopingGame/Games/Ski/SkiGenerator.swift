@@ -51,6 +51,8 @@ enum SkiTuning {
     static let trailSpacing = 0.06
     /// Time constant (s) for the smoothed lean used to draw the skis and spray.
     static let leanSmoothing = 0.1
+    /// Points duel: radius of the dot drawn at each gate's centre.
+    static let aimDotRadius = 0.07
 }
 
 struct SkiPoint: Equatable {
@@ -71,6 +73,14 @@ struct SkiGate: Equatable {
     /// Whether a skier crossing the gate line at `skierX` passes through.
     func admits(_ skierX: Double) -> Bool {
         abs(skierX - x) <= opening / 2 - SkiTuning.passInset
+    }
+
+    /// Points duel: how well a skier crossing at `skierX` took the gate. 1 dead centre, 0 at the edge
+    /// of what passes (`admits`).
+    func accuracy(_ skierX: Double) -> Double {
+        let limit = opening / 2 - SkiTuning.passInset
+        guard limit > 0 else { return 1 }
+        return min(1, max(0, 1 - abs(skierX - x) / limit))
     }
 }
 

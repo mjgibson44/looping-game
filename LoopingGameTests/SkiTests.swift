@@ -557,4 +557,66 @@ struct SkiTests {
         #expect(model.outcome == .playing)
         #expect(speeds == Tier.allCases.filter { $0 >= .three }.map { SkiGenerator.params(for: $0).speed })
     }
+
+    // MARK: - Points quality
+
+    @Test func gateAccuracyIsOneAtTheCentreAndZeroAtTheEdgeOfWhatPasses() {
+        let gate = SkiGate(x: 3, y: 6, opening: 1.4)
+        let limit = 0.7 - SkiTuning.passInset
+        #expect(gate.accuracy(3) == 1)
+        #expect(abs(gate.accuracy(3 + limit / 2) - 0.5) < 1e-9)
+        #expect(abs(gate.accuracy(3 - limit / 4) - 0.75) < 1e-9)
+        #expect(gate.accuracy(3 + limit) == 0)
+        #expect(gate.accuracy(3 - 0.7) == 0)
+    }
+
+    @Test func straightThroughTheCentreIsPerfect() {
+        var model = SkiModel(puzzle: course())
+        while model.outcome == .playing && model.time < 10 { model.step(dt: Self.dt) }
+        #expect(model.outcome == .won)
+        #expect(model.gateAccuracies == [1])
+        #expect(model.quality == 1)
+    }
+
+    @Test func offCentreCrossingScoresLess() {
+        // The skier holds x = 3; the gate's centre is 0.3 to the right.
+        var model = SkiModel(puzzle: course(gateX: 3.3))
+        while model.outcome == .playing && model.time < 10 { model.step(dt: Self.dt) }
+        #expect(model.outcome == .won)
+        let expected = 1 - 0.3 / (0.7 - SkiTuning.passInset)
+        #expect(abs(model.quality - expected) < 1e-9)
+    }
+
+    @Test(arguments: difficulties)
+    func racingLineWinsAverageTheirGates(difficulty: Double) {
+        for seed in UInt64(0)..<50 {
+            let model = Self.runBot(puzzle(seed: seed, difficulty: difficulty))
+            #expect(model.outcome == .won)
+            #expect(model.gateAccuracies.count == model.puzzle.gates.count)
+            let mean = model.gateAccuracies.reduce(0, +) / Double(model.gateAccuracies.count)
+            #expect(abs(model.quality - mean) < 1e-9)
+            // The racing line runs through every gate's centre.
+            #expect(model.quality > 0.9, "seed \(seed) quality \(model.quality)")
+        }
+    }
+
+    @Test func lossReportsTheShareOfGatesPassed() {
+        let gates = [SkiGate(x: 3, y: 4, opening: 1.4), SkiGate(x: 1.2, y: 7, opening: 1.4)]
+        var model = SkiModel(puzzle: SkiPuzzle(speed: 3, gates: gates, obstacles: [], finishY: 9))
+        while model.outcome == .playing && model.time < 10 { model.step(dt: Self.dt) }
+        #expect(model.outcome == .lost)
+        #expect(model.missedGate == 1)
+        #expect(model.quality == 0.5)
+
+        var missed = SkiModel(puzzle: course(gateX: 1.5))
+        while missed.outcome == .playing && missed.time < 10 { missed.step(dt: Self.dt) }
+        #expect(missed.outcome == .lost)
+        #expect(missed.quality == 0)
+    }
+
+    @Test func endlessCourseKeepsNoAccuracies() {
+        let model = Self.runEndlessBot(seed: 3, seconds: 20)
+        #expect(model.passedGates > 0)
+        #expect(model.gateAccuracies.isEmpty)
+    }
 }

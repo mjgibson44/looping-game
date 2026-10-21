@@ -156,6 +156,7 @@ struct StackerView: View {
         // A short beat so the final drop is visible before the result card.
         Task {
             try? await Task.sleep(for: .seconds(0.4))
+            if ctx.rules.scored { ctx.score(model.quality) }
             ctx.finish(result)
         }
     }

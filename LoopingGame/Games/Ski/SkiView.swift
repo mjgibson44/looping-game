@@ -79,6 +79,7 @@ struct SkiView: View {
         if outcome == .lost { Haptics.thud() }
         Task {
             try? await Task.sleep(for: .milliseconds(outcome == .lost ? 450 : 150))
+            if ctx.rules.scored { ctx.score(model.quality) }
             ctx.finish(outcome == .won ? .success : .failure)
         }
     }
@@ -163,6 +164,11 @@ struct SkiView: View {
             let pole = 0.11 * s
             context.fill(disc(left, pole), with: .color(color.opacity(opacity)))
             context.fill(disc(right, pole), with: .color(color.opacity(opacity)))
+            // Points duel: a dot at the centre of the gate to aim for.
+            if ctx.rules.scored {
+                context.fill(disc(screen(gate.x, gate.y), CGFloat(tune.aimDotRadius) * s),
+                             with: .color(Theme.mutedInk.opacity(0.7 * opacity)))
+            }
         }
 
         // Trees along the edges (scenery), then the obstacles, each inside its collision circle.
