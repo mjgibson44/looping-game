@@ -123,20 +123,15 @@ enum IceColdBeerGenerator {
         fireDelay + max(0, height - fireStart) / fireRate(for: tier)
     }
 
-    // MARK: - Infinite boards
+    /// Infinite: once the fire's tips are more than `catchUpGap` (most of a view) below the ball, the
+    /// fire rises faster by `catchUpGain` per unit of the extra gap, so a fast climber is still chased.
+    /// A ball raised flat out (0.5 units/s) settles about 1.5 units above the fire.
+    static let catchUpGap = 1.0
+    static let catchUpGain = 0.8
 
-    /// The seed for board `index` of an Infinite run: board 0 uses the round's seed as it is, and each
-    /// later board a well-mixed seed derived from it.
-    static func boardSeed(_ seed: UInt64, index: Int) -> UInt64 {
-        guard index > 0 else { return seed }
-        var rng = SeededRNG(seed: seed ^ (UInt64(index) &* 0xD1B5_4A32_D192_ED03))
-        return rng.next()
-    }
-
-    /// Board `index` of an Infinite run, at `tier`.
-    static func board(seed: UInt64, index: Int, tier: Tier, withBonus: Bool) -> IceColdBeerPuzzle {
-        var rng = SeededRNG(seed: boardSeed(seed, index: index))
-        return make(difficulty: tier.difficulty, rng: &rng, withBonus: withBonus)
+    /// Infinite: the extra rise (units/s) when the fire's tips are `gap` below the ball's bottom.
+    static func catchUp(gap: Double) -> Double {
+        max(0, gap - catchUpGap) * catchUpGain
     }
 
     /// The board for one round. With `withBonus` false (no bonuses in this mode) there's no bonus hole,
@@ -269,11 +264,26 @@ enum IceColdBeerGenerator {
     static func path(
         for puzzle: IceColdBeerPuzzle, from origin: IceColdBeerPuzzle.Point, to goal: IceColdBeerPuzzle.Point
     ) -> [IceColdBeerPuzzle.Point]? {
-        let x0 = sideMargin
-        let y0 = IceColdBeerPuzzle.barMin
-        let columns = Int(((IceColdBeerPuzzle.width - sideMargin) - x0) / cell) + 1
-        let rows = Int(((IceColdBeerPuzzle.barMax - topMargin) - y0) / cell) + 1
         let keepOut = IceColdBeerPuzzle.captureRadius + puzzle.clearance
+        return gridPath(
+            x: sideMargin...(IceColdBeerPuzzle.width - sideMargin),
+            y: IceColdBeerPuzzle.barMin...(IceColdBeerPuzzle.barMax - topMargin),
+            from: origin, to: goal
+        ) { p in puzzle.holes.allSatisfy { $0.distance(to: p) >= keepOut } }
+    }
+
+    /// A 4-connected BFS over a grid of ball-centre positions spaced `cell` apart, covering `x` and `y`,
+    /// where `isFree` says whether the ball's centre may be at a point. Returns the cell centres from
+    /// `origin` to `goal` (starting and ending exactly at them), or nil when `goal` is unreachable.
+    static func gridPath(
+        x: ClosedRange<Double>, y: ClosedRange<Double>,
+        from origin: IceColdBeerPuzzle.Point, to goal: IceColdBeerPuzzle.Point,
+        isFree: (IceColdBeerPuzzle.Point) -> Bool
+    ) -> [IceColdBeerPuzzle.Point]? {
+        let x0 = x.lowerBound
+        let y0 = y.lowerBound
+        let columns = Int((x.upperBound - x0) / cell) + 1
+        let rows = Int((y.upperBound - y0) / cell) + 1
 
         func point(_ c: Int, _ r: Int) -> IceColdBeerPuzzle.Point {
             .init(x: x0 + Double(c) * cell, y: y0 + Double(r) * cell)
@@ -281,11 +291,9 @@ enum IceColdBeerGenerator {
         var free = [Bool](repeating: false, count: columns * rows)
         for r in 0..<rows {
             for c in 0..<columns {
-                let p = point(c, r)
-                free[r * columns + c] = puzzle.holes.allSatisfy { $0.distance(to: p) >= keepOut }
+                free[r * columns + c] = isFree(point(c, r))
             }
         }
-
         func nearest(_ p: IceColdBeerPuzzle.Point) -> (Int, Int) {
             let c = min(max(Int(((p.x - x0) / cell).rounded()), 0), columns - 1)
             let r = min(max(Int(((p.y - y0) / cell).rounded()), 0), rows - 1)

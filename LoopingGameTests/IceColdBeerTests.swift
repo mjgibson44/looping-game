@@ -275,14 +275,12 @@ struct IceColdBeerTests {
         runBot(IceColdBeerModel(puzzle: puzzle), viaBonus: viaBonus)
     }
 
-    /// Plays `model` with the scripted player until it's won or lost, `limit` seconds pass, or (in
-    /// Infinite) `boards` lit holes are sunk. It plans a fresh route on every new board.
+    /// Plays `model` with the scripted player until it's won or lost, or `limit` seconds pass.
     private func runBot(
-        _ start: IceColdBeerModel, viaBonus: Bool = false, limit: Double = 30, boards: Int = .max,
+        _ start: IceColdBeerModel, viaBonus: Bool = false, limit: Double = 30,
         watch: (IceColdBeerModel) -> Void = { _ in }
     ) -> IceColdBeerModel {
         var model = start
-        var board = -1
         var path: [Point] = []
         var lengths = [0.0]
         var s = 0.0
@@ -301,36 +299,35 @@ struct IceColdBeerTests {
             let f = (s - lengths[i - 1]) / max(lengths[i] - lengths[i - 1], 1e-9)
             return Point(x: Double.lerp(path[i - 1].x, path[i].x, f), y: Double.lerp(path[i - 1].y, path[i].y, f))
         }
-        func clamp(_ v: Double, _ limit: Double) -> Double { min(max(v, -limit), limit) }
-
-        let tau = 0.05
-        while model.outcome == .playing && model.time < limit && model.score < boards {
-            if model.boardIndex != board {
-                board = model.boardIndex
-                plan(model.puzzle)
-            }
-            let puzzle = model.puzzle
-            let gEff = puzzle.gravity * IceColdBeerPuzzle.rollingFactor
-            let ball = model.ball
-            if ball.distance(to: carrot(at: s)) < 0.03 { s = min(lengths.last!, s + 0.85 * dt) }
-            let goal = carrot(at: s)
-
-            let vxWanted = clamp(4 * (goal.x - ball.x), 0.35)
-            let axWanted = 6 * (vxWanted - model.ballVX)
-            let slope = clamp(-(axWanted + IceColdBeerPuzzle.friction * model.ballVX) / gEff, 0.25)
-            let vyWanted = clamp(5 * (goal.y - ball.y), 0.47)
-            let pivot = ball.y + vyWanted * tau
-            let leftWanted = pivot - slope * ball.x
-            let rightWanted = pivot + slope * (IceColdBeerPuzzle.width - ball.x)
-
-            func stick(_ wanted: Double, _ current: Double) -> Double {
-                let rate = clamp((wanted - current) / (IceColdBeerPuzzle.endSpeed * tau), 1)
-                return rate >= 0 ? rate.squareRoot() : -(-rate).squareRoot()
-            }
-            model.step(dt: dt, left: stick(leftWanted, model.leftY), right: stick(rightWanted, model.rightY))
+        plan(model.puzzle)
+        while model.outcome == .playing && model.time < limit {
+            if model.ball.distance(to: carrot(at: s)) < 0.03 { s = min(lengths.last!, s + 0.85 * dt) }
+            steer(&model, toward: carrot(at: s))
             watch(model)
         }
         return model
+    }
+
+    /// One step of the scripted player: tilts the bar around the ball to steer x toward `goal` and
+    /// lifts the bar to steer y.
+    private func steer(_ model: inout IceColdBeerModel, toward goal: Point) {
+        func clamp(_ v: Double, _ limit: Double) -> Double { min(max(v, -limit), limit) }
+        let tau = 0.05
+        let gEff = model.puzzle.gravity * IceColdBeerPuzzle.rollingFactor
+        let ball = model.ball
+        let vxWanted = clamp(4 * (goal.x - ball.x), 0.35)
+        let axWanted = 6 * (vxWanted - model.ballVX)
+        let slope = clamp(-(axWanted + IceColdBeerPuzzle.friction * model.ballVX) / gEff, 0.25)
+        let vyWanted = clamp(5 * (goal.y - ball.y), 0.47)
+        let pivot = ball.y + vyWanted * tau
+        let leftWanted = pivot - slope * ball.x
+        let rightWanted = pivot + slope * (IceColdBeerPuzzle.width - ball.x)
+
+        func stick(_ wanted: Double, _ current: Double) -> Double {
+            let rate = clamp((wanted - current) / (IceColdBeerPuzzle.endSpeed * tau), 1)
+            return rate >= 0 ? rate.squareRoot() : -(-rate).squareRoot()
+        }
+        model.step(dt: dt, left: stick(leftWanted, model.leftY), right: stick(rightWanted, model.rightY))
     }
 
     /// A careful scripted player wins every board. The game's own pace (the bar rising to the target
@@ -370,7 +367,6 @@ struct IceColdBeerTests {
 
     private static let noBonuses = MiniGameRules(bonuses: false)
     private static let hardcore = MiniGameRules(bonuses: false, hardcore: true)
-    private static let infinite = MiniGameRules(bonuses: false, infinite: true)
 
     @Test(arguments: difficulties)
     func boardsWithoutBonusAreValidAndSolvable(difficulty: Double) {
@@ -440,7 +436,7 @@ struct IceColdBeerTests {
             var rng = SeededRNG(seed: seed)
             let p = IceColdBeerGenerator.make(difficulty: tier.difficulty, rng: &rng, withBonus: false)
             let model = runBot(IceColdBeerModel(puzzle: p, rules: Self.hardcore, tier: tier)) { model in
-                if model.outcome == .playing, model.boardTime > IceColdBeerGenerator.fireDelay {
+                if model.outcome == .playing, model.time > IceColdBeerGenerator.fireDelay {
                     slack = min(slack, (model.ballY - IceColdBeerPuzzle.ballRadius - model.fireY) / rate)
                 }
             }
@@ -452,70 +448,260 @@ struct IceColdBeerTests {
         #expect(slack > 1.5)
     }
 
-    // MARK: - Infinite
+    // MARK: - Infinite (endless climb)
 
-    @Test func infiniteSinkingTheLitHoleDealsTheNextBoard() {
-        let seed: UInt64 = 5
-        let first = IceColdBeerGenerator.board(seed: seed, index: 0, tier: .three, withBonus: false)
-        var model = IceColdBeerModel(puzzle: first, rules: Self.infinite, seed: seed)
-        model = runBot(model, boards: 1)
-        #expect(model.outcome == .playing)
-        #expect(model.score == 1)
-        #expect(model.sinking > 0)
-        #expect(model.boardIndex == 0)
-        // The ball rests in the hole for a beat, then a fresh board starts from the bottom.
-        let sunkAt = model.time
-        while model.sinking > 0 { model.step(dt: dt, left: 1, right: -1) }
-        #expect(model.time - sunkAt >= IceColdBeerModel.sinkBeat - dt)
-        #expect(model.boardIndex == 1)
-        #expect(model.puzzle != first)
-        #expect(model.puzzle == IceColdBeerGenerator.board(seed: seed, index: 1, tier: model.currentTier, withBonus: false))
-        #expect(model.puzzle.bonus == nil)
-        #expect(model.leftY == IceColdBeerPuzzle.barMin && model.rightY == IceColdBeerPuzzle.barMin)
-        #expect(model.ballX == model.puzzle.startX && model.ballVX == 0)
-        #expect(model.fireY == IceColdBeerGenerator.fireStart)
-        #expect(model.boardTime == 0)
+    private func laidOut(seed: UInt64, bands: Int) -> IceColdBeerClimb {
+        var climb = IceColdBeerClimb(seed: seed)
+        climb.layOut(through: Double(bands) * IceColdBeerClimb.bandHeight)
+        return climb
     }
 
-    @Test func infiniteBoardSeedsAreDeterministicAndDistinct() {
-        #expect(IceColdBeerGenerator.boardSeed(9, index: 0) == 9)
-        let seeds = (0..<200).map { IceColdBeerGenerator.boardSeed(9, index: $0) }
-        #expect(Set(seeds).count == seeds.count)
-        #expect(seeds == (0..<200).map { IceColdBeerGenerator.boardSeed(9, index: $0) })
-        #expect(IceColdBeerGenerator.boardSeed(10, index: 3) != IceColdBeerGenerator.boardSeed(9, index: 3))
+    @Test func climbIsDeterministicPerSeed() {
+        let a = laidOut(seed: 9, bands: 30)
+        #expect(a == laidOut(seed: 9, bands: 30))
+        #expect(a.bands != laidOut(seed: 10, bands: 30).bands)
+        // Laying out in steps, dropping bands as it goes, deals the same bands as all at once.
+        var stepped = IceColdBeerClimb(seed: 9)
+        var seen: [IceColdBeerBand] = []
+        var y = 0.0
+        while stepped.count < 30 {
+            y += 0.37
+            stepped.layOut(through: y)
+            for band in stepped.bands where !seen.contains(where: { $0.index == band.index }) { seen.append(band) }
+            stepped.drop(below: y - 1)
+        }
+        #expect(seen == a.bands)
+        // The whole game is deterministic too: the same sticks give the same run.
+        func play(_ seed: UInt64) -> IceColdBeerModel {
+            var model = IceColdBeerModel(climbSeed: seed)
+            for i in 0..<(120 * 6) { model.step(dt: dt, left: i % 240 < 120 ? 0.8 : 0.3, right: 0.6) }
+            return model
+        }
+        let first = play(4), second = play(4)
+        #expect(first.ball == second.ball && first.fireY == second.fireY && first.cameraY == second.cameraY)
+        #expect(first.holes == second.holes)
     }
 
-    /// Boards get more holes as the ramp steps up, and the fire climbs a little faster.
-    @Test func infiniteBoardsFollowTheRamp() {
+    /// Every band leaves a corridor clear of every hole near it, carrying on from the band below.
+    @Test func climbCorridorsAreClearAndJoinUp() {
+        for seed in UInt64(0)..<200 {
+            let climb = laidOut(seed: seed, bands: 40)
+            let bands = climb.bands
+            #expect(bands.count == 40)
+            #expect(bands[0].corridor[0] == Point(x: climb.startX, y: 0))
+            #expect(bands[0].holes.allSatisfy { $0.y >= IceColdBeerPuzzle.holeFloor })
+            for (k, band) in bands.enumerated() {
+                #expect(band.index == k)
+                #expect(band.corridor.first!.y == band.y0 && band.corridor.last!.y == band.y1)
+                #expect(band.corridor.allSatisfy { IceColdBeerClimb.corridorX.contains($0.x) })
+                if k > 0 { #expect(band.corridor.first == bands[k - 1].corridor.last) }
+                #expect(band.holes.allSatisfy { (band.y0..<band.y1).contains($0.y) && (0.06...0.94).contains($0.x) })
+                // Clear of the corridor through this band and those beside it.
+                let route = bands[max(0, k - 1)...min(bands.count - 1, k + 1)].flatMap(\.corridor)
+                for hole in band.holes {
+                    for i in route.indices.dropFirst() {
+                        let d = IceColdBeerClimb.distance(hole, toSegment: route[i - 1], route[i])
+                        #expect(d >= band.keepOut, "seed \(seed) band \(k)")
+                    }
+                }
+                // Spaced at the tier's spacing, across the join too.
+                let spacing = IceColdBeerGenerator.settings(for: band.tier).minSpacing
+                let neighbours = band.holes + (k > 0 ? bands[k - 1].holes : [])
+                for (i, hole) in band.holes.enumerated() {
+                    for (j, other) in neighbours.enumerated() where j != i {
+                        #expect(hole.distance(to: other) >= spacing - 1e-9)
+                    }
+                }
+            }
+        }
+    }
+
+    /// A long climb, well into tier 6, is passable from the start to the top, across every join (a
+    /// grid search over the stitched bands).
+    @Test func longClimbIsConnected() {
+        for seed in UInt64(0)..<16 {
+            let climb = laidOut(seed: seed, bands: 72)
+            let tierSix = climb.bands.filter { $0.tier == .six }
+            #expect(tierSix.count >= 60)
+            let start = Point(x: climb.startX, y: IceColdBeerPuzzle.barMin)
+            let top = climb.bands.last!.corridor.last!
+            #expect(IceColdBeerClimb.path(through: climb.bands, from: start, to: top) != nil, "seed \(seed)")
+        }
+        // The check does catch a blocked joint.
+        var climb = laidOut(seed: 1, bands: 4)
+        let wall = IceColdBeerBand(
+            index: 2, y0: 1.0, y1: 1.5, tier: .six, clearance: 0.031,
+            holes: stride(from: 0.0, through: 1.0, by: 0.08).map { Point(x: $0, y: 1.02) }, corridor: []
+        )
+        let bands = climb.bands.map { $0.index == 2 ? wall : $0 }
+        #expect(IceColdBeerClimb.path(through: bands, from: Point(x: climb.startX, y: 0.06), to: bands.last!.corridor.last!) == nil)
+        climb.drop(below: 100)
+        #expect(climb.bands.isEmpty)
+    }
+
+    /// Bands follow the ramp by height: tier 3 at the bottom up to tier 6, with more holes as it goes.
+    @Test func climbGetsDenserWithHeight() {
+        let climbs = (UInt64(0)..<40).map { laidOut(seed: $0, bands: 20) }
+        let bands = climbs[0].bands
+        #expect(bands.first!.tier == .three)
+        #expect(bands.map(\.tier) == bands.map { IceColdBeerClimb.tier(atHeight: $0.y0) })
+        #expect(bands.map(\.tier) == bands.map(\.tier).sorted())
+        #expect(bands.last!.tier == .six)
+        func averageHoles(_ tier: Tier) -> Double {
+            let matching = climbs.flatMap(\.bands).filter { $0.tier == tier && $0.index > 0 }
+            return Double(matching.map(\.holes.count).reduce(0, +)) / Double(matching.count)
+        }
+        let averages = [Tier.three, .four, .five, .six].map(averageHoles)
+        print("IceColdBeer climb holes per band by tier 3...6: \(averages)")
+        #expect(averages == averages.sorted())
+        #expect(averages.last! > averages.first! + 1.5)
+    }
+
+    /// Follows the corridor up with the same careful player as the normal game, adding each band's
+    /// corridor to its route as it's laid out.
+    private func climbBot(
+        _ start: IceColdBeerModel, limit: Double, watch: (IceColdBeerModel, IceColdBeerModel) -> Void = { _, _ in }
+    ) -> IceColdBeerModel {
+        var model = start
+        var path = [model.ball]
+        var lengths = [0.0]
+        var added = -1
+        var s = 0.0
+        func extend() {
+            for band in model.climb!.bands where band.index > added {
+                for point in band.corridor.dropFirst() {
+                    lengths.append(lengths.last! + point.distance(to: path.last!))
+                    path.append(point)
+                }
+                added = band.index
+            }
+        }
+        func carrot(at s: Double) -> Point {
+            guard let i = lengths.firstIndex(where: { $0 >= s }), i > 0 else { return s <= 0 ? path[0] : path.last! }
+            let f = (s - lengths[i - 1]) / max(lengths[i] - lengths[i - 1], 1e-9)
+            return Point(x: Double.lerp(path[i - 1].x, path[i].x, f), y: Double.lerp(path[i - 1].y, path[i].y, f))
+        }
+        while model.outcome == .playing && model.time < limit {
+            extend()
+            if model.ball.distance(to: carrot(at: s)) < 0.03 { s = min(lengths.last!, s + 0.85 * dt) }
+            let before = model
+            steer(&model, toward: carrot(at: s))
+            watch(before, model)
+        }
+        return model
+    }
+
+    /// The scripted climber gets well up the endless board, the score is the best height in tenths,
+    /// and the camera keeps the ball in the lower middle of the view, scrolling smoothly.
+    @Test func scriptedClimberGetsWellUp() {
+        var scores: [Int] = []
+        for seed in UInt64(0)..<24 {
+            var lastScore = 0
+            var maxCameraStep = 0.0
+            var framing: [Double] = []
+            let model = climbBot(IceColdBeerModel(climbSeed: seed), limit: 90) { before, after in
+                // The score only grows, and it's the best height climbed so far.
+                #expect(after.score >= lastScore)
+                lastScore = after.score
+                let expected = Int(((after.bestHeight - IceColdBeerPuzzle.barMin) / 0.1 + 1e-9).rounded(.down))
+                #expect(after.score == expected)
+                #expect(after.bestHeight >= after.ballY - 1e-12)
+                // Smooth: the camera never moves faster than the bar can.
+                maxCameraStep = max(maxCameraStep, abs(after.cameraY - before.cameraY))
+                #expect(after.cameraY >= 0)
+                if after.outcome == .playing, after.cameraY > 0.05 {
+                    framing.append((after.ballY - after.cameraY) / IceColdBeerModel.viewHeight)
+                }
+            }
+            #expect(model.outcome != .won)
+            #expect(maxCameraStep <= IceColdBeerPuzzle.endSpeed * dt * 1.5, "seed \(seed)")
+            framing.sort()
+            if !framing.isEmpty {
+                // Mostly within the follow band, and never near an edge.
+                #expect(framing.first! > 0.1 && framing.last! < 0.75, "seed \(seed) framing \(framing.first!)...\(framing.last!)")
+                let median = framing[framing.count / 2]
+                #expect((0.3...0.55).contains(median), "seed \(seed) median framing \(median)")
+            }
+            scores.append(model.score)
+            print("IceColdBeer climb seed \(seed): score \(model.score) at \(model.time)s, \(String(describing: model.loss))")
+        }
+        scores.sort()
+        print("IceColdBeer climb bot scores: median \(scores[scores.count / 2]) min \(scores.first!) max \(scores.last!)")
+        #expect(scores[scores.count / 2] >= 80)
+        #expect(scores.first! >= 30)
+    }
+
+    /// The fire hurries to catch a climber that gets far ahead of it, and settles back to its pace.
+    @Test func fireCatchesUpWhenFarBelow() {
+        #expect(IceColdBeerGenerator.catchUp(gap: IceColdBeerGenerator.catchUpGap) == 0)
+        #expect(IceColdBeerGenerator.catchUp(gap: 0.3) == 0)
+        #expect(IceColdBeerGenerator.catchUp(gap: IceColdBeerGenerator.catchUpGap + 0.5) > 0.3)
+
+        var engaged = 0
+        var widest = 0.0
         for seed in UInt64(0)..<8 {
-            let first = IceColdBeerGenerator.board(seed: seed, index: 0, tier: .three, withBonus: false)
-            let model = runBot(IceColdBeerModel(puzzle: first, rules: Self.infinite, seed: seed), limit: 600, boards: 12)
-            #expect(model.outcome == .playing, "seed \(seed) lost \(String(describing: model.loss)) on board \(model.boardIndex)")
-            #expect(model.score == 12)
-            #expect(model.time > 40)
-            // The last board was dealt well after 30s, at tier 6.
-            #expect(model.puzzle.holes.count == IceColdBeerGenerator.settings(for: .six).holeCount)
-            print("IceColdBeer infinite seed \(seed): 12 boards in \(model.time)s")
+            _ = climbBot(IceColdBeerModel(climbSeed: seed), limit: 60) { before, after in
+                guard after.outcome == .playing, before.time > IceColdBeerGenerator.fireDelay else { return }
+                let gap = before.ballY - IceColdBeerPuzzle.ballRadius - before.fireY
+                let rise = (after.fireY - before.fireY) / dt
+                let base = IceColdBeerGenerator.fireRate(for: InfiniteRamp.tier(at: after.time))
+                widest = max(widest, gap)
+                if gap > IceColdBeerGenerator.catchUpGap + 0.05 {
+                    engaged += 1
+                    #expect(rise > base + 0.03)
+                } else if gap < IceColdBeerGenerator.catchUpGap - 0.02 {
+                    // (The model measures the gap after this step's bar move, so allow a little.)
+                    #expect(abs(rise - base) < 1e-9)
+                }
+            }
         }
-        // The pace follows the ramp over the whole run, not per board.
-        let first = IceColdBeerGenerator.board(seed: 1, index: 0, tier: .three, withBonus: false)
-        var tiers: [Tier] = []
-        _ = runBot(IceColdBeerModel(puzzle: first, rules: Self.infinite, seed: 1), limit: 45) { model in
-            #expect(model.currentTier == InfiniteRamp.tier(at: model.time))
-            if tiers.last != model.currentTier { tiers.append(model.currentTier) }
-        }
-        #expect(tiers == [.three, .four, .five, .six])
-        // Outside Infinite it's the round's tier throughout.
-        var hardcore = IceColdBeerModel(puzzle: handmade(), rules: Self.hardcore, tier: .four)
-        for _ in 0..<(120 * 3) { hardcore.step(dt: dt, left: 1, right: 1) }
-        #expect(hardcore.currentTier == .four)
+        print("IceColdBeer fire catch-up engaged \(engaged) steps, widest gap \(widest)")
+        #expect(engaged > 0)
+        // Even flat out (0.5/s) the fire holds within about one and a half units.
+        #expect(widest < IceColdBeerGenerator.catchUpGap + (IceColdBeerPuzzle.endSpeed - 0.08) / IceColdBeerGenerator.catchUpGain + 0.05)
     }
 
-    @Test func infiniteNeverWinsAndLosesToTheFire() {
-        var model = IceColdBeerModel(puzzle: handmade(), rules: Self.infinite)
+    @Test func idleBarBurnsInInfinite() {
+        var model = IceColdBeerModel(climbSeed: 3)
+        #expect(model.hasFire && model.infinite)
         while model.outcome == .playing && model.time < 60 { model.step(dt: dt, left: 0, right: 0) }
         #expect(model.outcome == .lost)
         #expect(model.loss == .burned)
         #expect(model.score == 0)
+        #expect(model.cameraY == 0)
+        let ballBottom = IceColdBeerPuzzle.barMin - IceColdBeerPuzzle.ballRadius
+        #expect(abs(model.time - IceColdBeerGenerator.fireTime(toReach: ballBottom, tier: .three)) < 2 * dt)
+    }
+
+    /// Infinite has no lit hole and no top: raising the bar flat out climbs past the normal board's top
+    /// until something stops it, and it never wins.
+    @Test func infiniteNeverWins() {
+        for seed in UInt64(0)..<30 {
+            var model = IceColdBeerModel(climbSeed: seed)
+            while model.outcome == .playing && model.time < 60 { model.step(dt: dt, left: 1, right: 1) }
+            #expect(model.outcome == .lost)
+            #expect(model.loss != nil)
+            if case .hole = model.loss { #expect(model.sunkHole != nil) }
+        }
+        // A level bar raised flat out goes straight up past the normal board's top limit.
+        var model = IceColdBeerModel(climbSeed: 0)
+        let start = model.ballX
+        while model.outcome == .playing && model.time < 60 { model.step(dt: dt, left: 1, right: 1) }
+        #expect(model.ballX == start)
+        if case .hole = model.loss {} else { Issue.record("expected a hole, got \(String(describing: model.loss))") }
+    }
+
+    /// The fire's pace follows the Infinite ramp over play time; outside Infinite it's the round's tier.
+    @Test func infiniteFireFollowsTheRamp() {
+        var tiers: [Tier] = []
+        _ = climbBot(IceColdBeerModel(climbSeed: 1), limit: 45) { _, model in
+            #expect(model.currentTier == InfiniteRamp.tier(at: model.time))
+            if tiers.last != model.currentTier { tiers.append(model.currentTier) }
+        }
+        #expect(tiers == [.three, .four, .five, .six])
+        var hardcore = IceColdBeerModel(puzzle: handmade(), rules: Self.hardcore, tier: .four)
+        for _ in 0..<(120 * 3) { hardcore.step(dt: dt, left: 1, right: 1) }
+        #expect(hardcore.currentTier == .four)
+        #expect(!hardcore.infinite)
     }
 }
