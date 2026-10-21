@@ -277,3 +277,13 @@ Every milestone ends with a playable build on the simulator. Each game is checke
 | Style | Bumped from flat to livelier at the user's request: gradient backdrop, gradient buttons with shadows, a colour and symbol per game. |
 
 `MiniGameContext` gains `penalize(seconds:)` so a game can take time from the bank without ending (added for Aim Trainer misses; no current game uses it).
+
+## 8. Notes for later
+
+Ideas from the user that aren't built yet.
+
+**Lives mode** (doesn't exist yet). If it gets built:
+- No bonuses. Games don't award `ctx.bonus`, and no bonus targets are drawn.
+- **Expert difficulty:**
+  - Stacker: a block that travels all the way across without being dropped is a loss, instead of bouncing back.
+  - Ice Cold Beer: water rises from the bottom as a visible timer, so the player has to keep moving. The water reaching the ball is a loss.
