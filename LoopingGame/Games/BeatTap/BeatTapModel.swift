@@ -82,6 +82,44 @@ struct BeatTapModel: Equatable {
         return .hit(index)
     }
 
+    // MARK: - Points duel
+
+    /// The first moment tile `note` can be seen: its bottom edge reaches the top of the lanes.
+    static func firstVisible(_ note: BeatTapNote, in chart: BeatTapChart) -> Double {
+        note.time - chart.tileLength / 2 - chart.lookAhead
+    }
+
+    /// The last moment tile `note` can still be hit: its top edge leaves the bottom of the lanes
+    /// (any later and `step` counts it missed).
+    static func lastHittable(_ note: BeatTapNote, in chart: BeatTapChart) -> Double {
+        note.time + chart.tileLength / 2
+    }
+
+    /// How early a tile hit at `time` was: 1 the moment it first shows at the top of the lanes,
+    /// falling linearly to 0 at the last moment it can be hit. A tile can be tapped anywhere while
+    /// it's on screen, so this is the whole window it's tappable in.
+    static func earliness(hitAt time: Double, note: BeatTapNote, in chart: BeatTapChart) -> Double {
+        let start = firstVisible(note, in: chart), end = lastHittable(note, in: chart)
+        return min(1, max(0, (end - time) / (end - start)))
+    }
+
+    /// How early tile `index` was hit, or nil if it wasn't.
+    func earliness(of index: Int) -> Double? {
+        guard states[index] == .hit, let time = judgedAt[index] else { return nil }
+        return Self.earliness(hitAt: time, note: chart.notes[index], in: chart)
+    }
+
+    var hitCount: Int { states.filter { $0 == .hit }.count }
+
+    /// Points duel quality: on a win, the average earliness over the tiles; otherwise the share of
+    /// tiles hit.
+    var quality: Double {
+        guard !chart.notes.isEmpty else { return 0 }
+        let count = Double(chart.notes.count)
+        guard outcome == .won else { return Double(hitCount) / count }
+        return chart.notes.indices.reduce(0) { $0 + (earliness(of: $1) ?? 0) } / count
+    }
+
     private mutating func settle() {
         if misses >= chart.hearts {
             outcome = .lost

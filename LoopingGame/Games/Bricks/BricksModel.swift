@@ -50,6 +50,11 @@ struct BricksModel {
         launched = true
     }
 
+    /// Points duel quality, won or lost: the share of the bricks broken (clearing them all is 1).
+    var quality: Double {
+        puzzle.bricks.isEmpty ? 1 : Double(puzzle.bricks.count - bricksLeft) / Double(puzzle.bricks.count)
+    }
+
     var remaining: Double { max(0, puzzle.duration - time) }
     var progress: Double { min(1, max(0, time / puzzle.duration)) }
 
