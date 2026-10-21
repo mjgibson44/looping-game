@@ -877,4 +877,152 @@ struct JumperTests {
         #expect(abs(model.time - JumperTuning.jumpDuration) < 0.02)
         #expect(model.playerBottom == 0)
     }
+
+    // MARK: - Rules: Infinite (endless course)
+
+    nonisolated static let endlessTiers: [Tier] = [.three, .four, .five, .six]
+
+    /// Plays an endless course from `seed` with the plan's inputs, each moved by `offset(k)` for the k-th input.
+    static func runEndlessBot(seed: UInt64, seconds: Double, offset: (Int) -> Double = { _ in 0 }) -> JumperModel {
+        var model = JumperModel(endlessSeed: seed, tierAt: { InfiniteRamp.tier(at: $0) })
+        var queue: [JumperInput] = []
+        var queuedUntil = -Double.infinity
+        var count = 0
+        while model.outcome == .playing && model.time < seconds {
+            for input in model.puzzle.plan where input.time > queuedUntil {
+                queue.append(input.shifted(by: offset(count)))
+                queuedUntil = input.time
+                count += 1
+            }
+            while let index = queue.firstIndex(where: { model.time >= $0.time }) {
+                if queue[index].isDuck { model.duck() } else { model.jump() }
+                queue.remove(at: index)
+            }
+            model.step(dt: dt)
+        }
+        return model
+    }
+
+    @Test(arguments: endlessTiers)
+    func endlessStretchesAreFair(tier: Tier) {
+        // Every stretch passes the level's own fairness checks, and has a combo and a platform run.
+        let p = JumperGenerator.endlessParams(for: tier)
+        var total = 0.0
+        for seed in UInt64(0)..<60 {
+            var rng = SeededRNG(seed: JumperEndless.stretchSeed(seed, index: 1))
+            let stretch = JumperGenerator.stretch(for: tier, leadIn: JumperEndless.leadIn, rng: &rng)
+            total += stretch.finishTime
+            #expect(stretch.motion == JumperMotion(speed: p.speed))
+            #expect(stretch.finishTime <= JumperGenerator.stretchDuration + 1e-9)
+            #expect(stretch.finishTime >= 3, "finish \(stretch.finishTime) seed \(seed)")
+            #expect(!stretch.combos.isEmpty && !stretch.runs.isEmpty, "seed \(seed)")
+            // The first action is due at the lead-in (or, after a ceiling, once past it).
+            #expect(stretch.plan[0].time >= JumperEndless.leadIn - 1e-9)
+            #expect(JumperGenerator.isRobust(stretch), "seed \(seed)")
+        }
+        print("Jumper endless tier \(tier.rawValue) speed \(p.speed), stretch average \(total / 60)s")
+    }
+
+    @Test func endlessSpeedsStepUpByTier() {
+        let speeds = Self.endlessTiers.map { JumperGenerator.endlessParams(for: $0).speed }
+        #expect(zip(speeds, speeds.dropFirst()).allSatisfy { $0 < $1 })
+        for tier in Self.endlessTiers {
+            let p = JumperGenerator.params(for: tier)
+            #expect(JumperGenerator.endlessParams(for: tier).speed == p.speed + p.acceleration * JumperGenerator.endlessSpeedUpTime)
+            #expect(JumperGenerator.endlessParams(for: tier).acceleration == 0)
+        }
+    }
+
+    @Test func endlessCourseIsDeterministic() {
+        func stretches(_ seed: UInt64) -> [JumperPuzzle] {
+            var endless = JumperEndless(seed: seed, tierAt: { InfiniteRamp.tier(at: $0) })
+            return (0..<5).map { _ in endless.next() }
+        }
+        #expect(stretches(9) == stretches(9))
+        #expect(stretches(9) != stretches(10))
+    }
+
+    @Test func endlessStretchesJoinCleanly() {
+        for seed in UInt64(0)..<30 {
+            var endless = JumperEndless(seed: seed, tierAt: { InfiniteRamp.tier(at: $0) })
+            var obstacles: [JumperObstacle] = [], plan: [JumperInput] = []
+            var startTime = 0.0
+            for index in 0..<16 {
+                let lead = endless.nextLeadIn
+                let duckFree = endless.duckFree
+                let stretch = endless.next()
+                let segment = endless.segments[index]
+                // Each stretch takes the tier (and the speed) of the moment it starts, and carries on
+                // the scroll from where the last one ended.
+                #expect(segment.startTime == startTime)
+                #expect(segment.tier == InfiniteRamp.tier(at: startTime))
+                #expect(segment.speed == JumperGenerator.endlessParams(for: segment.tier).speed)
+                if index > 0 {
+                    let before = endless.segments[index - 1]
+                    #expect(abs(segment.startScroll - (before.startScroll + before.speed * (startTime - before.startTime))) < 1e-9)
+                    // Its first action waits for a duck still running from the stretch before.
+                    #expect(lead >= JumperEndless.leadIn)
+                    #expect(startTime + lead >= duckFree + 2 * JumperGenerator.timingTolerance + 0.03 - 1e-9)
+                } else {
+                    #expect(lead == JumperTuning.leadIn)
+                }
+                #expect(stretch.plan[0].time >= startTime + lead - 1e-9)
+                // Obstacles and inputs follow on from the stretch before without overlapping it.
+                if let last = obstacles.last {
+                    #expect(stretch.obstacles[0].x >= last.x + last.width, "seed \(seed) stretch \(index)")
+                }
+                if let last = plan.last {
+                    #expect(stretch.plan[0].time > last.time + 0.3, "seed \(seed) stretch \(index)")
+                }
+                obstacles += stretch.obstacles
+                plan += stretch.plan
+                startTime = stretch.finishTime
+            }
+            #expect(endless.segments.last?.tier == .six)
+        }
+    }
+
+    @Test func longEndlessCourseIsClearable() {
+        // Seventy seconds of play (through every tier and 40 s at tier 6), on time and with inputs
+        // early, late or jittered by 20 ms (inside every tolerance, including the tightest platform run's).
+        let d = 0.02
+        for seed in UInt64(0)..<25 {
+            var jitter = SeededRNG(seed: seed &+ 1000)
+            let offsets: [(String, (Int) -> Double)] = [
+                ("on time", { _ in 0 }), ("early", { _ in -d }), ("late", { _ in d }),
+                ("jitter", { _ in Double.lerp(-d, d, jitter.unit()) }),
+            ]
+            for (name, offset) in offsets {
+                let model = Self.runEndlessBot(seed: seed, seconds: 70, offset: offset)
+                #expect(model.outcome == .playing,
+                        "seed \(seed) \(name): lost after \(model.cleared) at \(model.time)s, obstacle \(model.hitObstacleIndex ?? -1)")
+                #expect(model.cleared >= 90, "seed \(seed) \(name): cleared \(model.cleared)")
+                // Only the course near the player is kept.
+                #expect(model.puzzle.obstacles.count < 80)
+                #expect(model.endless!.segments.count <= 2)
+            }
+        }
+    }
+
+    @Test func endlessCourseNeverFinishes() {
+        var model = JumperModel(endlessSeed: 4, tierAt: { InfiniteRamp.tier(at: $0) })
+        #expect(model.isEndless)
+        #expect(model.progress == 0)
+        Self.step(&model) { _ in true }
+        #expect(model.outcome == .lost)
+        #expect(model.cleared <= 1)
+    }
+
+    @Test func clearedCountsHazardsNotFloors() {
+        // Playing a level through counts every wall, bar, ceiling and pit, and no platform.
+        for difficulty in Self.difficulties {
+            for seed in UInt64(0)..<30 {
+                let puzzle = generate(difficulty, seed: seed)
+                var rng = SeededRNG(seed: seed)
+                let model = Self.runBot(puzzle, rng: &rng)
+                #expect(model.outcome == .won)
+                #expect(model.cleared == puzzle.obstacles.filter { $0.kind != .platform }.count, "seed \(seed)")
+            }
+        }
+    }
 }

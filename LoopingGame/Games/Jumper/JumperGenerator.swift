@@ -410,10 +410,39 @@ enum JumperGenerator {
     }
 
     static func generate(difficulty: Double, rng: inout SeededRNG) -> JumperPuzzle {
-        let p = params(difficulty: difficulty)
+        generate(params(difficulty: difficulty), leadIn: tune.leadIn, duration: maxDuration, rng: &rng)
+    }
+
+    // MARK: - Endless (Infinite)
+
+    /// Seconds of play in one stretch of an endless course.
+    static let stretchDuration = 5.0
+    /// An endless course runs each tier at a steady speed: the speed a level of that tier has built up
+    /// to this many seconds in.
+    static let endlessSpeedUpTime = 3.0
+
+    /// A tier's settings for an endless course: no speed-up within a stretch (the speed steps up with
+    /// the tier instead).
+    static func endlessParams(for tier: Tier) -> Params {
+        var p = params(for: tier)
+        p.speed += p.acceleration * endlessSpeedUpTime
+        p.acceleration = 0
+        return p
+    }
+
+    /// One stretch of an endless course, in its own time and space (starting at time 0, scroll 0, with
+    /// the player on the ground). The first obstacle's action is due at `leadIn`, and the stretch ends
+    /// (`finishTime`) `finishMargin` after the player is clear of its last obstacle. It passes the same
+    /// fairness checks as a level, and has a combo and a platform run like one.
+    static func stretch(for tier: Tier, leadIn: Double, rng: inout SeededRNG) -> JumperPuzzle {
+        generate(endlessParams(for: tier), leadIn: leadIn, duration: stretchDuration, rng: &rng)
+    }
+
+    /// A level (or stretch) whose first action is due at `leadIn`, cleared by `duration`.
+    static func generate(_ p: Params, leadIn: Double, duration: Double, rng: inout SeededRNG) -> JumperPuzzle {
         let needsRun = true
         for _ in 0..<maxAttempts {
-            let puzzle = layout(p, needsRun: needsRun, rng: &rng)
+            let puzzle = layout(p, needsRun: needsRun, leadIn: leadIn, duration: duration, rng: &rng)
             if isComplete(puzzle, needsRun: needsRun), isRobust(puzzle) { return puzzle }
         }
         // Practically unreachable: retry with roomier spacing, tier 1 combos and runs, and no other
@@ -437,10 +466,10 @@ enum JumperGenerator {
         simpler.runTolerance = roomy.runTolerance
         simpler.slack = max(p.slack, roomy.slack)
         for _ in 0..<maxAttempts {
-            let puzzle = layout(simpler, needsRun: needsRun, rng: &rng)
+            let puzzle = layout(simpler, needsRun: needsRun, leadIn: leadIn, duration: duration, rng: &rng)
             if isComplete(puzzle, needsRun: needsRun), isRobust(puzzle) { return puzzle }
         }
-        return fallback(p)
+        return fallback(p, leadIn: leadIn, duration: duration)
     }
 
     /// Every level has a combo and a platform run.
@@ -540,7 +569,8 @@ enum JumperGenerator {
 
     /// Lays obstacles out in time: each one is placed from when its first action is due, and the next
     /// one starts once the player is free again (landed, or past and done ducking) plus some slack.
-    static func layout(_ p: Params, needsRun: Bool, rng: inout SeededRNG) -> JumperPuzzle {
+    static func layout(_ p: Params, needsRun: Bool, leadIn: Double = JumperTuning.leadIn, duration: Double = maxDuration,
+                       rng: inout SeededRNG) -> JumperPuzzle {
         let t = tune
         let tolerance = timingTolerance
         let motion = JumperMotion(speed: p.speed, acceleration: p.acceleration)
@@ -563,8 +593,8 @@ enum JumperGenerator {
         var combos: [JumperCombo] = []
         var runs: [JumperRun] = []
         /// When the player can next jump, and next duck.
-        var freeJump = t.leadIn
-        var freeDuck = t.leadIn
+        var freeJump = leadIn
+        var freeDuck = leadIn
         /// Whether the last feature ended under a bar: standing up (or jumping) too soon hits it.
         var endedUnderBar = false
         // One of the first few obstacles is always a combo, and from tier 2 another is a run.
@@ -604,7 +634,7 @@ enum JumperGenerator {
             var gap = index == 0 ? 0 : p.slack + pick(p.extraGap)
             // Out from under a bar, a jump (which stands you up) needs a moment even when early.
             if endedUnderBar { gap = max(gap, tolerance + 0.03) }
-            var start = index == 0 ? t.leadIn : freeJump + gap
+            var start = index == 0 ? leadIn : freeJump + gap
 
             var added: [JumperObstacle] = []
             var inputs: [JumperInput] = []
@@ -833,7 +863,7 @@ enum JumperGenerator {
                                 waits: waits, tolerance: tol, late: late, early: early)
             }
             // When it wouldn't be cleared in time, try a couple of short obstacles instead, then stop.
-            if nextJump + t.finishMargin > maxDuration {
+            if nextJump + t.finishMargin > duration {
                 misses += 1
                 if misses > 3 { break }
                 continue
@@ -853,13 +883,13 @@ enum JumperGenerator {
     }
 
     /// Plain, evenly spaced walls. Practically unreachable.
-    private static func fallback(_ p: Params) -> JumperPuzzle {
+    private static func fallback(_ p: Params, leadIn: Double, duration: Double) -> JumperPuzzle {
         let t = tune
         let motion = JumperMotion(speed: p.speed)
         var obstacles: [JumperObstacle] = []
         var plan: [JumperInput] = []
-        var jump = t.leadIn
-        while jump + t.jumpDuration + t.finishMargin <= maxDuration {
+        var jump = leadIn
+        while jump + t.jumpDuration + t.finishMargin <= duration {
             obstacles.append(JumperObstacle(kind: .wall, x: t.playerX + motion.scroll(at: jump + t.jumpDuration / 2) - 0.3,
                                             width: 0.6))
             plan.append(.jump(at: jump))
