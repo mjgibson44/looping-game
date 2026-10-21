@@ -112,7 +112,8 @@ enum BricksGenerator {
         return BricksRect(minX: x, minY: y, maxX: x + t.brickWidth, maxY: y + t.brickHeight)
     }
 
-    static func generate(difficulty: Double, rng: inout SeededRNG) -> BricksPuzzle {
+    /// With `bonuses` off (no time bank to pay into) the bonus brick is a plain brick; the layout is the same.
+    static func generate(difficulty: Double, rng: inout SeededRNG, bonuses: Bool = true) -> BricksPuzzle {
         let p = params(difficulty: difficulty)
         let t = BricksTuning.self
         var bricks: [BricksRect] = []
@@ -133,7 +134,7 @@ enum BricksGenerator {
             ballSpeed: p.ballSpeed,
             paddleWidth: p.paddleWidth,
             bricks: bricks,
-            bonusIndex: bonusRow * t.columns + bonusColumn,
+            bonusIndex: bonuses ? bonusRow * t.columns + bonusColumn : nil,
             launchAngle: angle * side
         )
     }

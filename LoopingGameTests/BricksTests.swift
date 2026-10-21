@@ -294,4 +294,18 @@ struct BricksTests {
         #expect(model.bricksLeft == 0)
         #expect(model.time < 3)
     }
+
+    // MARK: - Rules without bonuses
+
+    @Test(arguments: tiers)
+    func noBonusBrickWithoutBonuses(tier: Tier) {
+        for seed in 0..<Self.seedCount {
+            var rng = SeededRNG(seed: seed)
+            let plain = BricksGenerator.generate(difficulty: tier.difficulty, rng: &rng, bonuses: false)
+            let normal = puzzle(seed: seed, tier: tier)
+            #expect(plain.bonusIndex == nil)
+            // Otherwise the same board: the bonus brick is just a plain brick.
+            #expect(plain.bricks == normal.bricks && plain.launchAngle == normal.launchAngle)
+        }
+    }
 }

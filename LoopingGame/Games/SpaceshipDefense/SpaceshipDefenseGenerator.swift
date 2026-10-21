@@ -34,7 +34,8 @@ struct SpaceshipDefensePuzzle: Equatable {
         let shape: [Double]
     }
 
-    let spawns: [Spawn]
+    /// Infinite appends to this as it goes (see `SpaceshipDefenseGenerator.nextEndlessSpawn`).
+    var spawns: [Spawn]
     var bonus: BonusRock? = nil
     /// Seconds between automatic shots.
     let fireInterval: Double
@@ -145,7 +146,8 @@ enum SpaceshipDefenseGenerator {
         settings(for: Tier(difficulty: difficulty))
     }
 
-    static func make(difficulty: Double, rng: inout SeededRNG) -> SpaceshipDefensePuzzle {
+    /// With `bonuses` off (no time bank to pay into) there is no bonus rock; the asteroids are the same.
+    static func make(difficulty: Double, rng: inout SeededRNG, bonuses: Bool = true) -> SpaceshipDefensePuzzle {
         let settings = settings(difficulty: difficulty)
         let n = settings.count
         let speed = settings.speed
@@ -188,7 +190,49 @@ enum SpaceshipDefenseGenerator {
         )
 
         return SpaceshipDefensePuzzle(
-            spawns: spawns, bonus: bonus, fireInterval: fireInterval, bulletSpeed: bulletSpeed, bulletRange: bulletRange
+            spawns: spawns, bonus: bonuses ? bonus : nil, fireInterval: fireInterval, bulletSpeed: bulletSpeed, bulletRange: bulletRange
         )
+    }
+
+    // MARK: - Infinite
+
+    /// Infinite's extra slack on top of `requiredGap`, per tier, so the stream stays survivable for a
+    /// long time even at tier 6 (the endless pace is set by these, as the base gaps are shorter).
+    static func endlessMargin(for tier: Tier) -> Double {
+        tier.pick(0.8, 0.7, 0.6, 0.45, 0.35, 0.25)
+    }
+
+    /// An empty endless round: no bonus rock, and spawns come from `nextEndlessSpawn`.
+    static func endlessPuzzle() -> SpaceshipDefensePuzzle {
+        SpaceshipDefensePuzzle(spawns: [], fireInterval: fireInterval, bulletSpeed: bulletSpeed, bulletRange: bulletRange)
+    }
+
+    /// The asteroid after `previous` in Infinite, with the speed, size and spacing of `tier`. Its
+    /// arrival comes at least `requiredGap` plus the tier's `endlessMargin` after the previous one's,
+    /// so a stream of them (even across a change of speed) can always be shot down in order.
+    static func nextEndlessSpawn(after previous: SpaceshipDefensePuzzle.Spawn?, tier: Tier,
+                                 rng: inout SeededRNG) -> SpaceshipDefensePuzzle.Spawn {
+        let settings = settings(for: tier)
+        let tuning = endlessPuzzle()
+        let previousAim = previous?.aim ?? 0  // the ship starts pointing up
+        var aim = rng.unit()
+        var attempts = 0
+        while previous != nil,
+              SpaceshipDefensePuzzle.circularDistance(aim, previousAim) < SpaceshipDefensePuzzle.minSeparation,
+              attempts < 100 {
+            aim = rng.unit()
+            attempts += 1
+        }
+        var time = leadIn
+        if let previous {
+            let jittered = settings.baseGap * (0.8 + 0.4 * rng.unit())
+            let travel = SpaceshipDefensePuzzle.travelDistance(radius: settings.radius) / settings.speed
+            let arrival = tuning.arrivalTime(of: previous) + tuning.requiredGap(from: previousAim, to: aim)
+                + endlessMargin(for: tier)
+            time = max(previous.time + jittered, arrival - travel)
+        }
+        let shape = (0..<9).map { _ in 0.82 + 0.26 * rng.unit() }
+        let spin = (rng.chance(0.5) ? 1.0 : -1.0) * (0.4 + 0.8 * rng.unit())
+        return .init(time: time, aim: aim, speed: settings.speed, radius: settings.radius, shape: shape, spin: spin)
     }
 }

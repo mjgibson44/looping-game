@@ -279,4 +279,100 @@ struct SpaceshipDefenseTests {
             #expect(model.outcome == .lost)
         }
     }
+
+    // MARK: - Rules without bonuses
+
+    @Test(arguments: difficulties)
+    func noBonusRockWithoutBonuses(difficulty: Double) {
+        for seed in UInt64(0)..<100 {
+            var rng = SeededRNG(seed: seed)
+            let plain = SpaceshipDefenseGenerator.make(difficulty: difficulty, rng: &rng, bonuses: false)
+            #expect(plain.bonus == nil)
+            #expect(plain.bonusPosition(age: 0.5) == nil)
+            #expect(plain.spawns == puzzle(seed: seed, difficulty: difficulty).spawns, "same asteroids")
+        }
+    }
+
+    // MARK: - Infinite
+
+    /// Plays an endless round with the nearest-threat bot for up to `seconds` of play.
+    private func playEndless(seed: UInt64, seconds: Double, turnRate: Double) -> SpaceshipDefenseModel {
+        var model = SpaceshipDefenseModel(endlessSeed: seed)
+        let dt = 1.0 / 120
+        while model.outcome == .playing && model.time < seconds {
+            if let target = model.asteroids.min(by: { $0.distance < $1.distance }) {
+                var delta = (target.aim - model.aim).truncatingRemainder(dividingBy: 1)
+                if delta > 0.5 { delta -= 1 }
+                if delta < -0.5 { delta += 1 }
+                let maxMove = turnRate * dt
+                model.turn(by: min(max(delta, -maxMove), maxMove))
+            }
+            model.step(dt: dt)
+        }
+        return model
+    }
+
+    @Test func endlessScheduleIsSurvivableAcrossTiers() {
+        for seed in UInt64(0)..<100 {
+            var rng = SeededRNG(seed: seed)
+            var spawns: [SpaceshipDefensePuzzle.Spawn] = []
+            let p = SpaceshipDefenseGenerator.endlessPuzzle()
+            for index in 0..<200 {
+                // Step the tier up through the ramp as the stream goes on.
+                let tier = InfiniteRamp.tier(at: Double(index) * 0.5)
+                let next = SpaceshipDefenseGenerator.nextEndlessSpawn(after: spawns.last, tier: tier, rng: &rng)
+                #expect(next.speed == SpaceshipDefenseGenerator.settings(for: tier).speed)
+                if let previous = spawns.last {
+                    #expect(next.time > previous.time)
+                    let gap = p.arrivalTime(of: next) - p.arrivalTime(of: previous)
+                    #expect(gap >= p.requiredGap(from: previous.aim, to: next.aim) + SpaceshipDefenseGenerator.endlessMargin(for: tier) - 1e-9,
+                            "seed \(seed) index \(index)")
+                    #expect(SpaceshipDefensePuzzle.circularDistance(previous.aim, next.aim) >= SpaceshipDefensePuzzle.minSeparation - 1e-9)
+                } else {
+                    #expect(next.time == SpaceshipDefenseGenerator.leadIn)
+                }
+                spawns.append(next)
+            }
+        }
+    }
+
+    @Test func endlessNeverWinsAndKeepsComing() {
+        // A defender a third slower than the assumed turn rate (360°/s) holds out for two minutes,
+        // well past the 30s it takes to reach tier 6.
+        for seed in UInt64(0)..<40 {
+            let model = playEndless(seed: seed, seconds: 120, turnRate: 1.0)
+            #expect(model.outcome == .playing, "seed \(seed) lost at \(model.time)s")
+            #expect(model.destroyed > 80, "seed \(seed) destroyed \(model.destroyed)")
+            #expect(model.endlessTier == .six)
+            #expect(model.puzzle.bonus == nil)
+            // Asteroids that appeared at tier 6 move at tier 6 speed.
+            let six = SpaceshipDefenseGenerator.settings(for: .six).speed
+            #expect(model.asteroids.allSatisfy { $0.speed == six })
+        }
+    }
+
+    @Test func endlessPaceAtTierSix() {
+        // An endurance test, not a flood: about one asteroid a second at tier 6.
+        let model = playEndless(seed: 9, seconds: 90, turnRate: SpaceshipDefensePuzzle.assumedTurnRate)
+        let late = model.puzzle.spawns.filter { $0.time > 40 }
+        let rate = Double(late.count - 1) / (late.last!.time - late.first!.time)
+        print("Spaceship Defense infinite tier 6: \(rate) asteroids a second, \(model.destroyed) destroyed in 90s")
+        #expect(rate > 0.6 && rate < 1.4)
+    }
+
+    @Test func endlessStartsAtTierThreeAndIsDeterministic() {
+        let a = playEndless(seed: 5, seconds: 20, turnRate: 1.2)
+        let b = playEndless(seed: 5, seconds: 20, turnRate: 1.2)
+        #expect(a.puzzle == b.puzzle && a.destroyed == b.destroyed)
+        let three = SpaceshipDefenseGenerator.settings(for: .three)
+        #expect(a.puzzle.spawns.first!.speed == three.speed)
+        #expect(a.puzzle.spawns != playEndless(seed: 6, seconds: 20, turnRate: 1.2).puzzle.spawns)
+    }
+
+    @Test func endlessIdleShipLoses() {
+        var model = SpaceshipDefenseModel(endlessSeed: 3)
+        while model.outcome == .playing && model.time < 60 { model.step(dt: 1.0 / 120) }
+        #expect(model.outcome == .lost)
+        #expect(model.time < 10)
+    }
 }

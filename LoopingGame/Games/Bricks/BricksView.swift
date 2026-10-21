@@ -9,7 +9,7 @@ struct BricksView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         var rng = ctx.makeRNG()
-        let puzzle = BricksGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
+        let puzzle = BricksGenerator.generate(difficulty: ctx.difficulty, rng: &rng, bonuses: ctx.rules.bonuses)
         _model = State(initialValue: BricksModel(puzzle: puzzle))
     }
 

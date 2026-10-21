@@ -17,7 +17,7 @@ struct PathfinderView: View {
                 VStack(spacing: 12) {
                     HStack(spacing: 18) {
                         movesLeft
-                        par
+                        if ctx.rules.bonuses { par }
                     }
                     .miniGamePlayArea()
                     Canvas { context, size in draw(in: &context, size: size) }
@@ -60,7 +60,7 @@ struct PathfinderView: View {
         guard outcome != .playing, !reported else { return }
         reported = true
         if outcome == .lost { Haptics.thud() }
-        if model.madePar { ctx.bonus(PathfinderModel.parBonus) }
+        if ctx.rules.bonuses, model.madePar { ctx.bonus(PathfinderModel.parBonus) }
         Task {
             try? await Task.sleep(for: .milliseconds(outcome == .lost ? 500 : 200))
             ctx.finish(outcome == .won ? .success : .failure)

@@ -283,4 +283,18 @@ struct FlutterTests {
         #expect(safe.outcome == .won)
         #expect(!safe.bonusEarned)
     }
+
+    // MARK: - Rules without bonuses
+
+    @Test(arguments: tiers)
+    func noBonusDiamondWithoutBonuses(tier: Tier) {
+        for seed in 0..<Self.seedCount {
+            var rng = SeededRNG(seed: seed)
+            let plain = FlutterGenerator.generate(difficulty: tier.difficulty, rng: &rng, bonuses: false)
+            let normal = puzzle(seed: seed, tier: tier)
+            #expect(plain.bonus == nil)
+            #expect(plain.bonusPosition(at: 0) == nil)
+            #expect(plain.gates == normal.gates && plain.speed == normal.speed)
+        }
+    }
 }
