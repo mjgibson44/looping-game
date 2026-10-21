@@ -5,8 +5,9 @@ import Foundation
 /// top corner once per round: shooting it earns a bonus, missing it costs nothing.
 ///
 /// In Infinite (`init(endlessSeed:)`) the asteroids never stop: each is generated as the one before
-/// it appears, with the settings of the `InfiniteRamp` tier at the current play time, and the round
-/// only ends when one reaches the ship.
+/// it appears, with the settings for the current play time (`SpaceshipDefenseGenerator.endlessSettings`:
+/// the `InfiniteRamp` tier, then faster and closer together past tier 6), and the round only ends
+/// when one reaches the ship.
 struct SpaceshipDefenseModel {
     enum Outcome: Equatable { case playing, won, lost }
 
@@ -75,7 +76,7 @@ struct SpaceshipDefenseModel {
         self.puzzle = puzzle
     }
 
-    /// An Infinite round: asteroids keep coming, faster as the tier steps up, until one gets through.
+    /// An Infinite round: asteroids keep coming, faster as play goes on, until one gets through.
     init(endlessSeed seed: UInt64) {
         puzzle = SpaceshipDefenseGenerator.endlessPuzzle()
         endlessRNG = SeededRNG(seed: seed)
@@ -185,7 +186,7 @@ struct SpaceshipDefenseModel {
     /// Infinite keeps the next asteroid on the schedule, so there is always one to come.
     private mutating func queueEndlessSpawn() {
         guard var rng = endlessRNG, spawned == puzzle.spawns.count else { return }
-        let next = SpaceshipDefenseGenerator.nextEndlessSpawn(after: puzzle.spawns.last, tier: endlessTier, rng: &rng)
+        let next = SpaceshipDefenseGenerator.nextEndlessSpawn(after: puzzle.spawns.last, elapsed: time, rng: &rng)
         puzzle.spawns.append(next)
         endlessRNG = rng
     }
