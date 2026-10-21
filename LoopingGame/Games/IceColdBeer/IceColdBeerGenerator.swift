@@ -93,7 +93,55 @@ enum IceColdBeerGenerator {
         settings(for: Tier(difficulty: difficulty))
     }
 
-    static func make(difficulty: Double, rng: inout SeededRNG) -> IceColdBeerPuzzle {
+    // MARK: - Fire (hardcore and Infinite)
+
+    /// Seconds after play starts before the fire begins to rise.
+    static let fireDelay = 2.0
+    /// Where the fire's flame tips start: just below the bottom edge, so it creeps into view.
+    static let fireStart = -0.04
+
+    /// How fast the fire rises (units/s), per tier. It catches a ball sinking the lowest possible lit
+    /// hole no sooner than the round's reward in seconds (tests check it), so it hurries the player
+    /// rather than racing them. A careful scripted player wins with the fire ~2 s behind at worst.
+    ///
+    /// ┌──────┬────────┬────────────────────────────┐
+    /// │ Tier │ rise/s │ catches a ball at the hole │
+    /// ├──────┼────────┼────────────────────────────┤
+    /// │  1   │ 0.072  │ 16.8 s                     │
+    /// │  2   │ 0.076  │ 16.1 s                     │
+    /// │  3   │ 0.080  │ 15.4 s                     │
+    /// │  4   │ 0.084  │ 14.7 s                     │
+    /// │  5   │ 0.088  │ 14.1 s                     │
+    /// │  6   │ 0.092  │ 13.6 s                     │
+    /// └──────┴────────┴────────────────────────────┘
+    static func fireRate(for tier: Tier) -> Double {
+        tier.pick(0.072, 0.076, 0.080, 0.084, 0.088, 0.092)
+    }
+
+    /// Seconds from the start of a board until the fire's tips reach `height`, at a steady `tier`.
+    static func fireTime(toReach height: Double, tier: Tier) -> Double {
+        fireDelay + max(0, height - fireStart) / fireRate(for: tier)
+    }
+
+    // MARK: - Infinite boards
+
+    /// The seed for board `index` of an Infinite run: board 0 uses the round's seed as it is, and each
+    /// later board a well-mixed seed derived from it.
+    static func boardSeed(_ seed: UInt64, index: Int) -> UInt64 {
+        guard index > 0 else { return seed }
+        var rng = SeededRNG(seed: seed ^ (UInt64(index) &* 0xD1B5_4A32_D192_ED03))
+        return rng.next()
+    }
+
+    /// Board `index` of an Infinite run, at `tier`.
+    static func board(seed: UInt64, index: Int, tier: Tier, withBonus: Bool) -> IceColdBeerPuzzle {
+        var rng = SeededRNG(seed: boardSeed(seed, index: index))
+        return make(difficulty: tier.difficulty, rng: &rng, withBonus: withBonus)
+    }
+
+    /// The board for one round. With `withBonus` false (no bonuses in this mode) there's no bonus hole,
+    /// and the other holes don't leave room for one.
+    static func make(difficulty: Double, rng: inout SeededRNG, withBonus: Bool = true) -> IceColdBeerPuzzle {
         let settings = settings(difficulty: difficulty)
         let count = settings.holeCount
         let spacing = settings.minSpacing
@@ -110,7 +158,7 @@ enum IceColdBeerGenerator {
             let startX = Double.lerp(0.25, 0.75, rng.unit())
             // The lit hole is never straight above the start.
             guard abs(target.x - startX) >= 0.3 else { continue }
-            let bonus = bonusSpot(target: target, startX: startX, rng: &rng)
+            let bonus = withBonus ? bonusSpot(target: target, startX: startX, rng: &rng) : nil
             let holes = placeHoles(
                 count: count, spacing: spacing, target: target, bonus: bonus, startX: startX, blockers: blockerCount,
                 rng: &rng
@@ -121,6 +169,7 @@ enum IceColdBeerGenerator {
             )
             if fallback == nil { fallback = puzzle }
             guard path(for: puzzle) != nil else { continue }
+            guard let bonus else { return puzzle }
             // The bonus must be reachable from the start, and the target from it; otherwise try the
             // next board. It never blocks the way, since rolling into it doesn't end the round.
             if path(for: puzzle, from: puzzle.start, to: bonus) != nil, path(for: puzzle, from: bonus, to: target) != nil {
@@ -151,12 +200,12 @@ enum IceColdBeerGenerator {
     /// Dart-throwing Poisson-disc sampling, seeded with a few "blocker" holes on the direct line.
     /// Holes keep their spacing from the target and the bonus hole too.
     private static func placeHoles(
-        count: Int, spacing: Double, target: IceColdBeerPuzzle.Point, bonus: IceColdBeerPuzzle.Point, startX: Double,
+        count: Int, spacing: Double, target: IceColdBeerPuzzle.Point, bonus: IceColdBeerPuzzle.Point?, startX: Double,
         blockers: Int, rng: inout SeededRNG
     ) -> [IceColdBeerPuzzle.Point] {
         let xRange = 0.06...(IceColdBeerPuzzle.width - 0.06)
         let yRange = IceColdBeerPuzzle.holeFloor...(IceColdBeerPuzzle.height - 0.06)
-        var placed: [IceColdBeerPuzzle.Point] = [target, bonus]
+        var placed: [IceColdBeerPuzzle.Point] = [target] + (bonus.map { [$0] } ?? [])
         var holes: [IceColdBeerPuzzle.Point] = []
 
         func accept(_ p: IceColdBeerPuzzle.Point) -> Bool {

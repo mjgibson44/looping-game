@@ -13,17 +13,21 @@ struct StackerView: View {
         self.ctx = ctx
         var rng = ctx.makeRNG()
         let puzzle = StackerGenerator.make(difficulty: ctx.difficulty, rng: &rng)
-        _model = State(initialValue: StackerModel(puzzle: puzzle))
+        _model = State(initialValue: StackerModel(puzzle: puzzle, rules: ctx.rules))
     }
 
+    /// The "+3" perfect-run hint is only shown where bonuses are paid.
+    private var showsHint: Bool { ctx.rules.bonuses && !ctx.rules.infinite }
+
     var body: some View {
-        MiniGameScaffold(headline: "Stack to the top") {
+        MiniGameScaffold(headline: ctx.rules.infinite ? "Keep stacking" : "Stack to the top") {
             // The board is as big as fits above a button of the minimum height; the button fills the rest.
             GeometryReader { proxy in
                 let bezel = Self.bezel
+                let hint = showsHint ? Self.hintHeight + 8 : 0
                 let cell = floor(min(
                     (proxy.size.width - bezel * 2) / CGFloat(StackerPuzzle.columns),
-                    (proxy.size.height - PressButton.minHeight - 12 - bezel * 2 - Self.hintHeight - 8) / CGFloat(StackerPuzzle.rows)
+                    (proxy.size.height - PressButton.minHeight - 12 - bezel * 2 - hint) / CGFloat(StackerPuzzle.rows)
                 ))
                 VStack(spacing: 12) {
                     VStack(spacing: 8) {
@@ -32,7 +36,7 @@ struct StackerView: View {
                             .padding(bezel)
                             .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
                             .miniGamePlayArea()
-                        perfectHint
+                        if showsHint { perfectHint }
                     }
                     .frame(width: proxy.size.width)
                     PressButton(title: "Drop", isEnabled: model.outcome == .playing, fillsHeight: true) {
@@ -45,6 +49,9 @@ struct StackerView: View {
             model.step(dt: dt)
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
+        .onChange(of: model.score) { _, score in
+            if ctx.rules.infinite { ctx.progress(score) }
+        }
     }
 
     /// The perfect-run bonus on offer: shown until a drop trims a cell.
@@ -66,17 +73,19 @@ struct StackerView: View {
     private func draw(in context: inout GraphicsContext, size: CGSize, cell: CGFloat) {
         let rows = StackerPuzzle.rows
         let columns = StackerPuzzle.columns
+        // Infinite scrolls the tower: `bottom` is the lowest row on screen.
+        let bottom = model.visibleBottom
         func cellRect(column: Int, row: Int) -> CGRect {
-            CGRect(x: CGFloat(column) * cell, y: CGFloat(rows - 1 - row) * cell, width: cell, height: cell)
+            CGRect(x: CGFloat(column) * cell, y: CGFloat(rows - 1 - (row - bottom)) * cell, width: cell, height: cell)
         }
 
-        // Empty cells, with the goal row tinted.
+        // Empty cells, with the goal row tinted (there's no goal in Infinite).
         var slots = Path()
         var goalSlots = Path()
         for row in 0..<rows {
             for column in 0..<columns {
-                let slot = blockPath(center: center(cellRect(column: column, row: row)), cell: cell)
-                if row == rows - 1 { goalSlots.addPath(slot) } else { slots.addPath(slot) }
+                let slot = blockPath(center: center(cellRect(column: column, row: bottom + row)), cell: cell)
+                if row == rows - 1 && !model.infinite { goalSlots.addPath(slot) } else { slots.addPath(slot) }
             }
         }
         context.fill(slots, with: .color(Theme.surfaceStrong))
@@ -85,7 +94,7 @@ struct StackerView: View {
         // Placed blocks (all green once it's won), then the moving row.
         let won = model.outcome == .won
         var placed = Path()
-        for (row, segment) in model.placed.enumerated() {
+        for (row, segment) in model.placed.enumerated() where row >= bottom {
             for column in segment.left...segment.right {
                 placed.addPath(blockPath(center: center(cellRect(column: column, row: row)), cell: cell))
             }
@@ -102,7 +111,7 @@ struct StackerView: View {
         }
 
         // Trimmed cells fall away from the tower and fade.
-        for piece in model.trimmed {
+        for piece in model.trimmed where piece.row >= bottom {
             let progress = CGFloat(piece.age / StackerModel.trimLifetime)
             let away: CGFloat
             if piece.row < model.placed.count {
@@ -139,9 +148,11 @@ struct StackerView: View {
     private func report(_ outcome: StackerModel.Outcome) {
         guard !reported, outcome != .playing else { return }
         reported = true
-        let result: MiniGameResult = outcome == .won ? .success : .failure
+        if model.ranOff { Haptics.thud() }
+        // Infinite never ends in a win.
+        let result: MiniGameResult = outcome == .won && !ctx.rules.infinite ? .success : .failure
         // A perfect stack's bonus lands the moment the last row does.
-        if model.earnedBonus > 0 { ctx.bonus(model.earnedBonus) }
+        if ctx.rules.bonuses, model.earnedBonus > 0 { ctx.bonus(model.earnedBonus) }
         // A short beat so the final drop is visible before the result card.
         Task {
             try? await Task.sleep(for: .seconds(0.4))
