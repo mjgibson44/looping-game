@@ -461,4 +461,50 @@ struct StackerTests {
         #expect(StackerGenerator.tuning(for: .six).baseStepInterval >= 0.1)
         #expect(slowest <= 2 * Double(StackerPuzzle.columns) * StackerGenerator.tuning(for: .three).baseStepInterval)
     }
+
+    // MARK: - Points quality
+
+    @Test func perfectStackIsFullQuality() {
+        var model = StackerModel(puzzle: puzzle())
+        for _ in 0..<StackerPuzzle.rows {
+            move(&model, toLeft: 4)
+            model.drop()
+        }
+        #expect(model.outcome == .won)
+        #expect(model.keptShares == Array(repeating: 1, count: StackerPuzzle.rows))
+        #expect(model.quality == 1)
+    }
+
+    @Test func qualityIsTheAverageShareOfEachDropKept() {
+        var model = StackerModel(puzzle: puzzle())
+        move(&model, toLeft: 3)
+        model.drop()  // 3..5
+        move(&model, toLeft: 4)
+        model.drop()  // 4..6 keeps 2 of 3
+        move(&model, toLeft: 5)
+        model.drop()  // 5..6 keeps 1 of 2
+        for _ in 3..<StackerPuzzle.rows {
+            move(&model, toLeft: 5)
+            model.drop()
+        }
+        #expect(model.outcome == .won)
+        #expect(model.keptShares.count == StackerPuzzle.rows)
+        let expected = (8 + 2.0 / 3 + 0.5) / 10
+        #expect(abs(model.quality - expected) < 1e-9)
+    }
+
+    @Test func lossReportsRowsStacked() {
+        var model = StackerModel(puzzle: puzzle())
+        move(&model, toLeft: 0)
+        model.drop()
+        move(&model, toLeft: 7)
+        model.drop()  // misses entirely
+        #expect(model.outcome == .lost)
+        #expect(abs(model.quality - 0.1) < 1e-9)
+
+        var hardcore = StackerModel(puzzle: puzzle(), rules: Self.hardcore)
+        _ = runUntilOff(&hardcore)
+        #expect(hardcore.outcome == .lost)
+        #expect(hardcore.quality == 0)
+    }
 }

@@ -43,6 +43,9 @@ enum FlutterTuning {
     static let bonusRadius = 0.2
     /// The bonus diamond's centre sits this far inside the gap from one of its edges.
     static let bonusInset = 0.25
+
+    /// Points duel: radius of the dot drawn at each gap's centre.
+    static let aimDotRadius = 0.07
 }
 
 struct FlutterGate: Equatable {

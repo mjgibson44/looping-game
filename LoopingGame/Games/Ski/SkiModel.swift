@@ -37,6 +37,9 @@ struct SkiModel {
     private(set) var outcome: Outcome = .playing
     /// Indices of the diamonds picked up so far, in pick-up order. A picked-up diamond is gone.
     private(set) var collectedDiamonds: [Int] = []
+    /// Points duel: how well each gate was taken (`SkiGate.accuracy`), in course order. Not kept on an
+    /// endless course.
+    private(set) var gateAccuracies: [Double] = []
     /// Recent positions for the ski tracks, oldest first. Only the stretch still on screen is kept.
     private(set) var trail: [SkiPoint]
 
@@ -61,6 +64,14 @@ struct SkiModel {
     var speed: Double { endless?.speed(at: distance) ?? puzzle.speed }
 
     var progress: Double { isEndless ? 0 : min(1, max(0, distance / puzzle.finishY)) }
+
+    /// Points duel quality (`MiniGameContext.score`): on a win the average gate accuracy; otherwise the
+    /// share of gates passed.
+    var quality: Double {
+        guard outcome == .won else { return Double(passedGates) / Double(max(1, puzzle.gates.count)) }
+        guard !gateAccuracies.isEmpty else { return 1 }
+        return gateAccuracies.reduce(0, +) / Double(gateAccuracies.count)
+    }
 
     /// The target as a 0...1 slider position.
     var targetFraction: Double {
@@ -100,6 +111,7 @@ struct SkiModel {
                 outcome = .lost
                 return
             }
+            if !isEndless { gateAccuracies.append(gate.accuracy(crossingX)) }
             nextGate += 1
             passedGates += 1
         }

@@ -54,6 +54,8 @@ struct StackerModel {
     private(set) var ranOff = false
     /// Play time stepped while playing, for the Infinite pace.
     private(set) var elapsed: Double = 0
+    /// Kept / dropped width of each drop that landed, in row order (the Points duel's measure).
+    private(set) var keptShares: [Double] = []
 
     init(puzzle: StackerPuzzle, rules: MiniGameRules = .standard) {
         self.puzzle = puzzle
@@ -97,6 +99,14 @@ struct StackerModel {
 
     /// The perfect-run bonus this round earned: `perfectBonus` once it's won without a trim, else 0.
     var earnedBonus: Double { outcome == .won && isPerfect ? Self.perfectBonus : 0 }
+
+    /// Points duel quality (`MiniGameContext.score`): on a win the average share of each drop kept
+    /// (1 for a stack with nothing trimmed); otherwise the share of the rows stacked.
+    var quality: Double {
+        guard outcome == .won else { return min(1, Double(placed.count) / Double(StackerPuzzle.rows)) }
+        guard !keptShares.isEmpty else { return 1 }
+        return keptShares.reduce(0, +) / Double(keptShares.count)
+    }
 
     /// True while anything still needs per-frame updates (movement or trimmed cells fading).
     var isAnimating: Bool { outcome == .playing || !trimmed.isEmpty }
@@ -169,6 +179,7 @@ struct StackerModel {
             outcome = .lost
             return result
         }
+        keptShares.append(Double(kept.width) / Double(dropped.width))
         placed.append(kept)
         if !infinite, placed.count == StackerPuzzle.rows {
             outcome = .won
