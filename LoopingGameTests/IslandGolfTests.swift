@@ -255,4 +255,90 @@ struct IslandGolfTests {
         let longest = m.backswingDuration * 2 + m.downswingDuration + m.flightDuration + m.rollDuration + m.resultPause
         #expect(longest <= IslandGolfGame.descriptor.reward - 3)
     }
+
+    // MARK: - Infinite
+
+    @Test(arguments: Tier.allCases)
+    func everyInfiniteGreenIsFairAndHoleableInOneShot(tier: Tier) {
+        let settings = IslandGolfGenerator.settings(for: tier)
+        for seed in UInt64(0)..<40 {
+            for index in 0..<10 {
+                let p = IslandGolfGenerator.infiniteGreen(seed: seed &* 7919, index: index, tier: tier)
+                #expect(settings.distance.contains(p.pinDistance))
+                #expect(p.isOnGreen(p.pin) && !p.isOnGreen(.init(x: 0, y: 0)))
+                let swing = perfectSwing(for: p)
+                #expect(swing.power > 0.5 && swing.power < 0.97, "seed \(seed) green \(index)")
+                // Whole-degree aim taps still hold the green...
+                let tapped = IslandGolfModel.shot(for: p, aim: swing.aim.rounded(), power: swing.power, accuracy: 0)
+                #expect(tapped.restsOnGreen, "seed \(seed) green \(index)")
+                // ...and a pure strike straight at the pin sinks it.
+                let pure = IslandGolfModel.shot(for: p, aim: swing.aim, power: swing.power, accuracy: 0)
+                #expect(pure.holed, "seed \(seed) green \(index)")
+            }
+        }
+    }
+
+    @Test func infiniteGreensAreSeededPerGreen() {
+        let first = IslandGolfGenerator.infiniteGreen(seed: 5, index: 0, tier: .three)
+        #expect(first == IslandGolfGenerator.infiniteGreen(seed: 5, index: 0, tier: .three))
+        #expect(first != IslandGolfGenerator.infiniteGreen(seed: 5, index: 1, tier: .three))
+        #expect(first != IslandGolfGenerator.infiniteGreen(seed: 6, index: 0, tier: .three))
+        // Green 0 is the hole a normal tier 3 round gets from the same seed.
+        #expect(first == puzzle(seed: 5, difficulty: Tier.three.difficulty))
+    }
+
+    /// Plays one shot on the model's current green through the meter, like `play`.
+    private func shoot(_ model: inout IslandGolfModel, aim: Double, power: Double) {
+        let taps = Int(aim.rounded())
+        for _ in 0..<abs(taps) { model.nudgeAim(by: taps > 0 ? 1 : -1) }
+        let powerMarker = IslandGolfModel.sweetSpot * (1 - power)
+        let green = model.greens
+        model.tapSwing()
+        while model.outcome == .playing && !(model.phase == .aiming && model.greens > green) {
+            model.step(dt: Self.dt)
+            if model.phase == .backswing, model.marker <= powerMarker { model.tapSwing() }
+            if model.phase == .downswing, model.marker >= IslandGolfModel.sweetSpot { model.tapSwing() }
+        }
+    }
+
+    @Test func infiniteKeepsBringingNewGreensUntilAMiss() {
+        var reachedTierSix = 0
+        for seed in UInt64(0)..<20 {
+            var model = IslandGolfModel(infiniteSeed: seed)
+            #expect(model.tier == .three)
+            var seen: [IslandGolfPuzzle] = []
+            while model.outcome == .playing && model.greens < 15 {
+                // Each green comes from the tier at the play time it came up.
+                #expect(model.tier == InfiniteRamp.tier(at: model.time))
+                #expect(model.aim == 0 && model.shot == nil && model.canSwing)
+                seen.append(model.puzzle)
+                let swing = perfectSwing(for: model.puzzle)
+                shoot(&model, aim: swing.aim, power: swing.power)
+            }
+            #expect(model.outcome != .won, "Infinite never wins")
+            // The bot's frame timing misses a green now and then, but it should get well along.
+            #expect(model.greens >= 5, "seed \(seed) held \(model.greens)")
+            #expect(Set(seen.map(\.pin.x)).count == seen.count, "a fresh green each time")
+            if model.tier == .six { reachedTierSix += 1 }
+        }
+        #expect(reachedTierSix >= 15)
+    }
+
+    @Test func infiniteMissEndsIt() {
+        var model = IslandGolfModel(infiniteSeed: 2)
+        let swing = perfectSwing(for: model.puzzle)
+        shoot(&model, aim: swing.aim, power: swing.power)
+        #expect(model.greens == 1 && model.outcome == .playing)
+        let next = perfectSwing(for: model.puzzle)
+        shoot(&model, aim: next.aim, power: next.power * 0.6)
+        #expect(model.outcome == .lost)
+        #expect(model.greens == 1)
+        #expect(model.shot?.landsOnGreen == false)
+
+        // A mishit off the tee ends it too.
+        var whiffed = IslandGolfModel(infiniteSeed: 3)
+        whiffed.tapSwing()
+        while whiffed.outcome == .playing { whiffed.step(dt: Self.dt) }
+        #expect(whiffed.outcome == .lost && whiffed.greens == 0)
+    }
 }

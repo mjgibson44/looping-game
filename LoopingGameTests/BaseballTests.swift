@@ -244,4 +244,82 @@ struct BaseballTests {
             #expect(average > 1 && average < 4)
         }
     }
+
+    // MARK: - Infinite
+
+    /// Plays an Infinite at-bat with perfect timing for `seconds`, swinging on every pitch until
+    /// `missFrom` seconds in, then taking pitches.
+    private func playInfinite(seed: UInt64, seconds: Double, missFrom: Double = .infinity) -> (model: BaseballModel, tiers: [Tier]) {
+        var model = BaseballModel(infiniteSeed: seed)
+        var tiers: [Tier] = []
+        var lastPitch = -1
+        while model.outcome == .playing && model.time < seconds {
+            if model.pitchIndex != lastPitch {
+                lastPitch = model.pitchIndex
+                tiers.append(model.tier!)
+                // Each pitch comes from the tier at the play time it was thrown, with that tier's window.
+                #expect(model.tier == InfiniteRamp.tier(at: model.time))
+                #expect(model.window == BaseballGenerator.settings(for: model.tier!).window)
+            }
+            if model.time < missFrom, model.canSwing, model.pitchTime >= model.pitch.arrival - BaseballModel.contactDelay {
+                model.swing()
+            }
+            model.step(dt: Self.dt)
+        }
+        return (model, tiers)
+    }
+
+    @Test func infiniteNeverEndsInAWinAndEveryHitScores() {
+        for seed in UInt64(0)..<20 {
+            let (model, tiers) = playInfinite(seed: seed, seconds: 70)
+            #expect(model.outcome == .playing, "seed \(seed)")
+            #expect(model.strikes == 0)
+            // Every pitch so far was hit fair (the current one too, if it has been hit).
+            #expect(model.hits == model.pitchIndex || (model.hits == model.pitchIndex + 1 && model.contactTiming != nil))
+            #expect(model.hits > 20)
+            // Tier 3 for the first 10 s, stepping up to tier 6 and staying there.
+            #expect(tiers.first == .three)
+            #expect(tiers == tiers.sorted())
+            #expect(Set(tiers) == [.three, .four, .five, .six])
+            #expect(tiers.last == .six)
+        }
+    }
+
+    @Test func infiniteOneStrikeIsOut() {
+        for seed in UInt64(0)..<20 {
+            // Hit for 15 s, then take a called strike.
+            let (model, _) = playInfinite(seed: seed, seconds: 60, missFrom: 15)
+            #expect(model.outcome == .lost, "seed \(seed)")
+            #expect(model.strikes == 1)
+            #expect(model.result == .strike)
+            #expect(model.hits >= 4)
+        }
+        var model = BaseballModel(infiniteSeed: 3)
+        while model.outcome == .playing { model.step(dt: Self.dt) }
+        #expect(model.hits == 0 && model.strikes == 1 && model.pitchIndex == 0)
+    }
+
+    @Test func infiniteOneFoulIsOut() {
+        var model = BaseballModel(infiniteSeed: 4)
+        let offset = model.window * 1.5
+        while model.outcome == .playing {
+            if model.canSwing, model.pitchTime >= model.pitch.arrival - BaseballModel.contactDelay + offset {
+                model.swing()
+            }
+            model.step(dt: Self.dt)
+        }
+        guard case .foul = model.result else {
+            Issue.record("expected a foul, got \(String(describing: model.result))")
+            return
+        }
+        #expect(model.outcome == .lost && model.strikes == 1 && model.hits == 0)
+    }
+
+    @Test func infiniteIsDeterministic() {
+        let a = playInfinite(seed: 9, seconds: 40)
+        let b = playInfinite(seed: 9, seconds: 40)
+        let c = playInfinite(seed: 10, seconds: 40)
+        #expect(a.model.hits == b.model.hits && a.tiers == b.tiers && a.model.pitch == b.model.pitch)
+        #expect(a.model.pitch != c.model.pitch)
+    }
 }

@@ -7,15 +7,22 @@ struct BaseballView: View {
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
-        var rng = ctx.makeRNG()
-        let puzzle = BaseballGenerator.make(difficulty: ctx.difficulty, rng: &rng)
-        _model = State(initialValue: BaseballModel(puzzle: puzzle))
+        if ctx.rules.infinite {
+            _model = State(initialValue: BaseballModel(infiniteSeed: ctx.seed))
+        } else {
+            var rng = ctx.makeRNG()
+            let puzzle = BaseballGenerator.make(difficulty: ctx.difficulty, rng: &rng)
+            _model = State(initialValue: BaseballModel(puzzle: puzzle))
+        }
     }
+
+    /// The down-the-middle bonus cone is offered.
+    private var bonuses: Bool { ctx.rules.bonuses }
 
     var body: some View {
         MiniGameScaffold(headline: "Hit it fair") {
             VStack(spacing: 14) {
-                strikes
+                count
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(BaseballFrame.aspect, contentMode: .fit)
                     .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
@@ -36,9 +43,29 @@ struct BaseballView: View {
         .onChange(of: model.contactTiming != nil) { _, contact in
             guard contact else { return }
             Haptics.thud()
-            if model.hitDownTheMiddle { ctx.bonus(BaseballModel.middleBonus) }
+            if bonuses, model.hitDownTheMiddle { ctx.bonus(BaseballModel.middleBonus) }
+        }
+        .onChange(of: model.hits) { _, hits in
+            if ctx.rules.infinite { ctx.progress(hits) }
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
+    }
+
+    /// The strike count, or in Infinite (where one strike is out) the running hit count.
+    @ViewBuilder private var count: some View {
+        if model.infinite {
+            HStack(spacing: 6) {
+                Text("Hits")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.mutedInk)
+                Text("\(model.hits)")
+                    .font(.subheadline.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+            }
+        } else {
+            strikes
+        }
     }
 
     private var strikes: some View {
@@ -81,19 +108,21 @@ struct BaseballView: View {
         context.stroke(fair, with: .color(Theme.mutedInk.opacity(0.5)), lineWidth: hairline)
 
         // Down the middle: a faint bonus cone straight up centre field, with its "+N" by the fence.
-        let cone = BaseballModel.middleConeAngle
-        var middle = Path()
-        middle.move(to: home)
-        for angle in [-Double.pi / 2 - cone, -Double.pi / 2 + cone] {
-            middle.addLine(to: CGPoint(x: home.x + cos(angle) * fence, y: home.y + sin(angle) * fence))
-        }
-        middle.closeSubpath()
-        context.fill(middle, with: .color(Theme.warning.opacity(0.18)))
-        if model.result == nil {
-            let bonus = Text("+\(Int(BaseballModel.middleBonus))")
-                .font(.system(size: unit * 0.06, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.warning)
-            context.draw(bonus, at: CGPoint(x: home.x, y: home.y - fence * 0.88))
+        if bonuses {
+            let cone = BaseballModel.middleConeAngle
+            var middle = Path()
+            middle.move(to: home)
+            for angle in [-Double.pi / 2 - cone, -Double.pi / 2 + cone] {
+                middle.addLine(to: CGPoint(x: home.x + cos(angle) * fence, y: home.y + sin(angle) * fence))
+            }
+            middle.closeSubpath()
+            context.fill(middle, with: .color(Theme.warning.opacity(0.18)))
+            if model.result == nil {
+                let bonus = Text("+\(Int(BaseballModel.middleBonus))")
+                    .font(.system(size: unit * 0.06, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Theme.warning)
+                context.draw(bonus, at: CGPoint(x: home.x, y: home.y - fence * 0.88))
+            }
         }
 
         // Base paths and bases.
@@ -184,7 +213,7 @@ struct BaseballView: View {
 
         // Result word.
         let word: (String, Color)? = switch model.result {
-        case .hit: model.hitDownTheMiddle ? ("Down the middle!", Theme.success) : ("Hit!", Theme.success)
+        case .hit: bonuses && model.hitDownTheMiddle ? ("Down the middle!", Theme.success) : ("Hit!", Theme.success)
         case .foul: ("Foul", Theme.failure)
         case .strike: ("Strike", Theme.failure)
         case nil: nil
