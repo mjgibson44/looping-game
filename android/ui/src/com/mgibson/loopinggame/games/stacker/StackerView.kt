@@ -75,6 +75,9 @@ fun StackerView(ctx: MiniGameContext) {
     MiniGameScaffold("Stack to the top") {
         // The board is as big as fits above a button of the minimum height; the button fills the rest.
         BoxWithConstraints {
+            // Read here, not captured from outside: the model is the same object every frame, so a
+            // captured copy would let Compose skip this block.
+            val model = game.model
             val bezel = 6.dp
             val hint = if (showsHint) HINT_HEIGHT + 8.dp else 0.dp
             val cell = floor(min(
