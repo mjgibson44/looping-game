@@ -39,7 +39,7 @@ adb shell am start -n com.mgibson.loopinggame/.android.MainActivity --es args "-
 ```
 
 `-pool <id,id,...>` limits a run to some games; `-startingTime <seconds>` shrinks the starting bank;
-`-practice <id> [-tier 1...6] [-rules Timed|Lives|\"Lives Expert\"|Points]` opens a game in Practice.
+`-practice <id> [-tier 1...6] [-rules Timed|Lives|\"Lives Expert\"|Points] [-seed <hex>]` opens a game in Practice (the seed is shown on its result card).
 
 ### Desktop build and screenshots
 
@@ -72,6 +72,9 @@ alone; the app uses Jetpack Compose from Google's Maven. Keep the shared UI to A
   or a `Canvas`), and change it only through `game.update { ... }`, which redraws. Real-time games use
   `GameLoop(running = ...) { dt -> game.update { step(dt) } }`, which runs at a fixed 120 Hz and stops
   during the run's Ready beat.
+- Compose skips a child composable whose parameters are the same objects as last time, and the model is
+  always the same object. So don't pass `game.model` to a child composable: pass `game` (the
+  `ModelState`) and read `game.model` inside it, or pass plain values. Reading it inside a `Canvas` is fine.
 - `ctx.finish(...)` is called exactly once, usually from a `LaunchedEffect(model.outcome)`;
   `Task.sleep` becomes `delay`.
 - Colours: `Theme.*` (and `SystemColors.*` for the few games that need several colours) adapt to dark

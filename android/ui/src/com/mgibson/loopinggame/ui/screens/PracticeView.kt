@@ -81,6 +81,7 @@ fun PracticeView(
     initialTier: Tier = Tier.ONE,
     initialGame: MiniGameID? = null,
     initialRules: PracticeRules = PracticeRules.STANDARD,
+    initialSeed: Long? = null,
 ) {
     var mode by remember { mutableStateOf(PracticeMode.ONE) }
     var tier by remember { mutableStateOf(initialTier) }
@@ -95,7 +96,7 @@ fun PracticeView(
     when {
         current != null -> {
             BackHandler { selected = null }
-            PracticeGameScreen(MiniGameRegistry.info(current), tier, rules.rules, onClose = { selected = null })
+            PracticeGameScreen(MiniGameRegistry.info(current), tier, rules.rules, onClose = { selected = null }, initialSeed = initialSeed)
             return
         }
         currentPlan != null -> {

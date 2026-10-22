@@ -29,7 +29,7 @@ import com.mgibson.loopinggame.ui.screens.RunView
 /**
  * Debug launch options, from the desktop command line or (on Android) the launch intent's extras:
  * `-pool <id,id,...>` limits a run to some games; `-startingTime <seconds>` shrinks the starting bank;
- * `-practice <id> [-tier 1...6] [-rules Timed|Lives|"Lives Expert"|Points]` opens a game in Practice.
+ * `-practice <id> [-tier 1...6] [-rules Timed|Lives|"Lives Expert"|Points] [-seed <hex>]` opens a game in Practice.
  */
 data class LaunchOptions(
     val pool: List<MiniGameID>? = null,
@@ -37,6 +37,8 @@ data class LaunchOptions(
     val practice: MiniGameID? = null,
     val tier: Tier = Tier.ONE,
     val rules: PracticeRules = PracticeRules.STANDARD,
+    /** Practice's first puzzle uses this seed (hex), so a test can replay a known puzzle. */
+    val seed: Long? = null,
 ) {
     fun runConfig(mode: RunMode): RunConfig {
         var config = RunConfig(mode = mode)
@@ -57,6 +59,7 @@ data class LaunchOptions(
                 practice = value("-practice")?.let { MiniGameID.fromRaw(it) },
                 tier = value("-tier")?.toIntOrNull()?.let { Tier.fromRaw(it) } ?: Tier.ONE,
                 rules = PracticeRules.fromTitle(value("-rules")) ?: PracticeRules.STANDARD,
+                seed = value("-seed")?.let { java.lang.Long.parseUnsignedLong(it, 16) },
             )
         }
     }
@@ -85,6 +88,7 @@ fun LoopingApp(darkTheme: Boolean, options: LaunchOptions = LaunchOptions()) {
                         initialTier = options.tier,
                         initialGame = options.practice,
                         initialRules = options.rules,
+                        initialSeed = options.seed,
                     )
                 }
             }
