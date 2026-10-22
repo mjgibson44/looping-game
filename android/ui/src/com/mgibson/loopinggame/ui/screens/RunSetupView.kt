@@ -32,15 +32,16 @@ import com.mgibson.loopinggame.core.RunModeStore
 import com.mgibson.loopinggame.core.RunStyle
 import com.mgibson.loopinggame.ui.components.AppFont
 import com.mgibson.loopinggame.ui.components.Theme
-import com.mgibson.loopinggame.ui.components.card
 
 /** The Play menu, as a sheet from the bottom: one row per run mode, each with its best score. */
 @Composable
 fun RunSetupSheet(onDismiss: () -> Unit, onStart: (RunMode) -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickableNoRipple(onDismiss), contentAlignment = Alignment.BottomCenter) {
+    // Like an iOS sheet: the page dims, and in dark mode the sheet is a shade lighter than the page.
+    val scrim = Color.Black.copy(alpha = if (Theme.isDark) 0.6f else 0.35f)
+    Box(Modifier.fillMaxSize().background(scrim).clickableNoRipple(onDismiss), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.fillMaxWidth()
-                .background(Theme.background, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(Theme.dynamic(Theme.background, Color(0xFF1C1C1E)), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .clickableNoRipple {}
                 .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -68,7 +69,9 @@ fun RunSetupSheet(onDismiss: () -> Unit, onStart: (RunMode) -> Unit) {
 @Composable
 fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).card().clickableNoRipple(onClick).padding(horizontal = 18.dp),
+        Modifier.fillMaxWidth().heightIn(min = 60.dp)
+            .background(Theme.dynamic(Theme.surface, Color(0xFF2C2C2E)), RoundedCornerShape(Theme.cornerRadius))
+            .clickableNoRipple(onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

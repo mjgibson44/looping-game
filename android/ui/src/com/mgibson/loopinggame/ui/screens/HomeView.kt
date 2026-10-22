@@ -221,7 +221,9 @@ private fun StatsRow(
         } else if (header) {
             Spacer(Modifier.width(26.dp))
         }
-        Text(name, style = style, fontWeight = if (total) AppFont.heavy else style.fontWeight, color = color, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // Long names shrink a little rather than cut off (SwiftUI's minimumScaleFactor).
+        val nameStyle = if (name.length > 13 && !header) style.copy(fontSize = style.fontSize * 0.8f) else style
+        Text(name, style = nameStyle, fontWeight = if (total) AppFont.heavy else style.fontWeight, color = color, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(plays, style = style, color = color, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
         val winColor = when {
             header -> Theme.mutedInk
