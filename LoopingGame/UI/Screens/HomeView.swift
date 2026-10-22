@@ -157,10 +157,10 @@ struct HomeView: View {
         .accessibilityLabel(label)
     }
 
-    /// A pack's games, best win rate first; games not played yet go last, in registry order.
-    private func games(in pack: GamePack) -> [MiniGameDescriptor] {
+    /// Every game, best win rate first; games not played yet go last, in registry order.
+    private var games: [MiniGameDescriptor] {
         let order = Dictionary(uniqueKeysWithValues: MiniGameRegistry.all.enumerated().map { ($1.id, $0) })
-        return MiniGameRegistry.all.filter { $0.id.pack == pack }.sorted { a, b in
+        return MiniGameRegistry.all.sorted { a, b in
             let rateA = stats[a.id]?.winRate ?? -1
             let rateB = stats[b.id]?.winRate ?? -1
             if rateA != rateB { return rateA > rateB }
@@ -171,8 +171,8 @@ struct HomeView: View {
         }
     }
 
-    /// Plays, win rate and average time from real runs: a row per pack with its games' totals, then
-    /// a row per game.
+    /// Plays, win rate and average time from real runs: a row with every game's totals, then a row
+    /// per game.
     private var statsTable: some View {
         VStack(spacing: 0) {
             row(name: "Game", plays: "Plays", wins: "Won", time: "Avg", isHeader: true)
@@ -180,22 +180,20 @@ struct HomeView: View {
             Divider()
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-                    ForEach(GamePack.groups) { pack in
-                        Section {
-                            ForEach(games(in: pack)) { game in
-                                row(symbol: game.id.symbol, name: game.title, stats: stats[game.id] ?? GameStats())
-                                    .padding(.vertical, 7)
-                                Divider()
-                            }
-                        } header: {
-                            VStack(spacing: 0) {
-                                row(symbol: pack.symbol, name: pack.title,
-                                    stats: GameStats.total(pack.games.compactMap { stats[$0] }), isPack: true)
-                                    .padding(.vertical, 8)
-                                Divider()
-                            }
-                            .background(Theme.surface)
+                    Section {
+                        ForEach(games) { game in
+                            row(symbol: game.id.symbol, name: game.title, stats: stats[game.id] ?? GameStats())
+                                .padding(.vertical, 7)
+                            Divider()
                         }
+                    } header: {
+                        VStack(spacing: 0) {
+                            row(symbol: "square.grid.2x2.fill", name: "All games",
+                                stats: GameStats.total(stats.values), isTotal: true)
+                                .padding(.vertical, 8)
+                            Divider()
+                        }
+                        .background(Theme.surface)
                     }
                 }
             }
@@ -205,7 +203,7 @@ struct HomeView: View {
         .card()
     }
 
-    private func row(symbol: String, name: String, stats entry: GameStats, isPack: Bool = false) -> some View {
+    private func row(symbol: String, name: String, stats entry: GameStats, isTotal: Bool = false) -> some View {
         row(
             symbol: symbol,
             name: name,
@@ -213,24 +211,24 @@ struct HomeView: View {
             wins: entry.winRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "–",
             time: entry.averageSeconds.map { String(format: "%.1fs", $0) } ?? "–",
             winRate: entry.winRate,
-            isPack: isPack
+            isTotal: isTotal
         )
     }
 
     private func row(symbol: String? = nil, name: String, plays: String, wins: String, time: String,
-                     winRate: Double? = nil, isHeader: Bool = false, isPack: Bool = false) -> some View {
+                     winRate: Double? = nil, isHeader: Bool = false, isTotal: Bool = false) -> some View {
         HStack(spacing: 8) {
             if let symbol {
                 Image(systemName: symbol)
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(isPack ? Theme.background : .white)
+                    .foregroundStyle(isTotal ? Theme.background : .white)
                     .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isPack ? Theme.ink : Theme.accent))
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isTotal ? Theme.ink : Theme.accent))
             } else if isHeader {
                 Color.clear.frame(width: 26, height: 1)
             }
             Text(name)
-                .fontWeight(isPack ? .heavy : nil)
+                .fontWeight(isTotal ? .heavy : nil)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -240,7 +238,7 @@ struct HomeView: View {
                 .frame(width: 48, alignment: .trailing)
             Text(time).frame(width: 52, alignment: .trailing)
         }
-        .font(isHeader ? .caption.weight(.semibold) : .subheadline.monospacedDigit().weight(isPack ? .bold : .regular))
+        .font(isHeader ? .caption.weight(.semibold) : .subheadline.monospacedDigit().weight(isTotal ? .bold : .regular))
         .foregroundStyle(isHeader ? Theme.mutedInk : Theme.ink)
     }
 

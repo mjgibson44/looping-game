@@ -7,7 +7,7 @@ how well it was played, so fixed-length games still separate players. Code: `Poi
 
 ## Match
 
-- **Best of 5 rounds.** Each round is 5 games from the chosen pack, the same for both players.
+- **Best of 5 rounds.** Each round is 5 games, the same for both players.
 - **The higher round total wins the round.** If totals tie, the quicker total time wins; an exact tie
   replays the round with new games.
 - **Tier:** the difficulty's start tier for round 1, one step up each round (capped at 6).

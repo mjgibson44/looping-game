@@ -3,41 +3,20 @@ import Foundation
 @testable import LoopingGame
 
 struct RunModeTests {
-    @Test func everyGameIsInExactlyOnePack() {
-        let puzzle = Set(GamePack.puzzle.games)
-        let agility = Set(GamePack.agility.games)
-        #expect(puzzle.isDisjoint(with: agility))
-        #expect(puzzle.union(agility) == Set(MiniGameID.allCases))
-        #expect(GamePack.all.games == MiniGameID.allCases)
-        #expect(agility == [
-            .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
-            .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .deer,
-        ])
-    }
-
     @Test func everyModeHasItsOwnBoardAndBest() {
-        let count = 12
-        #expect(RunMode.all.count == count)
-        #expect(Set(RunMode.all.map(GameCenter.leaderboardID(for:))).count == count)
-        #expect(Set(RunMode.all.map(HighScoreStore.key(for:))).count == count)
-        #expect(Set(RunMode.all.map(\.title)).count == count)
-        // The original mode keeps its scores.
+        #expect(RunMode.all.map(\.title) == ["Classic Timed", "Classic Lives", "Expert Timed", "Expert Lives"])
+        #expect(Set(RunMode.all.map(GameCenter.leaderboardID(for:))).count == 4)
+        #expect(Set(RunMode.all.map(HighScoreStore.key(for:))).count == 4)
+        // The original mode keeps its scores, and the others keep the boards they had as All-pack modes.
         #expect(GameCenter.leaderboardID(for: .standard) == "com.mgibson.loopinggame.streak.v3")
         #expect(HighScoreStore.key(for: .standard) == "bestScore")
-        #expect(RunMode.standard.title == "All Timed Classic")
-        #expect(RunMode(pack: .puzzle, style: .lives, difficulty: .expert).title == "Puzzle Lives Expert")
+        #expect(GameCenter.leaderboardID(for: RunMode(style: .lives, difficulty: .expert))
+                == "com.mgibson.loopinggame.all.lives.expert")
+        #expect(HighScoreStore.key(for: RunMode(difficulty: .expert)) == "bestScore.all.timed.expert")
     }
 
-    @Test func aPackRunOnlyPlaysItsGames() {
-        let mode = RunMode(pack: .agility)
-        let session = RunSession(config: RunConfig(mode: mode, recordsStats: false), seed: 3)
-        for _ in 0..<40 {
-            #expect(session.current.id.pack == .agility)
-            session.advance(by: session.config.readyDuration + 0.01)
-            session.finish(round: session.round, result: .success)
-            session.advance(by: session.config.interstitialDuration + 0.01)
-            if case .tierUp = session.phase { session.advance(by: session.config.tierUpDuration + 0.01) }
-        }
+    @Test func aRunPlaysEveryGame() {
+        #expect(RunConfig().games == MiniGameID.allCases)
     }
 
     @Test func expertStartsAtTierFourWithTheSameGaps() {
@@ -126,28 +105,11 @@ struct LivesTests {
     }
 }
 
-struct RotationAcrossPacksTests {
-    /// A pack's run saves where its own games are in the cycle without wiping the other pack's.
-    @Test func aPackRunKeepsTheOtherPacksCycle() {
-        let defaults = UserDefaults.standard
-        let keys = ["rotation.played", "rotation.last"]
-        let saved = keys.map { defaults.object(forKey: $0) }
-        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
-        keys.forEach { defaults.removeObject(forKey: $0) }
-
-        let agility = GamePack.agility.games
-        RotationStore.save(GameSelector(pool: MiniGameID.allCases, played: Set(agility.prefix(4))))
-        var puzzle = RotationStore.load(pool: GamePack.puzzle.games)
-        var rng = SeededRNG(seed: 1)
-        let first = puzzle.next(using: &rng)
-        RotationStore.save(puzzle)
-        #expect(RotationStore.load(pool: MiniGameID.allCases).played == Set(agility.prefix(4)).union([first]))
-    }
-
+struct RunModeStorageTests {
     @Test func savedModesStillDecode() throws {
         let old = #"{"pack":"puzzle","style":"lives","difficulty":"expert","game":"stacker"}"#
         let mode = try JSONDecoder().decode(RunMode.self, from: Data(old.utf8))
-        #expect(mode == RunMode(pack: .puzzle, style: .lives, difficulty: .expert))
+        #expect(mode == RunMode(style: .lives, difficulty: .expert))
         let unknown = #"{"pack":"puzzle","style":"duel","difficulty":"expert","game":"nope"}"#
         #expect(try JSONDecoder().decode(RunMode.self, from: Data(unknown.utf8)).style == .timed)
     }
@@ -167,18 +129,21 @@ struct RotationAcrossPacksTests {
         #expect(session.lastRound.gameBonus == 0)
     }
 
-    /// Runs from the retired Infinite style leave the log rather than turning into Timed runs.
-    @Test func runLogDropsInfiniteRuns() throws {
+    /// Runs from the retired Infinite style and Puzzle and Agility packs leave the log rather than
+    /// turning into Timed or all-games runs.
+    @Test func runLogDropsRetiredRuns() throws {
         let json = #"""
         {"recent":[
           {"score":7,"games":9,"date":0,"mode":{"pack":"all","style":"timed","difficulty":"classic"}},
           {"score":40,"games":1,"date":1,"mode":{"pack":"all","style":"infinite","difficulty":"classic","game":"ski"}},
-          {"score":3,"games":4,"date":2}
-        ],"totalRuns":3,"totalGames":14}
+          {"score":12,"games":15,"date":2,"mode":{"pack":"puzzle","style":"lives","difficulty":"expert"}},
+          {"score":5,"games":6,"date":3,"mode":{"style":"lives","difficulty":"expert"}},
+          {"score":3,"games":4,"date":4}
+        ],"totalRuns":5,"totalGames":35}
         """#
         let log = try JSONDecoder().decode(RunLog.self, from: Data(json.utf8))
-        #expect(log.recent.map(\.score) == [7, 3])
-        #expect(log.recent.map(\.runMode) == [.standard, .standard])
-        #expect(log.totalRuns == 3)
+        #expect(log.recent.map(\.score) == [7, 5, 3])
+        #expect(log.recent.map(\.runMode) == [.standard, RunMode(style: .lives, difficulty: .expert), .standard])
+        #expect(log.totalRuns == 5)
     }
 }

@@ -4,9 +4,9 @@ import UIKit
 /// Game Center sign-in, score submission and the leaderboard sheet. Everything is a no-op until
 /// the player is signed in, so the game works the same without Game Center.
 ///
-/// Every run mode has its own leaderboard, which must exist in App Store Connect (app → Services →
-/// Game Center → Leaderboards) with the ID from `leaderboardID(for:)`, as a "Classic" leaderboard,
-/// "High score first", integer format, named after the mode ("Puzzle Lives Expert"). Game Center
+/// Each of the four run modes has its own leaderboard, which must exist in App Store Connect (app →
+/// Services → Game Center → Leaderboards) with the ID from `leaderboardID(for:)`, as a "Classic"
+/// leaderboard, "High score first", integer format, named after the mode ("Expert Lives"). Game Center
 /// scores can't be wiped from the app, so a rules change that resets stats (`StatsMigration`) moves
 /// to new leaderboard IDs.
 @Observable

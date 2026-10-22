@@ -29,17 +29,23 @@ struct RunLog: Codable, Equatable {
 }
 
 extension RunLog {
-    /// Runs from the retired Infinite style are dropped, rather than read back as Timed runs
-    /// (`RunMode` falls back to Timed for a style it doesn't know).
+    /// Runs from the retired Infinite style, and from the retired Puzzle and Agility packs, are
+    /// dropped rather than read back as Timed or all-games runs (`RunMode` falls back to Timed for a
+    /// style it doesn't know, and ignores the pack).
     init(from decoder: Decoder) throws {
-        struct StyleProbe: Decodable {
-            struct Mode: Decodable { let style: String? }
+        struct ModeProbe: Decodable {
+            struct Mode: Decodable {
+                let style: String?
+                let pack: String?
+            }
             let mode: Mode?
+
+            var isRetired: Bool { mode?.style == "infinite" || (mode?.pack ?? "all") != "all" }
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let entries = try container.decode([Entry].self, forKey: .recent)
-        let probes = try container.decode([StyleProbe].self, forKey: .recent)
-        recent = zip(entries, probes).filter { $0.1.mode?.style != "infinite" }.map(\.0)
+        let probes = try container.decode([ModeProbe].self, forKey: .recent)
+        recent = zip(entries, probes).filter { !$0.1.isRetired }.map(\.0)
         totalRuns = try container.decode(Int.self, forKey: .totalRuns)
         totalGames = try container.decode(Int.self, forKey: .totalGames)
     }

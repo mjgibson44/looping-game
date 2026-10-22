@@ -324,12 +324,12 @@ struct RotationSavingTests {
         keys.forEach { defaults.removeObject(forKey: $0) }
 
         for seed in UInt64(1)...5 { _ = RunSession(config: RunConfig(), seed: seed) }
-        #expect(RotationStore.load(pool: MiniGameID.allCases).played.isEmpty, "thrown-away runs use up nothing")
+        #expect(RotationStore.load().played.isEmpty, "thrown-away runs use up nothing")
 
         let session = RunSession(config: RunConfig(), seed: 6)
         session.advance(by: session.config.readyDuration + 0.01)
         #expect(session.phase == .playing)
-        #expect(RotationStore.load(pool: MiniGameID.allCases).played == [session.current.id])
+        #expect(RotationStore.load().played == [session.current.id])
     }
 }
 

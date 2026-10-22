@@ -2,7 +2,7 @@ import GameKit
 import SwiftUI
 
 /// A mode's Game Center streak leaderboard, drawn in the app: the top scores and the player's own
-/// rank. Pickers at the top switch to another mode's board.
+/// rank. A picker at the top switches to another mode's board.
 struct LeaderboardView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var mode: RunMode
@@ -56,25 +56,15 @@ struct LeaderboardView: View {
     }
 
     private var modePicker: some View {
-        HStack(spacing: 8) {
-            menu("Style", selection: $mode.style)
-            menu("Pack", selection: $mode.pack)
-            menu("Difficulty", selection: $mode.difficulty)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.bar)
-    }
-
-    private func menu<Option: CaseIterable & Identifiable & Hashable & Titled>(
-        _ title: String, selection: Binding<Option>
-    ) -> some View where Option.AllCases: RandomAccessCollection {
-        Picker(title, selection: selection) {
-            ForEach(Option.allCases) { Text($0.title).tag($0) }
+        Picker("Mode", selection: $mode) {
+            ForEach(RunMode.all) { Text($0.title).tag($0) }
         }
         .pickerStyle(.menu)
         .frame(maxWidth: .infinity)
         .background(Capsule().fill(Theme.surfaceStrong))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 
     @ViewBuilder

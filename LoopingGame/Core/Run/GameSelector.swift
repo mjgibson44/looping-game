@@ -38,23 +38,19 @@ struct GameSelector {
     }
 }
 
-/// Saves the game cycle between runs.
+/// Saves the game cycle between runs. Every run shares the one cycle of all the games.
 enum RotationStore {
     private static let playedKey = "rotation.played"
     private static let lastKey = "rotation.last"
 
-    static func load(pool: [MiniGameID]) -> GameSelector {
+    static func load() -> GameSelector {
         let played = (UserDefaults.standard.stringArray(forKey: playedKey) ?? []).compactMap(MiniGameID.init(rawValue:))
         let last = UserDefaults.standard.string(forKey: lastKey).flatMap(MiniGameID.init(rawValue:))
-        return GameSelector(pool: pool, played: Set(played), last: last)
+        return GameSelector(pool: MiniGameID.allCases, played: Set(played), last: last)
     }
 
-    /// A pack's run only knows its own games, so the games outside its pool keep their saved state:
-    /// a Puzzle run doesn't reset where the Agility games or an All run's cycle had got to.
     static func save(_ selector: GameSelector) {
-        let saved = load(pool: MiniGameID.allCases).played
-        let played = saved.subtracting(selector.pool).union(selector.played)
-        UserDefaults.standard.set(played.map(\.rawValue).sorted(), forKey: playedKey)
+        UserDefaults.standard.set(selector.played.map(\.rawValue).sorted(), forKey: playedKey)
         UserDefaults.standard.set(selector.last?.rawValue, forKey: lastKey)
     }
 }

@@ -119,8 +119,8 @@ final class DuelSession {
 
     private static func pool(for settings: DuelSettings) -> [MiniGameID] {
         switch settings.format {
-        case .points: PointsScoring.games(in: settings.pack)
-        case .tugOfWar: settings.pack.games
+        case .points: PointsScoring.games
+        case .tugOfWar: MiniGameID.allCases
         }
     }
 

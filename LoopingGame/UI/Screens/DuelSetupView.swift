@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Picks the duel format, pack and difficulty, then looks for an opponent
+/// Picks the duel format and difficulty, then looks for an opponent
 /// who picked the same.
 struct DuelSetupView: View {
     let onMatched: (DuelConnection, DuelSettings) -> Void
@@ -22,7 +22,6 @@ struct DuelSetupView: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.mutedInk)
                     .fixedSize(horizontal: false, vertical: true)
-                setting("Pack", selection: $settings.pack)
                 setting("Difficulty", selection: $settings.difficulty)
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")

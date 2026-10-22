@@ -37,36 +37,33 @@ enum DuelFormat: String, CaseIterable, Identifiable, Codable {
 /// picked the same ones.
 struct DuelSettings: Hashable, Codable {
     var format = DuelFormat.points
-    /// The games played.
-    var pack = GamePack.all
     /// The tier it starts at.
     var difficulty = RunDifficulty.classic
 
-    /// Bump when the duel messages change, so different builds never get matched.
-    static let protocolVersion = 3
+    /// Bump when the duel messages or settings change, so different builds never get matched.
+    /// Version 4: packs are gone.
+    static let protocolVersion = 4
 
     /// Game Center only matches players in the same group.
     var playerGroup: Int {
         let format = DuelFormat.allCases.firstIndex(of: format)!
-        let pack = GamePack.allCases.firstIndex(of: pack)!
         let difficulty = RunDifficulty.allCases.firstIndex(of: difficulty)!
-        return Self.protocolVersion * 1000 + format * 100 + pack * 10 + difficulty + 1
+        return Self.protocolVersion * 1000 + format * 10 + difficulty + 1
     }
 
+    /// "Tug of War Expert".
     var title: String {
-        "\(format.title) · \(pack.title) \(difficulty.title)"
+        "\(format.title) \(difficulty.title)"
     }
 
-    init(format: DuelFormat = .points, pack: GamePack = .all, difficulty: RunDifficulty = .classic) {
+    init(format: DuelFormat = .points, difficulty: RunDifficulty = .classic) {
         self.format = format
-        self.pack = pack
         self.difficulty = difficulty
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         format = (try? container.decodeIfPresent(DuelFormat.self, forKey: .format)) ?? .points
-        pack = (try? container.decodeIfPresent(GamePack.self, forKey: .pack)) ?? .all
         difficulty = (try? container.decodeIfPresent(RunDifficulty.self, forKey: .difficulty)) ?? .classic
     }
 }
