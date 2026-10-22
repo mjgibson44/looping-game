@@ -34,6 +34,7 @@ class BeatTapTest {
 
     @Test fun tierTableGetsHarder() {
         val rows = Tier.entries.map { BeatTapGenerator.settings(it) }
+        assertEquals(listOf(0.6, 0.45, 0.3, 0.3, 0.3, 0.3), rows.map { it.leadIn }, "longer to get oriented on tiers 1 and 2")
         for ((easier, harder) in rows.zipWithNext()) {
             assertTrue(harder.beat < easier.beat)
             assertTrue(harder.lookAhead < easier.lookAhead)

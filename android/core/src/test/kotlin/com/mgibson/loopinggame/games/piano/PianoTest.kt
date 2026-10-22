@@ -41,7 +41,7 @@ class PianoTest {
     @Test fun tierTableMatchesSpec() {
         val rows = Tier.entries.map { PianoGenerator.settings(it) }
         assertEquals(listOf(5, 6, 7, 7, 7, 7), rows.map { it.keys })
-        assertEquals(listOf(4, 5, 6, 7, 8, 9), rows.map { it.notes })
+        assertEquals(listOf(5, 5, 6, 7, 8, 9), rows.map { it.notes })
         assertEquals(listOf(0.55, 0.5, 0.45, 0.4, 0.37, 0.34), rows.map { it.noteDuration })
         for (row in rows) {
             assertTrue(row.keys <= Sound.noteCount)

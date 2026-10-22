@@ -44,8 +44,9 @@ class BaseballTest {
     @Test fun tierTableMatchesSpec() {
         val rows = Tier.entries.map { BaseballGenerator.settings(it) }
         assertEquals(listOf(1, 1, 1, 1, 1, 1), rows.map { it.hitsNeeded })
-        assertEquals(listOf(0.05, 0.044, 0.038, 0.034, 0.031, 0.028), rows.map { it.window })
-        assertEquals(listOf(0.0, 0.3, 0.35, 0.4, 0.45, 0.5), rows.map { it.changeupChance })
+        assertEquals(listOf(0.055, 0.047, 0.038, 0.034, 0.031, 0.028), rows.map { it.window })
+        assertEquals(listOf(0.0, 0.25, 0.35, 0.4, 0.45, 0.5), rows.map { it.changeupChance })
+        assertEquals(listOf(0.8, 0.5, 0.0, 0.0, 0.0, 0.0), rows.map { it.firstWindup })
         assertEquals(listOf(0.0, 0.0, 0.3, 0.4, 0.45, 0.5), rows.map { it.curveChance })
         val uppers = rows.map { it.fastball.endInclusive }
         assertEquals(uppers.sortedDescending(), uppers, "pitches get faster")
@@ -58,8 +59,10 @@ class BaseballTest {
                 val p = puzzle(seed, difficulty)
                 assertEquals(p.hitsNeeded + p.strikesAllowed - 1, p.pitches.size)
                 assertEquals(3, p.strikesAllowed)
-                for (pitch in p.pitches) {
-                    assertTrue(pitch.windup in BaseballGenerator.windup)
+                for ((index, pitch) in p.pitches.withIndex()) {
+                    val extra = if (index == 0) settings.firstWindup else 0.0
+                    assertTrue(pitch.windup - extra in BaseballGenerator.windup)
+                    if (index == 0 && extra > 0) assertEquals(BaseballPuzzle.Pitch.Kind.FASTBALL, pitch.kind, "a straight first pitch")
                     when (pitch.kind) {
                         BaseballPuzzle.Pitch.Kind.CHANGEUP -> {
                             val base = pitch.travel / BaseballGenerator.CHANGEUP_FACTOR

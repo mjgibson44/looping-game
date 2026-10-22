@@ -34,6 +34,7 @@ class LedgesTest {
 
     @Test fun tierTableGetsHarder() {
         val rows = Tier.entries.map { LedgesGenerator.settings(it) }
+        assertEquals(listOf(1.3, 1.0, 0.5, 0.5, 0.5, 0.5), rows.map { it.leadIn }, "longer to get oriented on tiers 1 and 2")
         for ((easier, harder) in rows.zipWithNext()) {
             assertTrue(harder.columnTime < easier.columnTime)
             assertTrue(harder.columns >= easier.columns)

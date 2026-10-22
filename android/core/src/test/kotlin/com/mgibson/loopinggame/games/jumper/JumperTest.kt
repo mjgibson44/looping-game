@@ -186,8 +186,9 @@ class JumperTest {
         val rows = Tier.entries.map { JumperGenerator.params(it) }
         assertEquals(listOf(7.0, 7.6, 8.2, 8.8, 9.4, 10.0), rows.map { it.speed })
         assertEquals(listOf(0.2, 0.3, 0.4, 0.5, 0.6, 0.7), rows.map { it.acceleration })
-        assertEquals(listOf(0.14, 0.12, 0.10, 0.08, 0.07, 0.06), rows.map { it.slack })
-        assertEquals(listOf(0.0..0.12, 0.0..0.10, 0.0..0.08, 0.0..0.06, 0.0..0.05, 0.0..0.04), rows.map { it.extraGap })
+        assertEquals(listOf(0.16, 0.13, 0.10, 0.08, 0.07, 0.06), rows.map { it.slack })
+        assertEquals(listOf(0.0..0.15, 0.0..0.12, 0.0..0.08, 0.0..0.06, 0.0..0.05, 0.0..0.04), rows.map { it.extraGap })
+        assertEquals(listOf(1.6, 1.3, 0.85, 0.85, 0.85, 0.85), rows.map { it.leadIn })
         assertEquals(listOf(0.55..0.75, 0.55..0.85, 0.6..0.95, 0.6..1.0, 0.65..1.05, 0.7..1.1), rows.map { it.wallHeight })
         assertEquals(listOf(0.10, 0.15, 0.15, 0.20, 0.20, 0.25), rows.map { it.ceilingChance })
         assertEquals(listOf(0.30, 0.35, 0.40, 0.45, 0.50, 0.55), rows.map { it.comboChance })
@@ -295,7 +296,8 @@ class JumperTest {
             }
             val average = count.toDouble() / SEED_COUNT
             println("Jumper tier ${tier.rawValue}: $average combos per level, $triples triples")
-            assertTrue(average >= 1.5, "tier ${tier.rawValue}")
+            // The first tiers have a longer lead-in, so a little less room for obstacles.
+            assertTrue(average >= (if (tier <= Tier.TWO) 1.4 else 1.5), "tier ${tier.rawValue}")
             assertTrue(if (tier >= Tier.TWO) triples > 10 else triples == 0)
         }
     }

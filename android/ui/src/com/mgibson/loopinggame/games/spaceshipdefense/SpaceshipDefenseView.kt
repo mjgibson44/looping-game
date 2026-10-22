@@ -209,7 +209,7 @@ private inline fun lumpy(shape: List<Double>, rotation: Double, radius: Double, 
  */
 @Composable
 private fun TurnSlider(aim: Double, onTurn: (Double) -> Unit) {
-    val thumb = 44.dp
+    val thumb = 60.dp
     val turn by rememberUpdatedState(onTurn)
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -259,7 +259,7 @@ private fun TurnSlider(aim: Double, onTurn: (Double) -> Unit) {
                     .background(Theme.accent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Navigation, null, tint = Color.White, modifier = Modifier.size(22.dp).rotate((aim * 360).toFloat()))
+                Icon(Icons.Filled.Navigation, null, tint = Color.White, modifier = Modifier.size(30.dp).rotate((aim * 360).toFloat()))
             }
         }
         Row(

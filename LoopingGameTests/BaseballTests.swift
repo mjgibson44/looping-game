@@ -35,8 +35,9 @@ struct BaseballTests {
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { BaseballGenerator.settings(for: $0) }
         #expect(rows.map(\.hitsNeeded) == [1, 1, 1, 1, 1, 1])
-        #expect(rows.map(\.window) == [0.05, 0.044, 0.038, 0.034, 0.031, 0.028])
-        #expect(rows.map(\.changeupChance) == [0, 0.3, 0.35, 0.4, 0.45, 0.5])
+        #expect(rows.map(\.window) == [0.055, 0.047, 0.038, 0.034, 0.031, 0.028])
+        #expect(rows.map(\.changeupChance) == [0, 0.25, 0.35, 0.4, 0.45, 0.5])
+        #expect(rows.map(\.firstWindup) == [0.8, 0.5, 0, 0, 0, 0])
         #expect(rows.map(\.curveChance) == [0, 0, 0.3, 0.4, 0.45, 0.5])
         #expect(rows.map(\.fastball.upperBound) == rows.map(\.fastball.upperBound).sorted(by: >), "pitches get faster")
     }
@@ -48,8 +49,10 @@ struct BaseballTests {
             let p = puzzle(seed: seed, difficulty: difficulty)
             #expect(p.pitches.count == p.hitsNeeded + p.strikesAllowed - 1)
             #expect(p.strikesAllowed == 3)
-            for pitch in p.pitches {
-                #expect(BaseballGenerator.windup.contains(pitch.windup))
+            for (index, pitch) in p.pitches.enumerated() {
+                let extra = index == 0 ? settings.firstWindup : 0
+                #expect(BaseballGenerator.windup.contains(pitch.windup - extra))
+                if index == 0 && extra > 0 { #expect(pitch.kind == .fastball, "a straight first pitch") }
                 switch pitch.kind {
                 case .changeup:
                     let base = pitch.travel / BaseballGenerator.changeupFactor

@@ -57,6 +57,8 @@ object JumperGenerator {
         val wait: ClosedFloatingPointRange<Double>,
         /** Height change from one pillar to the next (up or down). */
         val rise: ClosedFloatingPointRange<Double>,
+        /** Seconds before the first action is needed. */
+        val leadIn: Double = JumperTuning.LEAD_IN,
     )
 
     /**
@@ -65,8 +67,8 @@ object JumperGenerator {
      * ┌──────┬───────┬───────┬───────┬───────────┬───────────┬─────┬──────┬─────────┐
      * │ Tier │ Speed │ Accel │ Slack │ Extra gap │ Wall      │ Pit │ Step │ Ceiling │
      * ├──────┼───────┼───────┼───────┼───────────┼───────────┼─────┼──────┼─────────┤
-     * │  1   │  7.0  │  0.2  │ 0.14  │ 0–0.12    │ 0.55–0.75 │ .15 │ .15  │  .10    │
-     * │  2   │  7.6  │  0.3  │ 0.12  │ 0–0.10    │ 0.55–0.85 │ .15 │ .15  │  .15    │
+     * │  1   │  7.0  │  0.2  │ 0.16  │ 0–0.15    │ 0.55–0.75 │ .15 │ .15  │  .10    │
+     * │  2   │  7.6  │  0.3  │ 0.13  │ 0–0.12    │ 0.55–0.85 │ .15 │ .15  │  .15    │
      * │  3   │  8.2  │  0.4  │ 0.10  │ 0–0.08    │ 0.6–0.95  │ .15 │ .2   │  .15    │
      * │  4   │  8.8  │  0.5  │ 0.08  │ 0–0.06    │ 0.6–1.0   │ .15 │ .2   │  .2     │
      * │  5   │  9.4  │  0.6  │ 0.07  │ 0–0.05    │ 0.65–1.05 │ .15 │ .2   │  .2     │
@@ -104,18 +106,20 @@ object JumperGenerator {
      * jumping straight away lands short of the next pillar, and waiting too long walks off the edge.
      * Only the run's jumps get the tighter tolerance; the rest of the level keeps ±`TIMING_TOLERANCE`.
      * Every level has at least one combo and one run, and ends by `MAX_DURATION`.
+     * Tiers 1 and 2 give longer before the first obstacle (1.6 s and 1.3 s, against 0.85 s), to get
+     * oriented.
      */
     fun params(tier: Tier): Params = tier.pick(
-        Params(speed = 7.0, acceleration = 0.2, slack = 0.14, extraGap = 0.0..0.12, wallHeight = 0.55..0.75,
+        Params(speed = 7.0, acceleration = 0.2, slack = 0.16, extraGap = 0.0..0.15, wallHeight = 0.55..0.75,
             pitChance = 0.15, stepChance = 0.15, ceilingChance = 0.10,
             comboChance = 0.30, tripleChance = 0.0, landToBar = 0.26..0.32, barToJump = 0.15..0.20,
             runChance = 0.15, pillars = 2..2, pillarWidth = 0.9, runTolerance = 0.05, stand = 0.02..0.06,
-            waitPillars = 1..1, wait = 0.28..0.35, rise = 0.15..0.35),
-        Params(speed = 7.6, acceleration = 0.3, slack = 0.12, extraGap = 0.0..0.10, wallHeight = 0.55..0.85,
+            waitPillars = 1..1, wait = 0.28..0.35, rise = 0.15..0.35, leadIn = 1.6),
+        Params(speed = 7.6, acceleration = 0.3, slack = 0.13, extraGap = 0.0..0.12, wallHeight = 0.55..0.85,
             pitChance = 0.15, stepChance = 0.15, ceilingChance = 0.15,
             comboChance = 0.35, tripleChance = 0.15, landToBar = 0.22..0.28, barToJump = 0.13..0.17,
             runChance = 0.20, pillars = 2..3, pillarWidth = 0.8, runTolerance = 0.045, stand = 0.01..0.05,
-            waitPillars = 1..1, wait = 0.25..0.32, rise = 0.2..0.4),
+            waitPillars = 1..1, wait = 0.25..0.32, rise = 0.2..0.4, leadIn = 1.3),
         Params(speed = 8.2, acceleration = 0.4, slack = 0.10, extraGap = 0.0..0.08, wallHeight = 0.6..0.95,
             pitChance = 0.15, stepChance = 0.2, ceilingChance = 0.15,
             comboChance = 0.40, tripleChance = 0.25, landToBar = 0.19..0.24, barToJump = 0.12..0.15,
@@ -350,8 +354,8 @@ object JumperGenerator {
         val combos = mutableListOf<JumperCombo>()
         val runs = mutableListOf<JumperRun>()
         /** When the player can next jump, and next duck. */
-        var freeJump = t.LEAD_IN
-        var freeDuck = t.LEAD_IN
+        var freeJump = p.leadIn
+        var freeDuck = p.leadIn
         /** Whether the last feature ended under a bar: standing up (or jumping) too soon hits it. */
         var endedUnderBar = false
         // One of the first few obstacles is always a combo, and from tier 2 another is a run.
@@ -389,7 +393,7 @@ object JumperGenerator {
             var gap = if (index == 0) 0.0 else p.slack + pick(p.extraGap)
             // Out from under a bar, a jump (which stands you up) needs a moment even when early.
             if (endedUnderBar) gap = max(gap, tolerance + 0.03)
-            var start = if (index == 0) t.LEAD_IN else freeJump + gap
+            var start = if (index == 0) p.leadIn else freeJump + gap
 
             var added = mutableListOf<JumperObstacle>()
             var inputs = mutableListOf<JumperInput>()

@@ -7,12 +7,12 @@ struct SteerSlider: View {
     let value: Double
     /// SF Symbol drawn on the thumb.
     var symbol: String = "arrow.left.and.right"
+    /// The thumb's diameter.
+    var thumb: CGFloat = 48
     let onSteer: (Double) -> Void
 
     /// Thumb centre minus the touch's start x, so grabbing the thumb off-centre doesn't jump it.
     @State private var grabOffset: CGFloat?
-
-    private let thumb: CGFloat = 48
 
     var body: some View {
         GeometryReader { proxy in
@@ -37,7 +37,7 @@ struct SteerSlider: View {
                     .fill(Theme.accent)
                     .overlay(
                         Image(systemName: symbol)
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.system(size: thumb * 0.42, weight: .bold))
                             .foregroundStyle(.white)
                     )
                     .frame(width: thumb, height: thumb)

@@ -50,10 +50,12 @@ class SkiTest {
 
     @Test fun tierTableMatchesSpec() {
         val rows = Tier.entries.map { SkiGenerator.params(it) }
-        assertEquals(listOf(5.2, 5.6, 6.0, 6.4, 6.8, 7.2), rows.map { it.speed })
+        assertEquals(listOf(4.9, 5.4, 6.0, 6.4, 6.8, 7.2), rows.map { it.speed })
         assertEquals(listOf(5, 5, 6, 6, 6, 6), rows.map { it.gateCount })
         assertEquals(listOf(1.25, 1.15, 1.1, 1.05, 1.0, 0.95), rows.map { it.opening })
-        assertEquals(listOf(22, 27, 31, 35, 40, 44), rows.map { it.obstacleCount })
+        assertEquals(listOf(18, 24, 31, 35, 40, 44), rows.map { it.obstacleCount })
+        assertEquals(listOf(2.1, 1.9, 1.5, 1.5, 1.5, 1.5), rows.map { it.leadIn })
+        assertEquals(listOf(1.8, 1.6, 1.2, 1.2, 1.2, 1.2), rows.map { it.startClearTime })
         assertEquals(listOf(0.5, 0.65, 0.75, 0.85, 0.92, 1.0), rows.map { it.lineRockChance })
         assertEquals(listOf(0.45, 0.5, 0.55, 0.6, 0.65, 0.7), rows.map { it.lineRockAt })
         assertEquals(listOf(0.2, 0.35, 0.5, 0.65, 0.8, 0.95), rows.map { it.guardChance })
@@ -65,7 +67,7 @@ class SkiTest {
             // Alternating gates are always reachable: the widest swing fits the shortest gap.
             assertTrue(p.offset.start + p.offset.endInclusive <= SkiTuning.REACH_FRACTION * SkiTuning.MAX_LATERAL_SPEED * p.gapTime.start)
             // The longest course still finishes within the reward minus 3 seconds.
-            val longest = SkiTuning.LEAD_IN + (p.gateCount - 1) * p.gapTime.endInclusive + SkiTuning.FINISH_TAIL
+            val longest = p.leadIn + (p.gateCount - 1) * p.gapTime.endInclusive + SkiTuning.FINISH_TAIL
             assertTrue(longest <= reward - 3 + 1e-9, "longest $longest")
         }
         for ((a, b) in rows.zipWithNext()) {
@@ -87,7 +89,7 @@ class SkiTest {
                 val course = puzzle(seed, difficulty)
                 assertEquals(p.speed, course.speed)
                 assertEquals(p.gateCount, course.gates.size)
-                assertTrue(abs(course.gates[0].y - p.speed * SkiTuning.LEAD_IN) < 1e-9)
+                assertTrue(abs(course.gates[0].y - p.speed * p.leadIn) < 1e-9)
                 assertTrue(abs(course.finishY - (course.gates.last().y + p.speed * SkiTuning.FINISH_TAIL)) < 1e-9)
                 assertTrue(course.duration >= 4 && course.duration <= reward - 3 + 1e-9, "duration ${course.duration} seed $seed")
                 for ((a, b) in course.gates.zipWithNext()) {
@@ -246,7 +248,7 @@ class SkiTest {
     @Test fun roundLengthIsReasonable() {
         for (tier in Tier.entries) {
             val average = (0L until 200L).sumOf { puzzle(it, tier.difficulty).duration } / 200
-            assertTrue(average in 4.5..6.5, "tier ${tier.rawValue} average $average")
+            assertTrue(average in 4.5..7.0, "tier ${tier.rawValue} average $average")
         }
     }
 

@@ -100,6 +100,10 @@ class IslandGolfModel(val puzzle: IslandGolfPuzzle) {
             return quality(shot.rest, shot.holed, puzzle)
         }
 
+    /** This puzzle's swing meter timings. */
+    val backswingTime: Double get() = BACKSWING_DURATION * puzzle.meterSlowdown
+    val downswingTime: Double get() = DOWNSWING_DURATION * puzzle.meterSlowdown
+
     /** A mishit only dribbles, so it doesn't hang in the air as long. */
     val flightDuration: Double get() = if (shot?.whiff == true) 0.5 else FLIGHT_DURATION
 
@@ -154,7 +158,7 @@ class IslandGolfModel(val puzzle: IslandGolfPuzzle) {
         when (phase) {
             Phase.AIMING -> Unit
             Phase.BACKSWING -> {
-                marker += (if (backswingGoingLeft) -1 else 1) * SWEET_SPOT / BACKSWING_DURATION * dt
+                marker += (if (backswingGoingLeft) -1 else 1) * SWEET_SPOT / backswingTime * dt
                 if (marker <= 0) {
                     marker = 0.0
                     backswingGoingLeft = false
@@ -165,7 +169,7 @@ class IslandGolfModel(val puzzle: IslandGolfPuzzle) {
                 }
             }
             Phase.DOWNSWING -> {
-                marker += dt / DOWNSWING_DURATION
+                marker += dt / downswingTime
                 if (marker >= 1) {
                     marker = 1.0
                     launch(whiff(aim))
@@ -237,6 +241,10 @@ class IslandGolfModel(val puzzle: IslandGolfPuzzle) {
 
         /** Marker rest position across the meter (0 = far left, 1 = far right). */
         const val SWEET_SPOT = 0.75
+        /**
+         * Seconds the backswing takes from the sweet spot to the left edge, and the downswing across the
+         * whole meter, at full speed (tier 3 up; `IslandGolfPuzzle.meterSlowdown` slows it on the first tiers).
+         */
         const val BACKSWING_DURATION = 0.72
         const val DOWNSWING_DURATION = 0.57
 

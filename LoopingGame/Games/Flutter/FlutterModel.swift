@@ -11,8 +11,8 @@ struct FlutterModel {
     private(set) var time: Double = 0
     /// Height of the bird's centre above the floor.
     private(set) var y: Double = FlutterTuning.startY
-    /// Upward speed (negative when falling). The round opens with one free flap.
-    private(set) var vy: Double = FlutterTuning.flapVelocity
+    /// Upward speed (negative when falling). The round opens with one free flap, or a hover.
+    private(set) var vy: Double
     private(set) var flapCount = 0
     /// Gates cleared so far (also the index of the next gate).
     private(set) var passedGates = 0
@@ -27,7 +27,11 @@ struct FlutterModel {
 
     init(puzzle: FlutterPuzzle) {
         self.puzzle = puzzle
+        vy = puzzle.hover > 0 ? 0 : FlutterTuning.flapVelocity
     }
+
+    /// The bird is still holding its starting height: no flap yet and the hover hasn't run out.
+    var isHovering: Bool { flapCount == 0 && time < puzzle.hover }
 
     var scroll: Double { puzzle.speed * time }
     /// The bird's world x.
@@ -42,9 +46,12 @@ struct FlutterModel {
     mutating func step(dt: Double) {
         guard outcome == .playing, dt > 0 else { return }
         let tune = FlutterTuning.self
+        let hovering = isHovering
         time += dt
-        vy = max(vy - tune.gravity * dt, -tune.maxFallSpeed)
-        y += vy * dt
+        if !hovering {
+            vy = max(vy - tune.gravity * dt, -tune.maxFallSpeed)
+            y += vy * dt
+        }
 
         let r = tune.hitRadius
         if y - r <= 0 || y + r >= tune.viewHeight {

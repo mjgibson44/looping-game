@@ -20,11 +20,13 @@ enum FlutterTuning {
     static let flapVelocity = 5.4
     static let maxFallSpeed = 9.0
     static var flapRise: Double { flapVelocity * flapVelocity / (2 * gravity) }
-    /// The bird starts here and gets one free flap when the round starts.
+    /// The bird starts here and gets one free flap when the round starts (or, on the first tiers,
+    /// hovers here for a moment, see `FlutterPuzzle.hover`).
     static let startY = 3.4
 
     static let pipeWidth = 0.7
-    /// Seconds before the first gate's centre reaches the bird.
+    /// Seconds before the first gate's centre reaches the bird (from tier 3; the first tiers give
+    /// longer, see `FlutterGenerator.Params.leadIn`).
     static let leadIn = 1.4
     /// A gap's edges (including its movement) stay at least this far from the floor and ceiling.
     static let edgeMargin = 0.7
@@ -80,6 +82,9 @@ struct FlutterPuzzle: Equatable {
     let speed: Double
     let gates: [FlutterGate]
     let bonus: FlutterBonus?
+    /// Seconds the bird holds its starting height before gravity takes it, unless it flaps first
+    /// (0: it opens with a free flap instead). Gives a moment to get oriented on the first tiers.
+    var hover: Double = 0
 
     /// Seconds between the bird's back clearing gate `index - 1` (or the start, for 0) and its front
     /// reaching gate `index`.
@@ -114,6 +119,10 @@ enum FlutterGenerator {
         /// Every change is at least this share of `swing` (where the slope allows), so higher tiers
         /// keep making the bird climb and dive.
         var minSwing: Double
+        /// Seconds before the first gate's centre reaches the bird.
+        var leadIn: Double = FlutterTuning.leadIn
+        /// Seconds the bird hovers at the start until the first flap (`FlutterPuzzle.hover`).
+        var hover: Double = 0
     }
 
     /// Per-tier tuning. Edit these to tune the game.
@@ -121,8 +130,8 @@ enum FlutterGenerator {
     /// ┌──────┬───────┬───────┬──────┬─────────┬───────┬───────────┐
     /// │ Tier │ Speed │ Gates │ Gap  │ Spacing │ Swing │ Min swing │
     /// ├──────┼───────┼───────┼──────┼─────────┼───────┼───────────┤
-    /// │  1   │  3.6  │   5   │ 2.0  │   3.8   │  1.6  │   50%     │
-    /// │  2   │  3.9  │   6   │ 1.85 │   4.0   │  1.9  │   55%     │
+    /// │  1   │  3.4  │   5   │ 2.1  │   3.8   │  1.6  │   50%     │
+    /// │  2   │  3.8  │   5   │ 1.95 │   4.0   │  1.9  │   55%     │
     /// │  3   │  4.2  │   6   │ 1.72 │   4.2   │  2.2  │   60%     │
     /// │  4   │  4.5  │   6   │ 1.6  │   4.4   │  2.4  │   65%     │
     /// │  5   │  4.8  │   6   │ 1.5  │   4.5   │  2.6  │   70%     │
@@ -130,14 +139,18 @@ enum FlutterGenerator {
     /// └──────┴───────┴───────┴──────┴─────────┴───────┴───────────┘
     /// One flap rises about 0.8 and the bird is 0.44 across, so a gap under about 1.3 can't be
     /// flown through.
+    /// Tiers 1 and 2 also give time to get oriented: the bird hovers for 1 s (0.6 s) until the first
+    /// flap, and the first gate arrives after 2.1 s (1.8 s) instead of 1.4 s.
     /// Gaps never move. A swing is also capped by how far the bird can climb or drop between two
     /// gates, so wider spacing on high tiers leaves room for the bigger ones. The course scrolls
     /// at a fixed speed, so its length (at most the reward minus 3 s) is set by the gate count,
     /// spacing and speed.
     static func params(for tier: Tier) -> Params {
         tier.pick(
-            Params(speed: 3.6, gateCount: 5, gapHeight: 2.0, spacing: 3.8, swing: 1.6, minSwing: 0.5),
-            Params(speed: 3.9, gateCount: 6, gapHeight: 1.85, spacing: 4.0, swing: 1.9, minSwing: 0.55),
+            Params(speed: 3.4, gateCount: 5, gapHeight: 2.1, spacing: 3.8, swing: 1.6, minSwing: 0.5,
+                   leadIn: 2.1, hover: 1.0),
+            Params(speed: 3.8, gateCount: 5, gapHeight: 1.95, spacing: 4.0, swing: 1.9, minSwing: 0.55,
+                   leadIn: 1.8, hover: 0.6),
             Params(speed: 4.2, gateCount: 6, gapHeight: 1.72, spacing: 4.2, swing: 2.2, minSwing: 0.6),
             Params(speed: 4.5, gateCount: 6, gapHeight: 1.6, spacing: 4.4, swing: 2.4, minSwing: 0.65),
             Params(speed: 4.8, gateCount: 6, gapHeight: 1.5, spacing: 4.5, swing: 2.6, minSwing: 0.7),
@@ -165,7 +178,7 @@ enum FlutterGenerator {
         var previousAmplitude = 0.0
 
         for index in 0..<p.gateCount {
-            let x = tune.birdX + p.speed * tune.leadIn + Double(index) * p.spacing
+            let x = tune.birdX + p.speed * p.leadIn + Double(index) * p.spacing
             let amplitude = 0.0
             let phase = 0.0
             let low = tune.edgeMargin + p.gapHeight / 2 + amplitude
@@ -203,6 +216,6 @@ enum FlutterGenerator {
         let bonusGate = 1 + Int(rng.unit() * Double(p.gateCount - 1))
         let side = rng.chance(0.5) ? 1.0 : -1.0
         let bonus = FlutterBonus(gateIndex: bonusGate, offset: side * (p.gapHeight / 2 - tune.bonusInset))
-        return FlutterPuzzle(speed: p.speed, gates: gates, bonus: bonuses ? bonus : nil)
+        return FlutterPuzzle(speed: p.speed, gates: gates, bonus: bonuses ? bonus : nil, hover: p.hover)
     }
 }

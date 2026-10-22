@@ -55,13 +55,22 @@ struct LeaderboardView: View {
         .task(id: Board(mode: mode, scope: scope)) { await load() }
     }
 
+    /// A menu whose whole capsule opens it, not just the title in the middle.
     private var modePicker: some View {
-        Picker("Mode", selection: $mode) {
-            ForEach(RunMode.all) { Text($0.title).tag($0) }
+        Menu {
+            Picker("Mode", selection: $mode) {
+                ForEach(RunMode.all) { Text($0.title).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(mode.title)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .background(Capsule().fill(Theme.surfaceStrong))
+            .contentShape(Capsule())
         }
-        .pickerStyle(.menu)
-        .frame(maxWidth: .infinity)
-        .background(Capsule().fill(Theme.surfaceStrong))
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(.bar)

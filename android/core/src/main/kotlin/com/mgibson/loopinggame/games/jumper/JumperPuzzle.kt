@@ -63,7 +63,10 @@ object JumperTuning {
     /** Falling this far into a pit loses. */
     const val FALL_DEPTH = 0.3
 
-    /** Seconds before the first action is needed. */
+    /**
+     * Seconds before the first action is needed (from tier 3; the first tiers give longer, see
+     * `JumperGenerator.Params.leadIn`).
+     */
     const val LEAD_IN = 0.85
     /** Seconds after the last obstacle clears before the level counts as won. */
     const val FINISH_MARGIN = 0.2

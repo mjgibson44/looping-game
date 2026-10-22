@@ -61,6 +61,8 @@ object BaseballGenerator {
          * `BaseballModel.FOUL_WINDOW_FACTOR` times further off fouls the ball away.
          */
         val window: Double,
+        /** Extra windup on the first pitch, to get oriented. That pitch is always a fastball. */
+        val firstWindup: Double = 0.0,
     )
 
     const val STRIKES_ALLOWED = 3
@@ -68,12 +70,12 @@ object BaseballGenerator {
     const val CHANGEUP_FACTOR = 1.4
     val curveDrift = 0.06..0.12
 
-    /** Per-tier settings. Edit here to tune. */
+    /** Per-tier settings. Edit here to tune. Tiers 1 and 2 open with a slower windup and a fastball. */
     fun settings(tier: Tier): Settings =
-        //        hits  fastball      changeups  curves  window
+        //        hits  fastball      changeups  curves  window  first windup
         tier.pick(
-            Settings(1, 0.6..0.75, 0.0, 0.0, 0.05),
-            Settings(1, 0.52..0.66, 0.3, 0.0, 0.044),
+            Settings(1, 0.66..0.8, 0.0, 0.0, 0.055, 0.8),
+            Settings(1, 0.56..0.7, 0.25, 0.0, 0.047, 0.5),
             Settings(1, 0.46..0.6, 0.35, 0.3, 0.038),
             Settings(1, 0.4..0.52, 0.4, 0.4, 0.034),
             Settings(1, 0.38..0.49, 0.45, 0.45, 0.031),
@@ -85,7 +87,12 @@ object BaseballGenerator {
     fun make(difficulty: Double, rng: SeededRNG): BaseballPuzzle {
         val settings = settings(difficulty)
         val count = settings.hitsNeeded + STRIKES_ALLOWED - 1
-        val pitches = List(count) { pitch(settings, rng) }
+        val pitches = MutableList(count) { pitch(settings, rng) }
+        if (settings.firstWindup > 0) {
+            val first = pitches[0]
+            val travel = if (first.kind == BaseballPuzzle.Pitch.Kind.CHANGEUP) first.travel / CHANGEUP_FACTOR else first.travel
+            pitches[0] = BaseballPuzzle.Pitch(BaseballPuzzle.Pitch.Kind.FASTBALL, first.windup + settings.firstWindup, travel, 0.0)
+        }
         return BaseballPuzzle(pitches, settings.hitsNeeded, STRIKES_ALLOWED, settings.window)
     }
 

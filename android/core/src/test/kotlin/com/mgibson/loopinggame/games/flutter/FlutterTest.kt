@@ -118,9 +118,11 @@ class FlutterTest {
 
     @Test fun tierTableMatchesSpec() {
         val rows = Tier.entries.map { FlutterGenerator.params(it) }
-        assertEquals(listOf(3.6, 3.9, 4.2, 4.5, 4.8, 5.1), rows.map { it.speed })
-        assertEquals(listOf(5, 6, 6, 6, 6, 7), rows.map { it.gateCount })
-        assertEquals(listOf(2.0, 1.85, 1.72, 1.6, 1.5, 1.42), rows.map { it.gapHeight })
+        assertEquals(listOf(3.4, 3.8, 4.2, 4.5, 4.8, 5.1), rows.map { it.speed })
+        assertEquals(listOf(5, 5, 6, 6, 6, 7), rows.map { it.gateCount })
+        assertEquals(listOf(2.1, 1.95, 1.72, 1.6, 1.5, 1.42), rows.map { it.gapHeight })
+        assertEquals(listOf(2.1, 1.8, 1.4, 1.4, 1.4, 1.4), rows.map { it.leadIn })
+        assertEquals(listOf(1.0, 0.6, 0.0, 0.0, 0.0, 0.0), rows.map { it.hover })
         assertEquals(rows[0], FlutterGenerator.params(0.0))
         assertEquals(rows[5], FlutterGenerator.params(1.0))
         for ((a, b) in rows.zipWithNext()) {
@@ -145,7 +147,8 @@ class FlutterTest {
                 val course = puzzle(seed, tier)
                 assertEquals(p.speed, course.speed)
                 assertEquals(p.gateCount, course.gates.size)
-                assertTrue(abs(course.gates[0].x - (tune.BIRD_X + p.speed * tune.LEAD_IN)) < 1e-9)
+                assertTrue(abs(course.gates[0].x - (tune.BIRD_X + p.speed * p.leadIn)) < 1e-9)
+                assertEquals(p.hover, course.hover)
                 var previousY = tune.START_Y
                 var previousBob = 0.0
                 for ((index, gate) in course.gates.withIndex()) {
@@ -243,6 +246,22 @@ class FlutterTest {
     }
 
     // Model
+
+    @Test fun theBirdHoversUntilItsFirstFlapOrTheHoverRunsOut() {
+        val hovering = course().copy(hover = 1.0)
+        val model = FlutterModel(hovering)
+        assertEquals(0.0, model.vy, "no free flap when it hovers")
+        repeat((0.9 / dt).toInt()) { model.step(dt) }
+        assertTrue(model.isHovering && model.y == FlutterTuning.START_Y)
+        repeat((0.2 / dt).toInt()) { model.step(dt) }
+        assertTrue(!model.isHovering && model.y < FlutterTuning.START_Y, "falls once the hover runs out")
+
+        val flapped = FlutterModel(hovering)
+        flapped.step(0.2)
+        flapped.flap()
+        flapped.step(0.1)
+        assertTrue(!flapped.isHovering && flapped.y > FlutterTuning.START_Y, "a flap ends the hover")
+    }
 
     @Test fun flapSetsTheUpwardSpeedAndGravityPullsDown() {
         val model = FlutterModel(course())

@@ -48,6 +48,8 @@ enum BaseballGenerator {
         /// Timing window in seconds either side of perfect for a fair hit. Contact up to
         /// `BaseballModel.foulWindowFactor` times further off fouls the ball away.
         let window: Double
+        /// Extra windup on the first pitch, to get oriented. That pitch is always a fastball.
+        var firstWindup: Double = 0
     }
 
     static let strikesAllowed = 3
@@ -57,12 +59,14 @@ enum BaseballGenerator {
 
     // MARK: - Tuning table (one row per difficulty tier)
 
-    /// Per-tier settings. Edit here to tune.
+    /// Per-tier settings. Edit here to tune. Tiers 1 and 2 open with a slower windup and a fastball.
     static func settings(for tier: Tier) -> Settings {
         //               hits  fastball      changeups  curves  window
         tier.pick(
-            /* tier 1 */ Settings(hitsNeeded: 1, fastball: 0.6...0.75, changeupChance: 0, curveChance: 0, window: 0.05),
-            /* tier 2 */ Settings(hitsNeeded: 1, fastball: 0.52...0.66, changeupChance: 0.3, curveChance: 0, window: 0.044),
+            /* tier 1 */ Settings(hitsNeeded: 1, fastball: 0.66...0.8, changeupChance: 0, curveChance: 0, window: 0.055,
+                                  firstWindup: 0.8),
+            /* tier 2 */ Settings(hitsNeeded: 1, fastball: 0.56...0.7, changeupChance: 0.25, curveChance: 0, window: 0.047,
+                                  firstWindup: 0.5),
             /* tier 3 */ Settings(hitsNeeded: 1, fastball: 0.46...0.6, changeupChance: 0.35, curveChance: 0.3, window: 0.038),
             /* tier 4 */ Settings(hitsNeeded: 1, fastball: 0.4...0.52, changeupChance: 0.4, curveChance: 0.4, window: 0.034),
             /* tier 5 */ Settings(hitsNeeded: 1, fastball: 0.38...0.49, changeupChance: 0.45, curveChance: 0.45, window: 0.031),
@@ -77,7 +81,12 @@ enum BaseballGenerator {
     static func make(difficulty: Double, rng: inout SeededRNG) -> BaseballPuzzle {
         let settings = settings(difficulty: difficulty)
         let count = settings.hitsNeeded + strikesAllowed - 1
-        let pitches = (0..<count).map { _ in pitch(settings, rng: &rng) }
+        var pitches = (0..<count).map { _ in pitch(settings, rng: &rng) }
+        if settings.firstWindup > 0 {
+            let first = pitches[0]
+            let travel = first.kind == .changeup ? first.travel / changeupFactor : first.travel
+            pitches[0] = .init(kind: .fastball, windup: first.windup + settings.firstWindup, travel: travel, drift: 0)
+        }
         return BaseballPuzzle(
             pitches: pitches, hitsNeeded: settings.hitsNeeded, strikesAllowed: strikesAllowed, window: settings.window
         )

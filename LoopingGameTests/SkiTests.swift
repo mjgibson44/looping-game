@@ -34,10 +34,12 @@ struct SkiTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SkiGenerator.params(for: $0) }
-        #expect(rows.map(\.speed) == [5.2, 5.6, 6.0, 6.4, 6.8, 7.2])
+        #expect(rows.map(\.speed) == [4.9, 5.4, 6.0, 6.4, 6.8, 7.2])
         #expect(rows.map(\.gateCount) == [5, 5, 6, 6, 6, 6])
         #expect(rows.map(\.opening) == [1.25, 1.15, 1.1, 1.05, 1.0, 0.95])
-        #expect(rows.map(\.obstacleCount) == [22, 27, 31, 35, 40, 44])
+        #expect(rows.map(\.obstacleCount) == [18, 24, 31, 35, 40, 44])
+        #expect(rows.map(\.leadIn) == [2.1, 1.9, 1.5, 1.5, 1.5, 1.5])
+        #expect(rows.map(\.startClearTime) == [1.8, 1.6, 1.2, 1.2, 1.2, 1.2])
         #expect(rows.map(\.lineRockChance) == [0.5, 0.65, 0.75, 0.85, 0.92, 1.0])
         #expect(rows.map(\.lineRockAt) == [0.45, 0.5, 0.55, 0.6, 0.65, 0.7])
         #expect(rows.map(\.guardChance) == [0.2, 0.35, 0.5, 0.65, 0.8, 0.95])
@@ -50,7 +52,7 @@ struct SkiTests {
             #expect(p.offset.lowerBound + p.offset.upperBound
                     <= SkiTuning.reachFraction * SkiTuning.maxLateralSpeed * p.gapTime.lowerBound)
             // The longest course still finishes within the reward minus 3 seconds.
-            let longest = SkiTuning.leadIn + Double(p.gateCount - 1) * p.gapTime.upperBound + SkiTuning.finishTail
+            let longest = p.leadIn + Double(p.gateCount - 1) * p.gapTime.upperBound + SkiTuning.finishTail
             #expect(longest <= SkiGame.descriptor.reward - 3 + 1e-9, "longest \(longest)")
         }
         for (a, b) in zip(rows, rows.dropFirst()) {
@@ -73,7 +75,7 @@ struct SkiTests {
             let course = puzzle(seed: seed, difficulty: difficulty)
             #expect(course.speed == p.speed)
             #expect(course.gates.count == p.gateCount)
-            #expect(abs(course.gates[0].y - p.speed * tune.leadIn) < 1e-9)
+            #expect(abs(course.gates[0].y - p.speed * p.leadIn) < 1e-9)
             #expect(abs(course.finishY - (course.gates.last!.y + p.speed * tune.finishTail)) < 1e-9)
             #expect(course.duration >= 4 && course.duration <= SkiGame.descriptor.reward - 3 + 1e-9,
                     "duration \(course.duration) seed \(seed)")
@@ -245,7 +247,7 @@ struct SkiTests {
             for seed in UInt64(0)..<200 { total += puzzle(seed: seed, difficulty: tier.difficulty).duration }
             let average = total / 200
             print("Ski tier \(tier.rawValue) average course \(average)s")
-            #expect((4.5...6.5).contains(average), "tier \(tier.rawValue) average \(average)")
+            #expect((4.5...7.0).contains(average), "tier \(tier.rawValue) average \(average)")
         }
     }
 

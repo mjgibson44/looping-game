@@ -65,6 +65,8 @@ object BeatTapGenerator {
         val chordChance: Double,
         val lookAhead: Double,
         val hearts: Int,
+        /** Silence before the first tile starts falling. */
+        val leadIn: Double = LEAD_IN,
     )
 
     /** A tile spans this share of a beat, so tiles fill their rows of the grid with a small gap. */
@@ -74,7 +76,7 @@ object BeatTapGenerator {
     const val SONG_LENGTH = 6.5
     /** The view waits this long after the last note before reporting the win. */
     const val FINISH_DELAY = 0.4
-    /** Silence before the first note starts falling. */
+    /** Silence before the first note starts falling (from tier 3; the first tiers wait longer). */
     const val LEAD_IN = 0.3
     /**
      * Two notes in the same lane are at least this far apart, so a lane is never hammered. A row never
@@ -93,13 +95,14 @@ object BeatTapGenerator {
      * A row is `beat / lookAhead` of the lane tall (about a quarter); `lookAhead` is the time a tile
      * takes to cross the lanes. Both drop sharply at tier 3 (more tiles a second, and they scroll
      * faster), then ease up gently through tier 6. One heart everywhere: any miss (a stray tap or a tile
-     * let through) loses.
+     * let through) loses. Tiers 1 and 2 scroll slower and wait a little longer before the first tile, so
+     * there's a moment to see the lanes before the first tap is due (about 2 s in at tier 1).
      */
     fun settings(tier: Tier): Settings =
-        //        beat  chords  scroll  hearts
+        //        beat  chords  scroll  hearts  lead-in
         tier.pick(
-            Settings(0.24, 0.1, 1.0, 1),
-            Settings(0.22, 0.13, 0.92, 1),
+            Settings(0.27, 0.06, 1.2, 1, 0.6),
+            Settings(0.24, 0.1, 1.04, 1, 0.45),
             Settings(0.18, 0.16, 0.76, 1),
             Settings(0.175, 0.17, 0.74, 1),
             Settings(0.165, 0.18, 0.71, 1),
@@ -117,7 +120,7 @@ object BeatTapGenerator {
         val s = settings(difficulty)
         val tileLength = s.beat * TILE_FRACTION
         // The first tile starts just above the lanes; the last one leaves the bottom in time.
-        val firstTime = LEAD_IN + s.lookAhead + tileLength / 2
+        val firstTime = s.leadIn + s.lookAhead + tileLength / 2
         val lastTime = SONG_LENGTH - FINISH_DELAY - tileLength / 2
         val slotCount = floor((lastTime - firstTime) / s.beat).toInt() + 1
         val root = rng.nextInt(BeatTapScale.roots)

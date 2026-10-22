@@ -30,6 +30,7 @@ struct BeatTapTests {
 
     @Test func tierTableGetsHarder() {
         let rows = Tier.allCases.map { BeatTapGenerator.settings(for: $0) }
+        #expect(rows.map(\.leadIn) == [0.6, 0.45, 0.3, 0.3, 0.3, 0.3], "longer to get oriented on tiers 1 and 2")
         for (easier, harder) in zip(rows, rows.dropFirst()) {
             #expect(harder.beat < easier.beat)
             #expect(harder.lookAhead < easier.lookAhead)

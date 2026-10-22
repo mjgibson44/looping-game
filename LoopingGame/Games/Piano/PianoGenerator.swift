@@ -51,7 +51,7 @@ enum PianoGenerator {
     static func settings(for tier: Tier) -> Settings {
         //               keys  notes  seconds per note
         tier.pick(
-            /* tier 1 */ Settings(keys: 5, notes: 4, noteDuration: 0.55),
+            /* tier 1 */ Settings(keys: 5, notes: 5, noteDuration: 0.55),
             /* tier 2 */ Settings(keys: 6, notes: 5, noteDuration: 0.5),
             /* tier 3 */ Settings(keys: 7, notes: 6, noteDuration: 0.45),
             /* tier 4 */ Settings(keys: 7, notes: 7, noteDuration: 0.4),

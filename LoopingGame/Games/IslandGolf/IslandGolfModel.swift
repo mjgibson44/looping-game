@@ -38,6 +38,8 @@ struct IslandGolfModel {
 
     /// Marker rest position across the meter (0 = far left, 1 = far right).
     static let sweetSpot = 0.75
+    /// Seconds the backswing takes from the sweet spot to the left edge, and the downswing across
+    /// the whole meter, at full speed (tier 3 up; `IslandGolfPuzzle.meterSlowdown` slows it on the first tiers).
     static let backswingDuration = 0.72
     static let downswingDuration = 0.57
 
@@ -106,6 +108,10 @@ struct IslandGolfModel {
         return min(1, max(0, 1 - rest.distance(to: puzzle.pin) / edge))
     }
 
+    /// This puzzle's swing meter timings.
+    var backswingTime: Double { Self.backswingDuration * puzzle.meterSlowdown }
+    var downswingTime: Double { Self.downswingDuration * puzzle.meterSlowdown }
+
     /// A mishit only dribbles, so it doesn't hang in the air as long.
     var flightDuration: Double { shot?.whiff == true ? 0.5 : Self.flightDuration }
 
@@ -160,7 +166,7 @@ struct IslandGolfModel {
         case .aiming:
             break
         case .backswing:
-            marker += (backswingGoingLeft ? -1 : 1) * Self.sweetSpot / Self.backswingDuration * dt
+            marker += (backswingGoingLeft ? -1 : 1) * Self.sweetSpot / backswingTime * dt
             if marker <= 0 {
                 marker = 0
                 backswingGoingLeft = false
@@ -170,7 +176,7 @@ struct IslandGolfModel {
                 launch(Self.whiff(aim: aim))
             }
         case .downswing:
-            marker += dt / Self.downswingDuration
+            marker += dt / downswingTime
             if marker >= 1 {
                 marker = 1
                 launch(Self.whiff(aim: aim))

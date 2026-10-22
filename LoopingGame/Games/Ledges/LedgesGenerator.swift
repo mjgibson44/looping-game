@@ -9,16 +9,19 @@ struct LedgesPuzzle: Equatable {
     let levels: Int
     /// Seconds between edges: how long each column takes to scroll past.
     let columnTime: Double
+    /// Seconds on the first column before its edge arrives.
+    var leadIn: Double = LedgesTuning.leadIn
 
     /// Time at which the edge after column `index` reaches you.
-    func edgeTime(after index: Int) -> Double { LedgesTuning.leadIn + Double(index) * columnTime }
+    func edgeTime(after index: Int) -> Double { leadIn + Double(index) * columnTime }
 
     /// When the last edge has been crossed and the round is won.
     var finishTime: Double { edgeTime(after: heights.count - 2) + LedgesTuning.finishTail }
 }
 
 enum LedgesTuning {
-    /// Seconds on the first column before its edge arrives.
+    /// Seconds on the first column before its edge arrives (from tier 3; the first tiers give longer
+    /// to get oriented, see `LedgesGenerator.Settings.leadIn`).
     static let leadIn = 0.5
     /// Edges at the start where the next column is already level, so there's a moment to get ready.
     static let freeEdges = 2
@@ -38,16 +41,20 @@ enum LedgesGenerator {
         let maxStep: Int
         /// Chance the next column is the same height (leave it where it is).
         let sameChance: Double
+        /// Seconds on the first column before its edge arrives.
+        var leadIn: Double = LedgesTuning.leadIn
     }
 
     // MARK: - Tuning table (one row per difficulty tier)
 
     /// Per-tier settings. Edit here to tune. Every round ends within the reward minus 3 seconds.
+    /// The first two tiers start with a longer ride on the first column, so there's time to see what's
+    /// coming, and scroll a little slower.
     static func settings(for tier: Tier) -> Settings {
         //               levels  columns  seconds/column  max step  same
         tier.pick(
-            /* tier 1 */ Settings(levels: 5, columns: 9, columnTime: 0.6, maxStep: 2, sameChance: 0.15),
-            /* tier 2 */ Settings(levels: 5, columns: 10, columnTime: 0.56, maxStep: 2, sameChance: 0.15),
+            /* tier 1 */ Settings(levels: 5, columns: 8, columnTime: 0.66, maxStep: 2, sameChance: 0.15, leadIn: 1.3),
+            /* tier 2 */ Settings(levels: 5, columns: 9, columnTime: 0.58, maxStep: 2, sameChance: 0.15, leadIn: 1.0),
             /* tier 3 */ Settings(levels: 5, columns: 10, columnTime: 0.53, maxStep: 2, sameChance: 0.12),
             /* tier 4 */ Settings(levels: 6, columns: 11, columnTime: 0.5, maxStep: 2, sameChance: 0.12),
             /* tier 5 */ Settings(levels: 6, columns: 12, columnTime: 0.47, maxStep: 2, sameChance: 0.1),
@@ -73,6 +80,6 @@ enum LedgesGenerator {
             let options = (1...s.maxStep).flatMap { [previous - $0, previous + $0] }.filter { (0..<s.levels).contains($0) }
             heights.append(options[Int(rng.next() % UInt64(options.count))])
         }
-        return LedgesPuzzle(heights: heights, levels: s.levels, columnTime: s.columnTime)
+        return LedgesPuzzle(heights: heights, levels: s.levels, columnTime: s.columnTime, leadIn: s.leadIn)
     }
 }

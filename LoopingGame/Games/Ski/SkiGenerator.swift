@@ -23,16 +23,17 @@ enum SkiTuning {
     /// A gate counts when the skier's centre is at least this far inside the poles.
     static let passInset = 0.1
 
-    /// Seconds from the start to the first gate.
+    /// Seconds from the start to the first gate (from tier 3; the first tiers give longer, see
+    /// `SkiGenerator.Params.leadIn`).
     static let leadIn = 1.5
     /// Seconds from the last gate to the finish line.
     static let finishTail = 0.6
     /// No obstacles in the first stretch of course: this many seconds of skiing, so there's a
-    /// moment to get ready at any speed.
+    /// moment to get ready at any speed (from tier 3; see `SkiGenerator.Params.startClearTime`).
     static let startClearTime = 1.2
 
     /// Where obstacles may start (units down the course) at this tier's speed.
-    static func startClear(for p: SkiGenerator.Params) -> Double { p.speed * startClearTime }
+    static func startClear(for p: SkiGenerator.Params) -> Double { p.speed * p.startClearTime }
     /// Obstacles keep at least this far (edge to centre) from a gate's poles and the line between them,
     /// and from the finish line.
     static let gateClearance = 0.3
@@ -211,6 +212,9 @@ enum SkiGenerator {
         var guardChance: Double
         /// Most bonus diamonds on a course.
         var diamonds: Int
+        /// Seconds from the start to the first gate, and of clear slope before the first obstacle.
+        var leadIn: Double = SkiTuning.leadIn
+        var startClearTime: Double = SkiTuning.startClearTime
     }
 
     // MARK: - Tuning table (one row per difficulty tier)
@@ -228,16 +232,18 @@ enum SkiGenerator {
     /// - line: chance of a boulder on the straight line between two gates, and where along the gap
     /// - guard: chance of a rock just in front of each gate, beside the racing line
     /// - gems: most bonus diamonds
+    /// - lead: seconds to the first gate, and of clear slope at the start (longer on tiers 1 and 2,
+    ///   to get oriented)
     /// Every course is over within `maxDuration`.
     static func params(for tier: Tier) -> Params {
         //               speed  gates  open  gap           offset       obst  corridor  same  line@  guard  gems
         tier.pick(
-            /* tier 1 */ Params(speed: 5.2, gateCount: 5, opening: 1.25, gapTime: 0.95...1.05, offset: 0.8...1.3,
-                                obstacleCount: 22, corridorMargin: 0.32, sameSideChance: 0.1, lineRockChance: 0.5,
-                                lineRockAt: 0.45, guardChance: 0.2, diamonds: 1),
-            /* tier 2 */ Params(speed: 5.6, gateCount: 5, opening: 1.15, gapTime: 0.9...1.0, offset: 0.75...1.3,
-                                obstacleCount: 27, corridorMargin: 0.3, sameSideChance: 0.1, lineRockChance: 0.65,
-                                lineRockAt: 0.5, guardChance: 0.35, diamonds: 1),
+            /* tier 1 */ Params(speed: 4.9, gateCount: 5, opening: 1.25, gapTime: 0.95...1.05, offset: 0.8...1.3,
+                                obstacleCount: 18, corridorMargin: 0.32, sameSideChance: 0.1, lineRockChance: 0.5,
+                                lineRockAt: 0.45, guardChance: 0.2, diamonds: 1, leadIn: 2.1, startClearTime: 1.8),
+            /* tier 2 */ Params(speed: 5.4, gateCount: 5, opening: 1.15, gapTime: 0.9...1.0, offset: 0.75...1.3,
+                                obstacleCount: 24, corridorMargin: 0.3, sameSideChance: 0.1, lineRockChance: 0.65,
+                                lineRockAt: 0.5, guardChance: 0.35, diamonds: 1, leadIn: 1.9, startClearTime: 1.6),
             /* tier 3 */ Params(speed: 6.0, gateCount: 6, opening: 1.1, gapTime: 0.8...0.86, offset: 0.7...1.2,
                                 obstacleCount: 31, corridorMargin: 0.3, sameSideChance: 0.15, lineRockChance: 0.75,
                                 lineRockAt: 0.55, guardChance: 0.5, diamonds: 2),
@@ -258,7 +264,7 @@ enum SkiGenerator {
     }
 
     /// Every course is skied within this many seconds (the reward minus 3).
-    static let maxDuration = 6.0
+    static let maxDuration = 7.0
     static let placementAttempts = 60
     static let treeShare = 0.6
     /// Share of the non-blocker obstacles placed just outside the racing line's clear corridor.
@@ -285,14 +291,14 @@ enum SkiGenerator {
         var gates: [SkiGate] = []
         var side: Double = rng.chance(0.5) ? 1 : -1
         var previousOffset = 0.0
-        var y = p.speed * tune.leadIn
+        var y = p.speed * p.leadIn
         /// Per gap: whether to try a boulder on the straight line. Half of those gaps keep the same
         /// side, where the swing round a boulder always fits; on an alternating swing it only sometimes does.
         var rockGaps: [Bool] = []
         for index in 0..<p.gateCount {
             let upper: Double
             if index == 0 {
-                upper = min(p.offset.upperBound, maxLateral * tune.leadIn)
+                upper = min(p.offset.upperBound, maxLateral * p.leadIn)
             } else {
                 let gap = Double.lerp(p.gapTime.lowerBound, p.gapTime.upperBound, rng.unit())
                 y += p.speed * gap

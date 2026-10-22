@@ -33,11 +33,17 @@ object FlutterTuning {
     const val FLAP_VELOCITY = 5.4
     const val MAX_FALL_SPEED = 9.0
     val flapRise: Double get() = FLAP_VELOCITY * FLAP_VELOCITY / (2 * GRAVITY)
-    /** The bird starts here and gets one free flap when the round starts. */
+    /**
+     * The bird starts here and gets one free flap when the round starts (or, on the first tiers,
+     * hovers here for a moment, see [FlutterPuzzle.hover]).
+     */
     const val START_Y = 3.4
 
     const val PIPE_WIDTH = 0.7
-    /** Seconds before the first gate's centre reaches the bird. */
+    /**
+     * Seconds before the first gate's centre reaches the bird (from tier 3; the first tiers give
+     * longer, see [FlutterGenerator.Params.leadIn]).
+     */
     const val LEAD_IN = 1.4
     /** A gap's edges (including its movement) stay at least this far from the floor and ceiling. */
     const val EDGE_MARGIN = 0.7
@@ -95,6 +101,11 @@ data class FlutterPuzzle(
     val speed: Double,
     val gates: List<FlutterGate>,
     val bonus: FlutterBonus?,
+    /**
+     * Seconds the bird holds its starting height before gravity takes it, unless it flaps first
+     * (0: it opens with a free flap instead). Gives a moment to get oriented on the first tiers.
+     */
+    val hover: Double = 0.0,
 ) {
     /**
      * Seconds between the bird's back clearing gate `index - 1` (or the start, for 0) and its front
@@ -132,6 +143,10 @@ object FlutterGenerator {
          * making the bird climb and dive.
          */
         val minSwing: Double,
+        /** Seconds before the first gate's centre reaches the bird. */
+        val leadIn: Double = FlutterTuning.LEAD_IN,
+        /** Seconds the bird hovers at the start until the first flap ([FlutterPuzzle.hover]). */
+        val hover: Double = 0.0,
     )
 
     /**
@@ -139,8 +154,8 @@ object FlutterGenerator {
      *
      * | Tier | Speed | Gates | Gap  | Spacing | Swing | Min swing |
      * |------|-------|-------|------|---------|-------|-----------|
-     * |  1   |  3.6  |   5   | 2.0  |   3.8   |  1.6  |   50%     |
-     * |  2   |  3.9  |   6   | 1.85 |   4.0   |  1.9  |   55%     |
+     * |  1   |  3.4  |   5   | 2.1  |   3.8   |  1.6  |   50%     |
+     * |  2   |  3.8  |   5   | 1.95 |   4.0   |  1.9  |   55%     |
      * |  3   |  4.2  |   6   | 1.72 |   4.2   |  2.2  |   60%     |
      * |  4   |  4.5  |   6   | 1.6  |   4.4   |  2.4  |   65%     |
      * |  5   |  4.8  |   6   | 1.5  |   4.5   |  2.6  |   70%     |
@@ -150,11 +165,14 @@ object FlutterGenerator {
      * through. Gaps never move. A swing is also capped by how far the bird can climb or drop between two
      * gates, so wider spacing on high tiers leaves room for the bigger ones. The course scrolls at a
      * fixed speed, so its length (at most the reward minus 3 s) is set by the gate count, spacing and
-     * speed.
+     * speed. Tiers 1 and 2 also give time to get oriented: the bird hovers for 1 s (0.6 s) until the
+     * first flap, and the first gate arrives after 2.1 s (1.8 s) instead of 1.4 s.
      */
     fun params(tier: Tier): Params = tier.pick(
-        Params(speed = 3.6, gateCount = 5, gapHeight = 2.0, spacing = 3.8, swing = 1.6, minSwing = 0.5),
-        Params(speed = 3.9, gateCount = 6, gapHeight = 1.85, spacing = 4.0, swing = 1.9, minSwing = 0.55),
+        Params(speed = 3.4, gateCount = 5, gapHeight = 2.1, spacing = 3.8, swing = 1.6, minSwing = 0.5,
+            leadIn = 2.1, hover = 1.0),
+        Params(speed = 3.8, gateCount = 5, gapHeight = 1.95, spacing = 4.0, swing = 1.9, minSwing = 0.55,
+            leadIn = 1.8, hover = 0.6),
         Params(speed = 4.2, gateCount = 6, gapHeight = 1.72, spacing = 4.2, swing = 2.2, minSwing = 0.6),
         Params(speed = 4.5, gateCount = 6, gapHeight = 1.6, spacing = 4.4, swing = 2.4, minSwing = 0.65),
         Params(speed = 4.8, gateCount = 6, gapHeight = 1.5, spacing = 4.5, swing = 2.6, minSwing = 0.7),
@@ -181,7 +199,7 @@ object FlutterGenerator {
         var previousAmplitude = 0.0
 
         for (index in 0 until p.gateCount) {
-            val x = tune.BIRD_X + p.speed * tune.LEAD_IN + index * p.spacing
+            val x = tune.BIRD_X + p.speed * p.leadIn + index * p.spacing
             val amplitude = 0.0
             val phase = 0.0
             val low = tune.EDGE_MARGIN + p.gapHeight / 2 + amplitude
@@ -222,6 +240,6 @@ object FlutterGenerator {
         val bonusGate = 1 + (rng.unit() * (p.gateCount - 1)).toInt()
         val side = if (rng.chance(0.5)) 1.0 else -1.0
         val bonus = FlutterBonus(bonusGate, side * (p.gapHeight / 2 - tune.BONUS_INSET))
-        return FlutterPuzzle(p.speed, gates, if (bonuses) bonus else null)
+        return FlutterPuzzle(p.speed, gates, if (bonuses) bonus else null, p.hover)
     }
 }
