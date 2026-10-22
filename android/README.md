@@ -4,6 +4,9 @@ The Android version of Looping, written in Kotlin with Jetpack Compose. It plays
 with the same rules as the iOS app (see `../CLAUDE.md` for the game's design). Not included yet: Duel
 (the iOS version runs on Game Center) and online leaderboards. Best scores are kept on the device.
 
+New here? `GETTING_STARTED.md` walks through installing the tools, running the app on a phone and
+finding your way around the code.
+
 ## Layout
 
 | Folder | What | Built by |
