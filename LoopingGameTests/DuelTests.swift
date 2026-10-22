@@ -30,9 +30,9 @@ struct DuelRulesTests {
         // Pathfinder: half speed, half moves.
         let path = MiniGameRegistry.descriptor(for: .pathfinder)
         #expect(PointsScoring.points(for: .success, game: path, tier: .one, elapsed: 0, reported: 0) == 75)
-        #expect(!PointsScoring.games(in: .all).contains(.jumper))
-        #expect(!PointsScoring.games(in: .all).contains(.flashCount))
-        #expect(!PointsScoring.games(in: .all).contains(.ledges))
+        #expect(!PointsScoring.games.contains(.jumper))
+        #expect(!PointsScoring.games.contains(.flashCount))
+        #expect(!PointsScoring.games.contains(.ledges))
     }
 
     @Test func pointsTieGoesToTheQuickerThenReplays() {
@@ -52,17 +52,20 @@ struct DuelRulesTests {
 
     @Test func everySettingIsItsOwnGroup() {
         let groups = Set(DuelFormat.allCases.flatMap { format in
-            GamePack.allCases.flatMap { pack in
-                RunDifficulty.allCases.map { DuelSettings(format: format, pack: pack, difficulty: $0).playerGroup }
-            }
+            RunDifficulty.allCases.map { DuelSettings(format: format, difficulty: $0).playerGroup }
         })
-        #expect(groups.count == DuelFormat.allCases.count * GamePack.allCases.count * RunDifficulty.allCases.count)
+        #expect(groups.count == DuelFormat.allCases.count * RunDifficulty.allCases.count)
+    }
+
+    @Test func modesAreNamedTypeThenDifficulty() {
+        #expect(DuelSettings(format: .tugOfWar, difficulty: .expert).title == "Tug of War Expert")
+        #expect(DuelSettings().title == "Points Classic")
     }
 
     @Test func aSavedShowdownFallsBackToPoints() throws {
         let data = Data(#"{"format":"showdown","pack":"agility","difficulty":"expert"}"#.utf8)
         let settings = try JSONDecoder().decode(DuelSettings.self, from: data)
-        #expect(settings == DuelSettings(format: .points, pack: .agility, difficulty: .expert))
+        #expect(settings == DuelSettings(format: .points, difficulty: .expert))
     }
 }
 
@@ -102,9 +105,8 @@ private struct Duel {
 
 struct DuelSessionTests {
     @Test func tugOfWarWinsMoveTheSharedBank() {
-        let duel = Duel(DuelSettings(format: .tugOfWar, pack: .puzzle))
+        let duel = Duel(DuelSettings(format: .tugOfWar))
         #expect(duel.host.current?.id == duel.guest.current?.id)
-        #expect(duel.host.current?.id.pack == .puzzle)
         duel.startPlaying()
         var guestWins = 0
         while duel.guest.phase != .over, guestWins < 20 {
@@ -171,11 +173,11 @@ struct DuelSessionTests {
     }
 
     @Test func pointsRoundsAreTheSameGamesAndTheHigherTotalWins() {
-        let duel = Duel(DuelSettings(format: .points, pack: .agility))
+        let duel = Duel(DuelSettings(format: .points))
         #expect(duel.host.roundGames.count == PointsRules.gamesPerRound)
         #expect(duel.host.roundGames == duel.guest.roundGames)
         #expect(duel.host.gameSeed == duel.guest.gameSeed)
-        #expect(duel.host.roundGames.allSatisfy { PointsScoring.measure(for: $0) != nil && $0.pack == .agility })
+        #expect(duel.host.roundGames.allSatisfy { PointsScoring.measure(for: $0) != nil })
         #expect(duel.guest.context().rules.scored)
 
         playPointsRound(duel.guest, seconds: 3, quality: 0.9, link: duel)

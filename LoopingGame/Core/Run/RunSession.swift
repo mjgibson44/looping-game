@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 struct RunConfig {
-    /// Pack, style and difficulty.
+    /// Style and difficulty.
     var mode = RunMode.standard
     var startingTime: TimeInterval = 60
     /// The bank never holds more than this, so a strong start can't bank a cushion that lasts for
@@ -13,7 +13,7 @@ struct RunConfig {
     var readyDuration: TimeInterval = 0.8
     /// "Getting harder" splash shown when the tier goes up. The clock is paused.
     var tierUpDuration: TimeInterval = 2
-    /// Limits the run to these games (the debug `-pool` argument); nil plays the whole pack.
+    /// Limits the run to these games (the debug `-pool` argument); nil plays every game.
     var pool: [MiniGameID]?
     /// Every `streakBonusEvery` wins in a row adds a bonus. It stacks: the 10th win in a row adds
     /// twice `streakBonusSeconds`, the 15th three times, and so on.
@@ -29,8 +29,9 @@ struct RunConfig {
 
 extension RunConfig {
     /// The games the run draws from.
-    var games: [MiniGameID] { pool ?? mode.pack.games }
-    var usesRotation: Bool { recordsStats }
+    var games: [MiniGameID] { pool ?? MiniGameID.allCases }
+    /// A debug pool leaves the saved cycle alone.
+    var usesRotation: Bool { recordsStats && pool == nil }
 }
 
 /// One run: the time bank, the score, and which mini game is up.
@@ -113,7 +114,7 @@ final class RunSession {
     init(config: RunConfig = RunConfig(), seed: UInt64 = UInt64.random(in: .min ... .max)) {
         self.config = config
         var rng = SeededRNG(seed: seed)
-        var selector = config.usesRotation ? RotationStore.load(pool: config.games) : GameSelector(pool: config.games)
+        var selector = config.usesRotation ? RotationStore.load() : GameSelector(pool: config.games)
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
         roundSeed = rng.next()
         // The cycle is saved only when a game actually starts (see `advance`), so a session that's

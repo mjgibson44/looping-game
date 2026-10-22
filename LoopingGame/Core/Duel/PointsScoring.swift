@@ -30,10 +30,8 @@ enum PointsScoring {
         }
     }
 
-    /// The games a Points duel draws from in a pack.
-    static func games(in pack: GamePack) -> [MiniGameID] {
-        pack.games.filter { measure(for: $0) != nil }
-    }
+    /// The games a Points duel draws from.
+    static let games = MiniGameID.allCases.filter { measure(for: $0) != nil }
 
     /// Finishing within this share of the reward is full marks for speed.
     static let parShare = 0.35

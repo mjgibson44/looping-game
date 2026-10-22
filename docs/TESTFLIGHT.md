@@ -14,26 +14,18 @@ There are two ways to upload. Do the one-time setup first, then use either.
    - Primary language: English (U.S.)
    - Bundle ID: `com.mgibson.loopinggame`
    - SKU: anything, e.g. `looping-game`
-4. **Game Center leaderboards.** Every run mode (pack + style + difficulty) has its own board: 12 in all. (The 8 `infinite.*` boards are no longer used since the Infinite style was removed; hide or delete them.) For each row below, in the app record → **Services** (or Features) → Game Center → Leaderboards → **+** → Classic Leaderboard:
+4. **Game Center leaderboards.** Every run mode (difficulty + style) has its own board: 4 in all. (The 8 `infinite.*` boards are no longer used since the Infinite style was removed, nor are the 8 `puzzle.*` and `agility.*` boards since packs were removed; hide or delete them.) For each row below, in the app record → **Services** (or Features) → Game Center → Leaderboards → **+** → Classic Leaderboard:
    - Reference name and English localization name: the mode's name from the table, format "Integer"
-   - Leaderboard ID: from the table (must match `GameCenter.leaderboardID(for:)` in `LoopingGame/Core/Persistence/GameCenter.swift`). All Timed Classic keeps the board that existed before modes, so its scores carry over; rename it to "All Timed Classic". The IDs change whenever the scoring changes enough to reset stats; the older `com.mgibson.loopinggame.streak` board can be hidden or deleted.
+   - Leaderboard ID: from the table (must match `GameCenter.leaderboardID(for:)` in `LoopingGame/Core/Persistence/GameCenter.swift`). Classic Timed keeps the board that existed before modes, so its scores carry over. The other three keep the IDs they had as All-pack modes (hence the `all.` in them). The IDs change whenever the scoring changes enough to reset stats; the older `com.mgibson.loopinggame.streak` board can be hidden or deleted.
    - Score format: Integer, sort: High to Low, score range 0–1000
    - Add every board to a review submission (the leaderboard's page → Add for Review, which puts it in the Draft Submissions panel). Nothing is sent until that draft is submitted. A board stays "Prepare for Submission" until it's added, and Game Center won't serve it, even in the sandbox ("isn't set up"). Through the API, this is a `POST /v1/reviewSubmissionItems` linking the draft `reviewSubmissions` to the board's `gameCenterLeaderboardVersions`.
 
      | Name | Leaderboard ID |
      | --- | --- |
-     | All Timed Classic | `com.mgibson.loopinggame.streak.v3` |
-     | All Timed Expert | `com.mgibson.loopinggame.all.timed.expert` |
-     | All Lives Classic | `com.mgibson.loopinggame.all.lives.classic` |
-     | All Lives Expert | `com.mgibson.loopinggame.all.lives.expert` |
-     | Puzzle Timed Classic | `com.mgibson.loopinggame.puzzle.timed.classic` |
-     | Puzzle Timed Expert | `com.mgibson.loopinggame.puzzle.timed.expert` |
-     | Puzzle Lives Classic | `com.mgibson.loopinggame.puzzle.lives.classic` |
-     | Puzzle Lives Expert | `com.mgibson.loopinggame.puzzle.lives.expert` |
-     | Agility Timed Classic | `com.mgibson.loopinggame.agility.timed.classic` |
-     | Agility Timed Expert | `com.mgibson.loopinggame.agility.timed.expert` |
-     | Agility Lives Classic | `com.mgibson.loopinggame.agility.lives.classic` |
-     | Agility Lives Expert | `com.mgibson.loopinggame.agility.lives.expert` |
+     | Classic Timed | `com.mgibson.loopinggame.streak.v3` |
+     | Classic Lives | `com.mgibson.loopinggame.all.lives.classic` |
+     | Expert Timed | `com.mgibson.loopinggame.all.timed.expert` |
+     | Expert Lives | `com.mgibson.loopinggame.all.lives.expert` |
 
    Then turn Game Center on for the version under App Store → the version page → Game Center. Testers need to be signed in to Game Center (Settings → Game Center) to see it; in the sandbox the leaderboard works before review.
 5. **App Privacy.** In the app record → App Privacy, answer "No, we do not collect data from this app". The app only stores your best score and per-game stats on the device.

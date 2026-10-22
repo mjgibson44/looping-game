@@ -239,7 +239,7 @@ final class BotDuelConnection: BufferedDuelConnection {
 
     private func playTug() {
         task?.cancel()
-        let games = settings.pack.games
+        let games = MiniGameID.allCases
         task = Task { @MainActor in
             var elapsed = 0.0
             while !Task.isCancelled {

@@ -85,15 +85,12 @@ struct PracticeView: View {
                         Text("Every game is played at the lowest tier, then every game at the next tier, and so on.")
                     }
                 }
-                ForEach(GamePack.groups) { pack in
-                    let games = MiniGameRegistry.all.filter { $0.id.pack == pack }
-                    Section {
-                        ForEach(games) { game in
-                            gameRow(game)
-                        }
-                    } header: {
-                        packHeader(pack, games: games.map(\.id))
+                Section {
+                    ForEach(MiniGameRegistry.all) { game in
+                        gameRow(game)
                     }
+                } header: {
+                    gamesHeader
                 }
             }
             .navigationTitle("Practice")
@@ -177,12 +174,12 @@ struct PracticeView: View {
         }
     }
 
-    /// The pack's name; in "Several games" also how many of its games are ticked, and a button to
-    /// tick or clear them all.
-    private func packHeader(_ pack: GamePack, games: [MiniGameID]) -> some View {
+    /// In "Several games" also how many games are ticked, and a button to tick or clear them all.
+    private var gamesHeader: some View {
         HStack {
-            Label(pack.title, systemImage: pack.symbol)
+            Text("Games")
             if mode == .several {
+                let games = MiniGameID.allCases
                 let count = games.filter(picked.contains).count
                 if count > 0 {
                     Text("\(count) of \(games.count)")

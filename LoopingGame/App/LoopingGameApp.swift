@@ -57,7 +57,7 @@ struct RootView: View {
         #endif
     }
 
-    /// Debug builds accept `-duelBot points|tugOfWar` (and optionally `-pack`, `-difficulty`) to open straight
+    /// Debug builds accept `-duelBot points|tugOfWar` (and optionally `-difficulty`) to open straight
     /// into a duel against the bot.
     static var duelBotLaunch: DuelSettings? {
         #if DEBUG
@@ -67,7 +67,7 @@ struct RootView: View {
             return arguments[index + 1]
         }
         guard let format = value("-duelBot").flatMap(DuelFormat.init(rawValue:)) else { return nil }
-        return DuelSettings(format: format, pack: value("-pack").flatMap(GamePack.init(rawValue:)) ?? .all,
+        return DuelSettings(format: format,
                             difficulty: value("-difficulty").flatMap(RunDifficulty.init(rawValue:)) ?? .classic)
         #else
         return nil

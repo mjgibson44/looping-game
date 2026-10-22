@@ -1,42 +1,18 @@
 import SwiftUI
 
-/// Picks the style, pack and difficulty before a run. Starts on the last settings played.
+/// The Play menu: one button per run mode, each with its best score. The last mode played is
+/// filled in.
 struct RunSetupView: View {
     let onStart: (RunMode) -> Void
 
-    @State private var mode = RunModeStore.last
+    private let last = RunModeStore.last
     @State private var height: CGFloat = 480
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            setting("Style", selection: $mode.style)
-            setting("Pack", selection: $mode.pack)
-            setting("Difficulty", selection: $mode.difficulty)
-
-            HStack {
-                Text(mode.title)
-                    .font(.system(.headline, design: .rounded).weight(.heavy))
-                Spacer()
-                Label("Best \(HighScoreStore.best(for: mode))", systemImage: "flame.fill")
-                    .font(.system(.headline, design: .rounded).weight(.bold))
-                    .foregroundStyle(Theme.warning)
+        VStack(spacing: 12) {
+            ForEach(RunMode.all) { mode in
+                modeButton(mode)
             }
-            .padding(.top, 4)
-
-            Button {
-                RunModeStore.last = mode
-                onStart(mode)
-            } label: {
-                Label("Play", systemImage: "play.fill")
-                    .font(.system(.title2, design: .rounded).weight(.heavy))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 60)
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                            .fill(Theme.accent)
-                    )
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 24)
         .padding(.top, 28)
@@ -48,20 +24,33 @@ struct RunSetupView: View {
         .presentationBackground(Theme.background)
     }
 
-    private func setting<Option: CaseIterable & Identifiable & Hashable>(
-        _ title: String, selection: Binding<Option>
-    ) -> some View where Option.AllCases: RandomAccessCollection, Option: Titled {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.mutedInk)
-            Picker(title, selection: selection) {
-                ForEach(Option.allCases) { option in
-                    Text(option.title).tag(option)
-                }
+    private func modeButton(_ mode: RunMode) -> some View {
+        let isLast = mode == last
+        return Button {
+            RunModeStore.last = mode
+            onStart(mode)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: mode.style.symbol)
+                    .font(.title3.weight(.bold))
+                    .frame(width: 28)
+                Text(mode.title)
+                    .font(.system(.title3, design: .rounded).weight(.heavy))
+                Spacer()
+                Label("\(HighScoreStore.best(for: mode))", systemImage: "flame.fill")
+                    .font(.system(.headline, design: .rounded).weight(.bold).monospacedDigit())
+                    .foregroundStyle(isLast ? .white : Theme.warning)
             }
-            .pickerStyle(.segmented)
+            .foregroundStyle(isLast ? .white : Theme.ink)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                    .fill(isLast ? Theme.accent : Theme.surface)
+            )
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(mode.title), best \(HighScoreStore.best(for: mode))")
     }
 }
 
@@ -70,6 +59,5 @@ protocol Titled {
     var title: String { get }
 }
 
-extension GamePack: Titled {}
 extension RunStyle: Titled {}
 extension RunDifficulty: Titled {}
