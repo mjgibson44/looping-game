@@ -159,7 +159,7 @@ private struct SpaceshipTurnSlider: View {
     @State private var offset: CGFloat = 0
     @State private var lastX: CGFloat?
 
-    private let thumb: CGFloat = 44
+    private let thumb: CGFloat = 60
 
     var body: some View {
         GeometryReader { proxy in
@@ -185,7 +185,7 @@ private struct SpaceshipTurnSlider: View {
                     .fill(Theme.accent)
                     .overlay(
                         Image(systemName: "location.north.fill")
-                            .font(.system(size: 18, weight: .bold))
+                            .font(.system(size: 24, weight: .bold))
                             .foregroundStyle(.white)
                             .rotationEffect(.degrees(aim * 360))
                     )

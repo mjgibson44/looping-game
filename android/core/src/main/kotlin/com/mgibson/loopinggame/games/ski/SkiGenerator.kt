@@ -33,18 +33,21 @@ object SkiTuning {
     /** A gate counts when the skier's centre is at least this far inside the poles. */
     const val PASS_INSET = 0.1
 
-    /** Seconds from the start to the first gate. */
+    /**
+     * Seconds from the start to the first gate (from tier 3; the first tiers give longer, see
+     * `SkiGenerator.Params.leadIn`).
+     */
     const val LEAD_IN = 1.5
     /** Seconds from the last gate to the finish line. */
     const val FINISH_TAIL = 0.6
     /**
      * No obstacles in the first stretch of course: this many seconds of skiing, so there's a moment to get
-     * ready at any speed.
+     * ready at any speed (from tier 3; see `SkiGenerator.Params.startClearTime`).
      */
     const val START_CLEAR_TIME = 1.2
 
     /** Where obstacles may start (units down the course) at this tier's speed. */
-    fun startClear(p: SkiGenerator.Params): Double = p.speed * START_CLEAR_TIME
+    fun startClear(p: SkiGenerator.Params): Double = p.speed * p.startClearTime
     /**
      * Obstacles keep at least this far (edge to centre) from a gate's poles and the line between them, and
      * from the finish line.
@@ -210,6 +213,9 @@ object SkiGenerator {
         val guardChance: Double,
         /** Most bonus diamonds on a course. */
         val diamonds: Int,
+        /** Seconds from the start to the first gate, and of clear slope before the first obstacle. */
+        val leadIn: Double = SkiTuning.LEAD_IN,
+        val startClearTime: Double = SkiTuning.START_CLEAR_TIME,
     )
 
     /**
@@ -226,13 +232,15 @@ object SkiGenerator {
      * - line: chance of a boulder on the straight line between two gates, and where along the gap
      * - guard: chance of a rock just in front of each gate, beside the racing line
      * - gems: most bonus diamonds
+     * - lead: seconds to the first gate, and of clear slope at the start (longer on tiers 1 and 2, to get
+     *   oriented)
      * Every course is over within `MAX_DURATION`.
      */
     fun params(tier: Tier): Params =
-        //               speed  gates  open  gap           offset       obst  corridor  same  line@  guard  gems
+        //               speed  gates  open  gap           offset       obst  corridor  same  line@  guard  gems  lead
         tier.pick(
-            /* tier 1 */ Params(5.2, 5, 1.25, 0.95..1.05, 0.8..1.3, 22, 0.32, 0.1, 0.5, 0.45, 0.2, 1),
-            /* tier 2 */ Params(5.6, 5, 1.15, 0.9..1.0, 0.75..1.3, 27, 0.3, 0.1, 0.65, 0.5, 0.35, 1),
+            /* tier 1 */ Params(4.9, 5, 1.25, 0.95..1.05, 0.8..1.3, 18, 0.32, 0.1, 0.5, 0.45, 0.2, 1, 2.1, 1.8),
+            /* tier 2 */ Params(5.4, 5, 1.15, 0.9..1.0, 0.75..1.3, 24, 0.3, 0.1, 0.65, 0.5, 0.35, 1, 1.9, 1.6),
             /* tier 3 */ Params(6.0, 6, 1.1, 0.8..0.86, 0.7..1.2, 31, 0.3, 0.15, 0.75, 0.55, 0.5, 2),
             /* tier 4 */ Params(6.4, 6, 1.05, 0.78..0.85, 0.65..1.2, 35, 0.28, 0.15, 0.85, 0.6, 0.65, 2),
             /* tier 5 */ Params(6.8, 6, 1.0, 0.76..0.84, 0.6..1.2, 40, 0.27, 0.2, 0.92, 0.65, 0.8, 2),
@@ -242,7 +250,7 @@ object SkiGenerator {
     fun params(difficulty: Double): Params = params(Tier.of(difficulty))
 
     /** Every course is skied within this many seconds (the reward minus 3). */
-    const val MAX_DURATION = 6.0
+    const val MAX_DURATION = 7.0
     const val PLACEMENT_ATTEMPTS = 60
     const val TREE_SHARE = 0.6
     /** Share of the non-blocker obstacles placed just outside the racing line's clear corridor. */
@@ -270,14 +278,14 @@ object SkiGenerator {
         val gates = mutableListOf<SkiGate>()
         var side = if (rng.chance(0.5)) 1.0 else -1.0
         var previousOffset = 0.0
-        var y = p.speed * SkiTuning.LEAD_IN
+        var y = p.speed * p.leadIn
         // Per gap: whether to try a boulder on the straight line. Half of those gaps keep the same side,
         // where the swing round a boulder always fits; on an alternating swing it only sometimes does.
         val rockGaps = mutableListOf<Boolean>()
         for (index in 0 until p.gateCount) {
             val upper: Double
             if (index == 0) {
-                upper = min(p.offset.endInclusive, maxLateral * SkiTuning.LEAD_IN)
+                upper = min(p.offset.endInclusive, maxLateral * p.leadIn)
             } else {
                 val gap = lerpIn(p.gapTime, rng.unit())
                 y += p.speed * gap

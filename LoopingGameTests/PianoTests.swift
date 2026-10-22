@@ -37,7 +37,7 @@ struct PianoTests {
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { PianoGenerator.settings(for: $0) }
         #expect(rows.map(\.keys) == [5, 6, 7, 7, 7, 7])
-        #expect(rows.map(\.notes) == [4, 5, 6, 7, 8, 9])
+        #expect(rows.map(\.notes) == [5, 5, 6, 7, 8, 9])
         #expect(rows.map(\.noteDuration) == [0.55, 0.5, 0.45, 0.4, 0.37, 0.34])
         for row in rows {
             #expect(row.keys <= Sound.noteCount)

@@ -271,8 +271,17 @@ class IslandGolfTest {
         // Everything after the aim taps runs on its own clock: the longest backswing (out to the left edge
         // and back to the sweet spot), the downswing, the flight, the roll and the pause.
         val m = IslandGolfModel
-        val longest = m.BACKSWING_DURATION * 2 + m.DOWNSWING_DURATION + m.FLIGHT_DURATION + m.ROLL_DURATION + m.RESULT_PAUSE
-        assertTrue(longest <= MiniGameRegistry.info(MiniGameID.ISLAND_GOLF).reward - 3)
+        for (tier in Tier.entries) {
+            val model = IslandGolfModel(IslandGolfGenerator.make(tier, SeededRNG(1)))
+            val longest = model.backswingTime * 2 + model.downswingTime + m.FLIGHT_DURATION + m.ROLL_DURATION + m.RESULT_PAUSE
+            assertTrue(longest <= MiniGameRegistry.info(MiniGameID.ISLAND_GOLF).reward - 3, "tier ${tier.rawValue}: ${longest}s")
+        }
+    }
+
+    @Test fun theMeterIsSlowerOnTheFirstTiers() {
+        val meters = Tier.entries.map { IslandGolfGenerator.settings(it).meter }
+        assertTrue(meters[0] > meters[1] && meters[1] > meters[2])
+        assertTrue(meters.drop(2).all { it == 1.0 })
     }
 
     // Scored

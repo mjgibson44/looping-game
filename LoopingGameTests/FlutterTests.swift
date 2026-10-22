@@ -90,9 +90,11 @@ struct FlutterTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { FlutterGenerator.params(for: $0) }
-        #expect(rows.map(\.speed) == [3.6, 3.9, 4.2, 4.5, 4.8, 5.1])
-        #expect(rows.map(\.gateCount) == [5, 6, 6, 6, 6, 7])
-        #expect(rows.map(\.gapHeight) == [2.0, 1.85, 1.72, 1.6, 1.5, 1.42])
+        #expect(rows.map(\.speed) == [3.4, 3.8, 4.2, 4.5, 4.8, 5.1])
+        #expect(rows.map(\.gateCount) == [5, 5, 6, 6, 6, 7])
+        #expect(rows.map(\.gapHeight) == [2.1, 1.95, 1.72, 1.6, 1.5, 1.42])
+        #expect(rows.map(\.leadIn) == [2.1, 1.8, 1.4, 1.4, 1.4, 1.4])
+        #expect(rows.map(\.hover) == [1.0, 0.6, 0, 0, 0, 0])
         #expect(FlutterGenerator.params(difficulty: 0) == rows[0])
         #expect(FlutterGenerator.params(difficulty: 1) == rows[5])
         for (a, b) in zip(rows, rows.dropFirst()) {
@@ -117,7 +119,8 @@ struct FlutterTests {
             let course = puzzle(seed: seed, tier: tier)
             #expect(course.speed == p.speed)
             #expect(course.gates.count == p.gateCount)
-            #expect(abs(course.gates[0].x - (tune.birdX + p.speed * tune.leadIn)) < 1e-9)
+            #expect(abs(course.gates[0].x - (tune.birdX + p.speed * p.leadIn)) < 1e-9)
+            #expect(course.hover == p.hover)
             var previousY = tune.startY
             var previousBob = 0.0
             for (index, gate) in course.gates.enumerated() {
@@ -213,6 +216,23 @@ struct FlutterTests {
         // A long fall is capped.
         for _ in 0..<40 { model.step(dt: Self.dt) }
         #expect(model.vy >= -FlutterTuning.maxFallSpeed)
+    }
+
+    @Test func theBirdHoversUntilItsFirstFlapOrTheHoverRunsOut() {
+        let base = course()
+        let hovering = FlutterPuzzle(speed: base.speed, gates: base.gates, bonus: nil, hover: 1)
+        var model = FlutterModel(puzzle: hovering)
+        #expect(model.vy == 0, "no free flap when it hovers")
+        for _ in 0..<Int(0.9 / Self.dt) { model.step(dt: Self.dt) }
+        #expect(model.isHovering && model.y == FlutterTuning.startY)
+        for _ in 0..<Int(0.2 / Self.dt) { model.step(dt: Self.dt) }
+        #expect(!model.isHovering && model.y < FlutterTuning.startY, "falls once the hover runs out")
+
+        var flapped = FlutterModel(puzzle: hovering)
+        flapped.step(dt: 0.2)
+        flapped.flap()
+        flapped.step(dt: 0.1)
+        #expect(!flapped.isHovering && flapped.y > FlutterTuning.startY, "a flap ends the hover")
     }
 
     @Test func holdingTheGapCentrePassesTheGate() {

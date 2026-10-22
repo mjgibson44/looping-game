@@ -26,16 +26,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 /**
  * A horizontal slider that steers something left and right. The thumb follows the finger and stays
- * where it's left. `value` is 0 (left) ... 1 (right).
+ * where it's left. `value` is 0 (left) ... 1 (right). `thumb` is the thumb's diameter.
  */
 @Composable
-fun SteerSlider(value: Double, modifier: Modifier = Modifier, symbol: ImageVector = Icons.Filled.SwapHoriz, onSteer: (Double) -> Unit) {
-    val thumb = 48.dp
+fun SteerSlider(
+    value: Double,
+    modifier: Modifier = Modifier,
+    symbol: ImageVector = Icons.Filled.SwapHoriz,
+    thumb: Dp = 48.dp,
+    onSteer: (Double) -> Unit,
+) {
     val steer by rememberUpdatedState(onSteer)
     val currentValue by rememberUpdatedState(value)
     BoxWithConstraints(modifier.fillMaxWidth().height(thumb + 8.dp)) {
@@ -87,7 +93,7 @@ fun SteerSlider(value: Double, modifier: Modifier = Modifier, symbol: ImageVecto
                     .background(Theme.accent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(symbol, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(symbol, null, tint = Color.White, modifier = Modifier.size(thumb / 2))
             }
         }
     }

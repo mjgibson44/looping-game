@@ -123,17 +123,21 @@ enum SpaceshipDefenseGenerator {
         let baseGap: Double
         /// Asteroid collision radius.
         let radius: Double
+        /// Extra seconds the first asteroid takes to drift in, to get oriented: it appears at once
+        /// but moves slower, and every later one comes this much later.
+        var grace: Double = 0
     }
 
     // MARK: - Tuning table (one row per difficulty tier)
 
     /// Per-tier settings. Edit here to tune. A round lasts about 0.75s per asteroid for a quick
-    /// defender, so the counts stay low enough to finish inside the reward less 3s.
+    /// defender, so the counts stay low enough to finish inside the reward less 3s. Tiers 1 and 2
+    /// open with a slow first asteroid (`grace`).
     static func settings(for tier: Tier) -> Settings {
         //               asteroids  speed  base gap  radius
         tier.pick(
-            /* tier 1 */ Settings(count: 7, speed: 0.45, baseGap: 0.5, radius: 0.078),
-            /* tier 2 */ Settings(count: 8, speed: 0.52, baseGap: 0.45, radius: 0.072),
+            /* tier 1 */ Settings(count: 7, speed: 0.42, baseGap: 0.55, radius: 0.078, grace: 1.2),
+            /* tier 2 */ Settings(count: 8, speed: 0.49, baseGap: 0.48, radius: 0.072, grace: 0.8),
             /* tier 3 */ Settings(count: 9, speed: 0.6, baseGap: 0.4, radius: 0.066),
             /* tier 4 */ Settings(count: 10, speed: 0.68, baseGap: 0.35, radius: 0.06),
             /* tier 5 */ Settings(count: 10, speed: 0.75, baseGap: 0.32, radius: 0.056),
@@ -178,6 +182,19 @@ enum SpaceshipDefenseGenerator {
             let spin = (rng.chance(0.5) ? 1.0 : -1.0) * (0.4 + 0.8 * rng.unit())
             spawns.append(.init(time: time, aim: aim, speed: speed, radius: radius, shape: shape, spin: spin))
             previousAim = aim
+        }
+
+        // The grace period: the first asteroid drifts in slower and lands `grace` later, and the
+        // rest keep their spacing behind it.
+        if settings.grace > 0, let first = spawns.first {
+            let travel = SpaceshipDefensePuzzle.travelDistance(radius: radius)
+            let slow = travel / (travel / speed + settings.grace)
+            spawns = spawns.enumerated().map { index, spawn in
+                index == 0
+                    ? .init(time: first.time, aim: first.aim, speed: slow, radius: radius, shape: first.shape, spin: first.spin)
+                    : .init(time: spawn.time + settings.grace, aim: spawn.aim, speed: speed, radius: radius,
+                            shape: spawn.shape, spin: spawn.spin)
+            }
         }
 
         // One bonus rock per round, early enough that there's time to go for it.

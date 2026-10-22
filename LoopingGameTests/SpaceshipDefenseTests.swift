@@ -20,13 +20,26 @@ struct SpaceshipDefenseTests {
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SpaceshipDefenseGenerator.settings(for: $0) }
         #expect(rows.map(\.count) == [7, 8, 9, 10, 10, 10])
-        #expect(rows.map(\.speed) == [0.45, 0.52, 0.6, 0.68, 0.75, 0.82])
-        #expect(rows.map(\.baseGap) == [0.5, 0.45, 0.4, 0.35, 0.32, 0.3])
+        #expect(rows.map(\.speed) == [0.42, 0.49, 0.6, 0.68, 0.75, 0.82])
+        #expect(rows.map(\.baseGap) == [0.55, 0.48, 0.4, 0.35, 0.32, 0.3])
+        #expect(rows.map(\.grace) == [1.2, 0.8, 0, 0, 0, 0])
         #expect(rows.map(\.radius) == [0.078, 0.072, 0.066, 0.06, 0.056, 0.052])
         for tier in Tier.allCases {
             let p = puzzle(seed: 1, difficulty: tier.difficulty)
             #expect(p.count == rows[tier.rawValue - 1].count)
-            #expect(p.spawns.allSatisfy { $0.speed == rows[tier.rawValue - 1].speed && $0.radius == rows[tier.rawValue - 1].radius })
+            #expect(p.spawns.dropFirst().allSatisfy { $0.speed == rows[tier.rawValue - 1].speed })
+            #expect(p.spawns.allSatisfy { $0.radius == rows[tier.rawValue - 1].radius })
+        }
+    }
+
+    @Test func theFirstAsteroidDriftsInSlowerOnTheFirstTiers() {
+        for tier in Tier.allCases {
+            let settings = SpaceshipDefenseGenerator.settings(for: tier)
+            let p = puzzle(seed: 3, difficulty: tier.difficulty)
+            let first = p.spawns[0]
+            let normalArrival = first.time + SpaceshipDefensePuzzle.travelDistance(radius: first.radius) / settings.speed
+            #expect(abs(p.arrivalTime(of: first) - (normalArrival + settings.grace)) < 1e-9, "tier \(tier.rawValue)")
+            #expect(first.time == SpaceshipDefenseGenerator.leadIn, "it shows up straight away")
         }
     }
 

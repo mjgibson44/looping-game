@@ -56,7 +56,7 @@ object PianoGenerator {
     fun settings(tier: Tier): Settings =
         //        keys  notes  seconds per note
         tier.pick(
-            Settings(5, 4, 0.55),
+            Settings(5, 5, 0.55),
             Settings(6, 5, 0.5),
             Settings(7, 6, 0.45),
             Settings(7, 7, 0.4),

@@ -29,6 +29,7 @@ struct LedgesTests {
 
     @Test func tierTableGetsHarder() {
         let rows = Tier.allCases.map { LedgesGenerator.settings(for: $0) }
+        #expect(rows.map(\.leadIn) == [1.3, 1.0, 0.5, 0.5, 0.5, 0.5], "longer to get oriented on tiers 1 and 2")
         for (easier, harder) in zip(rows, rows.dropFirst()) {
             #expect(harder.columnTime < easier.columnTime)
             #expect(harder.columns >= easier.columns)

@@ -55,6 +55,8 @@ enum BeatTapGenerator {
         let chordChance: Double
         let lookAhead: Double
         let hearts: Int
+        /// Silence before the first tile starts falling.
+        var leadIn: Double = BeatTapGenerator.leadIn
     }
 
     /// A tile spans this share of a beat, so tiles fill their rows of the grid with a small gap.
@@ -64,7 +66,7 @@ enum BeatTapGenerator {
     static let songLength: Double = 6.5
     /// The view waits this long after the last note before reporting the win.
     static let finishDelay: Double = 0.4
-    /// Silence before the first note starts falling.
+    /// Silence before the first note starts falling (from tier 3; the first tiers wait longer).
     static let leadIn: Double = 0.3
     /// Two notes in the same lane are at least this far apart, so a lane is never hammered. A row
     /// never reuses a lane of the row before, so this is two beats of the fastest tier.
@@ -81,10 +83,12 @@ enum BeatTapGenerator {
         // tile takes to cross the lanes. Both drop sharply at tier 3 (more tiles a second, and they
         // scroll faster), then ease up gently through tier 6.
         // One heart everywhere: any miss (a stray tap or a tile let through) loses.
+        // Tiers 1 and 2 scroll slower and wait a little longer before the first tile, so there's a
+        // moment to see the lanes before the first tap is due (about 2 s in at tier 1).
         //               beat  chords  scroll  hearts
         tier.pick(
-            /* tier 1 */ Settings(beat: 0.24, chordChance: 0.1, lookAhead: 1.0, hearts: 1),
-            /* tier 2 */ Settings(beat: 0.22, chordChance: 0.13, lookAhead: 0.92, hearts: 1),
+            /* tier 1 */ Settings(beat: 0.27, chordChance: 0.06, lookAhead: 1.2, hearts: 1, leadIn: 0.6),
+            /* tier 2 */ Settings(beat: 0.24, chordChance: 0.1, lookAhead: 1.04, hearts: 1, leadIn: 0.45),
             /* tier 3 */ Settings(beat: 0.18, chordChance: 0.16, lookAhead: 0.76, hearts: 1),
             /* tier 4 */ Settings(beat: 0.175, chordChance: 0.17, lookAhead: 0.74, hearts: 1),
             /* tier 5 */ Settings(beat: 0.165, chordChance: 0.18, lookAhead: 0.71, hearts: 1),
@@ -103,7 +107,7 @@ enum BeatTapGenerator {
         let s = settings(difficulty: difficulty)
         let tileLength = s.beat * tileFraction
         // The first tile starts just above the lanes; the last one leaves the bottom in time.
-        let firstTime = leadIn + s.lookAhead + tileLength / 2
+        let firstTime = s.leadIn + s.lookAhead + tileLength / 2
         let lastTime = songLength - finishDelay - tileLength / 2
         let slotCount = Int(((lastTime - firstTime) / s.beat).rounded(.down)) + 1
         let root = Int.random(in: BeatTapScale.roots, using: &rng)

@@ -21,6 +21,11 @@ final class GameCenter {
 
     private(set) var isAuthenticated = false
     private var didStart = false
+    /// Each mode's latest submission while it's on its way, so a board opened right after a run
+    /// waits for it instead of loading without the new score.
+    @ObservationIgnored private var pendingSubmits: [RunMode: Task<Void, Never>] = [:]
+    /// The highest score submitted to each mode's board since launch.
+    @ObservationIgnored private var submitted: [RunMode: Int] = [:]
 
     private init() {}
 
@@ -48,9 +53,13 @@ final class GameCenter {
     /// Reports a finished run's streak to its mode's board.
     func submit(score: Int, mode: RunMode) {
         guard isAuthenticated, score > 0 else { return }
-        GKLeaderboard.submitScore(
-            score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [Self.leaderboardID(for: mode)]
-        ) { @Sendable _ in }
+        submitted[mode] = max(submitted[mode] ?? 0, score)
+        let previous = pendingSubmits[mode]
+        let id = Self.leaderboardID(for: mode)
+        pendingSubmits[mode] = Task {
+            await previous?.value
+            try? await GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [id])
+        }
     }
 
     /// Asks Game Center to sign in again, which brings up its sign-in sheet if it allows it.
@@ -76,7 +85,21 @@ final class GameCenter {
     }
 
     /// The top 50 all-time streaks in a mode, plus the player's own entry.
+    /// Waits for a score just submitted to this mode first. Game Center can take a moment to show
+    /// a new score even after accepting it, so while the player's own entry is below what was
+    /// submitted it loads again a few times.
     func loadBoard(mode: RunMode, friendsOnly: Bool) async throws -> Board {
+        await pendingSubmits[mode]?.value
+        var board = try await fetchBoard(mode: mode, friendsOnly: friendsOnly)
+        for _ in 0..<3 {
+            guard let expected = submitted[mode], (board.localPlayer?.score ?? 0) < expected else { break }
+            try await Task.sleep(for: .seconds(1))
+            board = try await fetchBoard(mode: mode, friendsOnly: friendsOnly)
+        }
+        return board
+    }
+
+    private func fetchBoard(mode: RunMode, friendsOnly: Bool) async throws -> Board {
         let id = Self.leaderboardID(for: mode)
         let boards = try await GKLeaderboard.loadLeaderboards(IDs: [id])
         guard let board = boards.first else {

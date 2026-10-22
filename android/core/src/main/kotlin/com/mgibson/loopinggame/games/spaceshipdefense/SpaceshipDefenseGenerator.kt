@@ -136,16 +136,22 @@ object SpaceshipDefenseGenerator {
         val baseGap: Double,
         /** Asteroid collision radius. */
         val radius: Double,
+        /**
+         * Extra seconds the first asteroid takes to drift in, to get oriented: it appears at once but
+         * moves slower, and every later one comes this much later.
+         */
+        val grace: Double = 0.0,
     )
 
     /**
      * Per-tier settings. Edit here to tune. A round lasts about 0.75s per asteroid for a quick defender,
-     * so the counts stay low enough to finish inside the reward less 3s.
+     * so the counts stay low enough to finish inside the reward less 3s. Tiers 1 and 2 open with a slow
+     * first asteroid (`grace`).
      */
     fun settings(tier: Tier): Settings = tier.pick(
-        //       asteroids speed base gap radius
-        Settings(7, 0.45, 0.5, 0.078),
-        Settings(8, 0.52, 0.45, 0.072),
+        //       asteroids speed base gap radius grace
+        Settings(7, 0.42, 0.55, 0.078, 1.2),
+        Settings(8, 0.49, 0.48, 0.072, 0.8),
         Settings(9, 0.6, 0.4, 0.066),
         Settings(10, 0.68, 0.35, 0.06),
         Settings(10, 0.75, 0.32, 0.056),
@@ -183,6 +189,17 @@ object SpaceshipDefenseGenerator {
             val spin = (if (rng.chance(0.5)) 1.0 else -1.0) * (0.4 + 0.8 * rng.unit())
             spawns.add(SpaceshipDefensePuzzle.Spawn(time, aim, settings.speed, settings.radius, shape, spin))
             previousAim = aim
+        }
+
+        // The grace period: the first asteroid drifts in slower and lands `grace` later, and the rest
+        // keep their spacing behind it.
+        if (settings.grace > 0) {
+            val travel = SpaceshipDefensePuzzle.travelDistance(settings.radius)
+            val slow = travel / (travel / settings.speed + settings.grace)
+            for (index in spawns.indices) {
+                val spawn = spawns[index]
+                spawns[index] = if (index == 0) spawn.copy(speed = slow) else spawn.copy(time = spawn.time + settings.grace)
+            }
         }
 
         // One bonus rock per round, early enough that there's time to go for it.

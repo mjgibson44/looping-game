@@ -33,6 +33,9 @@ struct IslandGolfPuzzle: Equatable {
     /// Speed in mph and the compass heading it blows toward (0 = down the hole, 90 = right).
     let windSpeed: Double
     let windDirection: Double
+    /// The swing meter's marker takes this many times as long to cross (1 from tier 3; slower on
+    /// the first tiers).
+    var meterSlowdown: Double = 1
 
     /// The clubs on offer, longest first (carry yards from retro-golf's bag).
     static let bag: [Club] = [
@@ -106,20 +109,23 @@ enum IslandGolfGenerator {
         let wind: ClosedRange<Double>
         /// How far off straight-up the pin can sit (degrees), so the aim always needs a nudge.
         let pinAngle: ClosedRange<Double>
+        /// How many times slower the swing meter runs than `IslandGolfModel.backswingDuration` and
+        /// `downswingDuration`.
+        let meter: Double
     }
 
     // MARK: - Tuning table (one row per difficulty tier)
 
     /// Per-tier settings. Edit here to tune.
     static func settings(for tier: Tier) -> Settings {
-        //               distance     green  wind    pin angle
+        //               distance     green  wind    pin angle  meter
         tier.pick(
-            /* tier 1 */ Settings(distance: 95...125, greenRadius: 14, wind: 0...0, pinAngle: 3...8),
-            /* tier 2 */ Settings(distance: 110...145, greenRadius: 12.5, wind: 2...6, pinAngle: 3...9),
-            /* tier 3 */ Settings(distance: 125...160, greenRadius: 11, wind: 4...9, pinAngle: 3...10),
-            /* tier 4 */ Settings(distance: 140...175, greenRadius: 10, wind: 7...12, pinAngle: 3...10),
-            /* tier 5 */ Settings(distance: 150...180, greenRadius: 9.2, wind: 9...14, pinAngle: 3...11),
-            /* tier 6 */ Settings(distance: 155...182, greenRadius: 8.5, wind: 10...15, pinAngle: 3...12)
+            /* tier 1 */ Settings(distance: 95...125, greenRadius: 14, wind: 0...0, pinAngle: 3...8, meter: 1.2),
+            /* tier 2 */ Settings(distance: 110...145, greenRadius: 12.5, wind: 2...6, pinAngle: 3...9, meter: 1.1),
+            /* tier 3 */ Settings(distance: 125...160, greenRadius: 11, wind: 4...9, pinAngle: 3...10, meter: 1),
+            /* tier 4 */ Settings(distance: 140...175, greenRadius: 10, wind: 7...12, pinAngle: 3...10, meter: 1),
+            /* tier 5 */ Settings(distance: 150...180, greenRadius: 9.2, wind: 9...14, pinAngle: 3...11, meter: 1),
+            /* tier 6 */ Settings(distance: 155...182, greenRadius: 8.5, wind: 10...15, pinAngle: 3...12, meter: 1)
         )
     }
 
@@ -172,7 +178,7 @@ enum IslandGolfGenerator {
 
         return IslandGolfPuzzle(
             greenCenter: center, greenRadius: r, lobes: lobes, pin: pin, club: club(forDistance: effective),
-            windSpeed: windSpeed, windDirection: windDirection
+            windSpeed: windSpeed, windDirection: windDirection, meterSlowdown: settings.meter
         )
     }
 }

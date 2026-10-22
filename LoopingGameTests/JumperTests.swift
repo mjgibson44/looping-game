@@ -160,8 +160,9 @@ struct JumperTests {
         let rows = Tier.allCases.map { JumperGenerator.params(for: $0) }
         #expect(rows.map(\.speed) == [7.0, 7.6, 8.2, 8.8, 9.4, 10.0])
         #expect(rows.map(\.acceleration) == [0.2, 0.3, 0.4, 0.5, 0.6, 0.7])
-        #expect(rows.map(\.slack) == [0.14, 0.12, 0.10, 0.08, 0.07, 0.06])
-        #expect(rows.map(\.extraGap) == [0...0.12, 0...0.10, 0...0.08, 0...0.06, 0...0.05, 0...0.04])
+        #expect(rows.map(\.slack) == [0.16, 0.13, 0.10, 0.08, 0.07, 0.06])
+        #expect(rows.map(\.extraGap) == [0...0.15, 0...0.12, 0...0.08, 0...0.06, 0...0.05, 0...0.04])
+        #expect(rows.map(\.leadIn) == [1.6, 1.3, 0.85, 0.85, 0.85, 0.85])
         #expect(rows.map(\.wallHeight) == [0.55...0.75, 0.55...0.85, 0.6...0.95, 0.6...1.0, 0.65...1.05, 0.7...1.1])
         #expect(rows.map(\.ceilingChance) == [0.10, 0.15, 0.15, 0.20, 0.20, 0.25])
         #expect(rows.map(\.comboChance) == [0.30, 0.35, 0.40, 0.45, 0.50, 0.55])
@@ -267,7 +268,8 @@ struct JumperTests {
             }
             let average = Double(count) / Double(Self.seedCount)
             print("Jumper tier \(tier.rawValue): \(average) combos per level, \(triples) triples")
-            #expect(average >= 1.5, "tier \(tier.rawValue)")
+            // The first tiers have a longer lead-in, so a little less room for obstacles.
+            #expect(average >= (tier <= .two ? 1.4 : 1.5), "tier \(tier.rawValue)")
             #expect(tier >= .two ? triples > 10 : triples == 0)
             averages.append(average)
         }

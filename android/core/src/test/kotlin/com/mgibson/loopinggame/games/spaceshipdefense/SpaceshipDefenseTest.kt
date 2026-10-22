@@ -37,14 +37,27 @@ class SpaceshipDefenseTest {
     @Test fun tierTableMatchesSpec() {
         val rows = Tier.entries.map { SpaceshipDefenseGenerator.settings(it) }
         assertEquals(listOf(7, 8, 9, 10, 10, 10), rows.map { it.count })
-        assertEquals(listOf(0.45, 0.52, 0.6, 0.68, 0.75, 0.82), rows.map { it.speed })
-        assertEquals(listOf(0.5, 0.45, 0.4, 0.35, 0.32, 0.3), rows.map { it.baseGap })
+        assertEquals(listOf(0.42, 0.49, 0.6, 0.68, 0.75, 0.82), rows.map { it.speed })
+        assertEquals(listOf(0.55, 0.48, 0.4, 0.35, 0.32, 0.3), rows.map { it.baseGap })
+        assertEquals(listOf(1.2, 0.8, 0.0, 0.0, 0.0, 0.0), rows.map { it.grace })
         assertEquals(listOf(0.078, 0.072, 0.066, 0.06, 0.056, 0.052), rows.map { it.radius })
         for (tier in Tier.entries) {
             val p = puzzle(1, tier.difficulty)
             val row = rows[tier.rawValue - 1]
             assertEquals(row.count, p.count)
-            assertTrue(p.spawns.all { it.speed == row.speed && it.radius == row.radius })
+            assertTrue(p.spawns.drop(1).all { it.speed == row.speed })
+            assertTrue(p.spawns.all { it.radius == row.radius })
+        }
+    }
+
+    @Test fun theFirstAsteroidDriftsInSlowerOnTheFirstTiers() {
+        for (tier in Tier.entries) {
+            val settings = SpaceshipDefenseGenerator.settings(tier)
+            val p = puzzle(3, tier.difficulty)
+            val first = p.spawns[0]
+            val normalArrival = first.time + SpaceshipDefensePuzzle.travelDistance(first.radius) / settings.speed
+            assertTrue(abs(p.arrivalTime(first) - (normalArrival + settings.grace)) < 1e-9, "tier ${tier.rawValue}")
+            assertEquals(SpaceshipDefenseGenerator.LEAD_IN, first.time, "it shows up straight away")
         }
     }
 

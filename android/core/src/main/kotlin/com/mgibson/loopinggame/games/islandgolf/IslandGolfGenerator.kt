@@ -28,6 +28,8 @@ data class IslandGolfPuzzle(
     val windSpeed: Double,
     /** The compass heading the wind blows toward (0 = down the hole, 90 = right). */
     val windDirection: Double,
+    /** The swing meter's marker takes this many times as long to cross (1 from tier 3; slower on the first tiers). */
+    val meterSlowdown: Double = 1.0,
 ) {
     /** A bump on the green's outline: the radius is scaled by `1 + amplitude · sin(k·θ + phase)`. */
     data class Lobe(val k: Int, val amplitude: Double, val phase: Double)
@@ -120,17 +122,22 @@ object IslandGolfGenerator {
         val wind: ClosedFloatingPointRange<Double>,
         /** How far off straight-up the pin can sit (degrees), so the aim always needs a nudge. */
         val pinAngle: ClosedFloatingPointRange<Double>,
+        /**
+         * How many times slower the swing meter runs than `IslandGolfModel.BACKSWING_DURATION` and
+         * `DOWNSWING_DURATION`.
+         */
+        val meter: Double,
     )
 
     /** Per-tier settings. Edit here to tune. */
     fun settings(tier: Tier): Settings = tier.pick(
-        //       distance       green  wind       pin angle
-        Settings(95.0..125.0, 14.0, 0.0..0.0, 3.0..8.0),
-        Settings(110.0..145.0, 12.5, 2.0..6.0, 3.0..9.0),
-        Settings(125.0..160.0, 11.0, 4.0..9.0, 3.0..10.0),
-        Settings(140.0..175.0, 10.0, 7.0..12.0, 3.0..10.0),
-        Settings(150.0..180.0, 9.2, 9.0..14.0, 3.0..11.0),
-        Settings(155.0..182.0, 8.5, 10.0..15.0, 3.0..12.0),
+        //       distance       green  wind       pin angle  meter
+        Settings(95.0..125.0, 14.0, 0.0..0.0, 3.0..8.0, 1.2),
+        Settings(110.0..145.0, 12.5, 2.0..6.0, 3.0..9.0, 1.1),
+        Settings(125.0..160.0, 11.0, 4.0..9.0, 3.0..10.0, 1.0),
+        Settings(140.0..175.0, 10.0, 7.0..12.0, 3.0..10.0, 1.0),
+        Settings(150.0..180.0, 9.2, 9.0..14.0, 3.0..11.0, 1.0),
+        Settings(155.0..182.0, 8.5, 10.0..15.0, 3.0..12.0, 1.0),
     )
 
     fun settings(difficulty: Double): Settings = settings(Tier.of(difficulty))
@@ -180,6 +187,6 @@ object IslandGolfGenerator {
         val windDirection = rng.nextInt(0..7) * 45.0
         val effective = playsLike(distance, angle, windSpeed, windDirection)
 
-        return IslandGolfPuzzle(center, r, lobes, pin, club(effective), windSpeed, windDirection)
+        return IslandGolfPuzzle(center, r, lobes, pin, club(effective), windSpeed, windDirection, settings.meter)
     }
 }

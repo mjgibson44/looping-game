@@ -252,8 +252,18 @@ struct IslandGolfTests {
         // Everything after the aim taps runs on its own clock: the longest backswing (out to the
         // left edge and back to the sweet spot), the downswing, the flight, the roll and the pause.
         let m = IslandGolfModel.self
-        let longest = m.backswingDuration * 2 + m.downswingDuration + m.flightDuration + m.rollDuration + m.resultPause
-        #expect(longest <= IslandGolfGame.descriptor.reward - 3)
+        for tier in Tier.allCases {
+            var rng = SeededRNG(seed: 1)
+            let model = IslandGolfModel(puzzle: IslandGolfGenerator.make(tier: tier, rng: &rng))
+            let longest = model.backswingTime * 2 + model.downswingTime + m.flightDuration + m.rollDuration + m.resultPause
+            #expect(longest <= IslandGolfGame.descriptor.reward - 3, "tier \(tier.rawValue): \(longest)s")
+        }
+    }
+
+    @Test func theMeterIsSlowerOnTheFirstTiers() {
+        let meters = Tier.allCases.map { IslandGolfGenerator.settings(for: $0).meter }
+        #expect(meters[0] > meters[1] && meters[1] > meters[2])
+        #expect(meters.dropFirst(2).allSatisfy { $0 == 1 })
     }
 
     // MARK: - Scored
