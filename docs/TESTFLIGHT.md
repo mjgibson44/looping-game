@@ -14,7 +14,7 @@ There are two ways to upload. Do the one-time setup first, then use either.
    - Primary language: English (U.S.)
    - Bundle ID: `com.mgibson.loopinggame`
    - SKU: anything, e.g. `looping-game`
-4. **Game Center leaderboards.** Every run mode (pack + style + difficulty) has its own board, and so does each Infinite game: 20 in all. For each row below, in the app record → **Services** (or Features) → Game Center → Leaderboards → **+** → Classic Leaderboard:
+4. **Game Center leaderboards.** Every run mode (pack + style + difficulty) has its own board: 12 in all. (The 8 `infinite.*` boards are no longer used since the Infinite style was removed; hide or delete them.) For each row below, in the app record → **Services** (or Features) → Game Center → Leaderboards → **+** → Classic Leaderboard:
    - Reference name and English localization name: the mode's name from the table, format "Integer"
    - Leaderboard ID: from the table (must match `GameCenter.leaderboardID(for:)` in `LoopingGame/Core/Persistence/GameCenter.swift`). All Timed Classic keeps the board that existed before modes, so its scores carry over; rename it to "All Timed Classic". The IDs change whenever the scoring changes enough to reset stats; the older `com.mgibson.loopinggame.streak` board can be hidden or deleted.
    - Score format: Integer, sort: High to Low, score range 0–1000
@@ -34,14 +34,6 @@ There are two ways to upload. Do the one-time setup first, then use either.
      | Agility Timed Expert | `com.mgibson.loopinggame.agility.timed.expert` |
      | Agility Lives Classic | `com.mgibson.loopinggame.agility.lives.classic` |
      | Agility Lives Expert | `com.mgibson.loopinggame.agility.lives.expert` |
-     | Infinite Stacker | `com.mgibson.loopinggame.infinite.stacker` |
-     | Infinite Ice Cold Beer | `com.mgibson.loopinggame.infinite.iceColdBeer` |
-     | Infinite Baseball | `com.mgibson.loopinggame.infinite.baseball` |
-     | Infinite Island Golf | `com.mgibson.loopinggame.infinite.islandGolf` |
-     | Infinite Slalom | `com.mgibson.loopinggame.infinite.ski` |
-     | Infinite Spaceship Defense | `com.mgibson.loopinggame.infinite.spaceshipDefense` |
-     | Infinite Target Practice | `com.mgibson.loopinggame.infinite.targetPractice` |
-     | Infinite Jumper | `com.mgibson.loopinggame.infinite.jumper` |
 
    Then turn Game Center on for the version under App Store → the version page → Game Center. Testers need to be signed in to Game Center (Settings → Game Center) to see it; in the sandbox the leaderboard works before review.
 5. **App Privacy.** In the app record → App Privacy, answer "No, we do not collect data from this app". The app only stores your best score and per-game stats on the device.

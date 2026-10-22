@@ -17,8 +17,7 @@ struct GameOverView: View {
             VStack(spacing: 24) {
                 header
                 if mode.style == .timed { TimeBankChart(history: history) }
-                // Infinite is one long game, so there's no list of games to show.
-                ForEach(mode.style == .infinite ? [] : history.tiersPlayed) { tier in
+                ForEach(history.tiersPlayed) { tier in
                     TierRounds(tier: tier, rounds: history.rounds.filter { $0.tier == tier })
                 }
             }
@@ -68,9 +67,7 @@ struct GameOverView: View {
             Text(isNewBest ? "New best!" : "Best: \(HighScoreStore.best(for: mode))")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(isNewBest ? Theme.warning : Theme.mutedInk)
-            Text(mode.style == .infinite
-                 ? "Lasted \(Self.clock(history.playTime)), up to tier \(InfiniteRamp.tier(at: history.playTime).rawValue)"
-                 : "\(history.rounds.count) \(history.rounds.count == 1 ? "game" : "games") in \(Self.clock(history.playTime))")
+            Text("\(history.rounds.count) \(history.rounds.count == 1 ? "game" : "games") in \(Self.clock(history.playTime))")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mutedInk)
             if history.suddenDeathStart != nil {
@@ -86,7 +83,6 @@ struct GameOverView: View {
         switch mode.style {
         case .timed: "Time's up"
         case .lives: "Out of lives"
-        case .infinite: "Game over"
         }
     }
 

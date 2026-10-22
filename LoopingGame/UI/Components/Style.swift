@@ -47,6 +47,8 @@ extension MiniGameID {
         case .echo: "square.grid.2x2.fill"
         case .beatTap: "music.note"
         case .ledges: "stairs"
+        case .deer: "car.side.fill"
+        case .innerClock: "stopwatch.fill"
         }
     }
 

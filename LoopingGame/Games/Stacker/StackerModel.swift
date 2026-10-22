@@ -29,18 +29,10 @@ struct StackerModel {
     static let trimLifetime = 0.5
     /// Seconds awarded for stacking every row without trimming a single cell.
     static let perfectBonus = 3.0
-    /// Infinite: empty rows kept above the moving block once the tower nears the top of the board.
-    static let infiniteHeadroom = 3
-    /// Infinite: the block's width at the start. It stays this wide until a drop overhangs.
-    static let infiniteWidth = 3
 
     let puzzle: StackerPuzzle
-    /// Expert (Timed or Lives) and Infinite: the block doesn't bounce back, so carrying it past the far
-    /// edge loses.
+    /// Expert (Timed or Lives): the block doesn't bounce back, so carrying it past the far edge loses.
     let hardcore: Bool
-    /// Infinite: the block starts `infiniteWidth` cells wide and only narrows when a drop trims it, the
-    /// tower never ends and the pace follows `InfiniteRamp`.
-    let infinite: Bool
     /// Placed segments, index = row.
     private(set) var placed: [Segment] = []
     /// Continuous travel of the moving block in cells, between 0 and `columns - width`. It's only
@@ -56,16 +48,13 @@ struct StackerModel {
     private(set) var isPerfect = true
     /// Hardcore: the round was lost by carrying the block off the far edge.
     private(set) var ranOff = false
-    /// Play time stepped while playing, for the Infinite pace.
-    private(set) var elapsed: Double = 0
     /// Kept / dropped width of each drop that landed, in row order (the Points duel's measure).
     private(set) var keptShares: [Double] = []
 
     init(puzzle: StackerPuzzle, rules: MiniGameRules = .standard) {
         self.puzzle = puzzle
-        hardcore = rules.hardcore || rules.expert || rules.infinite
-        infinite = rules.infinite
-        let spawn = Self.spawn(row: 0, width: infinite ? Self.infiniteWidth : puzzle.scheduledWidth(row: 0), puzzle: puzzle)
+        hardcore = rules.hardcore || rules.expert
+        let spawn = Self.spawn(row: 0, width: puzzle.scheduledWidth(row: 0), puzzle: puzzle)
         position = Double(spawn.segment.left)
         width = spawn.segment.width
         direction = spawn.direction
@@ -74,24 +63,8 @@ struct StackerModel {
     /// Row the moving block is on.
     var row: Int { placed.count }
 
-    /// Infinite: rows stacked so far.
-    var score: Int { placed.count }
-
-    /// The lowest row on screen; the board shows `StackerPuzzle.rows` rows from here. Infinite scrolls
-    /// up once the tower nears the top, so the moving block stays `infiniteHeadroom` rows below it.
-    var visibleBottom: Int {
-        guard infinite else { return 0 }
-        return max(0, row - (StackerPuzzle.rows - 1 - Self.infiniteHeadroom))
-    }
-
-    /// Seconds per one-cell step right now. Infinite uses the base interval of the tier at the current
-    /// play time, with no per-row speedup, so tier 6's base pace is as fast as it gets.
-    var stepInterval: Double {
-        if infinite {
-            return StackerGenerator.tuning(for: InfiniteRamp.tier(at: elapsed)).baseStepInterval
-        }
-        return puzzle.stepInterval(row: row)
-    }
+    /// Seconds per one-cell step right now.
+    var stepInterval: Double { puzzle.stepInterval(row: row) }
 
     private var maxLeft: Double { Double(StackerPuzzle.columns - width) }
 
@@ -122,7 +95,6 @@ struct StackerModel {
         }
         guard outcome == .playing else { return }
         let cells = dt / stepInterval
-        elapsed += dt
         move(by: cells)
     }
 
@@ -185,12 +157,12 @@ struct StackerModel {
         }
         keptShares.append(Double(kept.width) / Double(dropped.width))
         placed.append(kept)
-        if !infinite, placed.count == StackerPuzzle.rows {
+        if placed.count == StackerPuzzle.rows {
             outcome = .won
             return result
         }
 
-        let nextWidth = infinite ? kept.width : min(puzzle.scheduledWidth(row: placed.count), kept.width)
+        let nextWidth = min(puzzle.scheduledWidth(row: placed.count), kept.width)
         let spawn = Self.spawn(row: placed.count, width: nextWidth, puzzle: puzzle)
         position = Double(spawn.segment.left)
         width = spawn.segment.width

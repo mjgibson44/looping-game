@@ -83,7 +83,7 @@ enum BaseballGenerator {
         )
     }
 
-    /// One pitch from a tier's settings. Infinite draws its pitches one at a time with this.
+    /// One pitch from a tier's settings.
     static func pitch(_ settings: Settings, rng: inout SeededRNG) -> BaseballPuzzle.Pitch {
         let windupTime = Double.lerp(Self.windup.lowerBound, Self.windup.upperBound, rng.unit())
         var travel = Double.lerp(settings.fastball.lowerBound, settings.fastball.upperBound, rng.unit())

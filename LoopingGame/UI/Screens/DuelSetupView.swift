@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Picks the duel format (and for Tug of War the pack and difficulty), then looks for an opponent
+/// Picks the duel format, pack and difficulty, then looks for an opponent
 /// who picked the same.
 struct DuelSetupView: View {
     let onMatched: (DuelConnection, DuelSettings) -> Void
@@ -22,10 +22,8 @@ struct DuelSetupView: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.mutedInk)
                     .fixedSize(horizontal: false, vertical: true)
-                if settings.format != .showdown {
-                    setting("Pack", selection: $settings.pack)
-                    setting("Difficulty", selection: $settings.difficulty)
-                }
+                setting("Pack", selection: $settings.pack)
+                setting("Difficulty", selection: $settings.difficulty)
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline.weight(.semibold))
@@ -35,7 +33,7 @@ struct DuelSetupView: View {
                 #if DEBUG
                 Button("Play a bot (debug)") {
                     DuelSettingsStore.last = settings
-                    onMatched(BotDuelConnection(), settings.normalized)
+                    onMatched(BotDuelConnection(), settings)
                 }
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
@@ -70,7 +68,7 @@ struct DuelSetupView: View {
                 .padding(.top, 8)
             Text("Looking for an opponent")
                 .font(.system(.title3, design: .rounded).weight(.heavy))
-            Text("You'll be matched with someone who picked \(settings.normalized.title).")
+            Text("You'll be matched with someone who picked \(settings.title).")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mutedInk)
                 .multilineTextAlignment(.center)
@@ -89,7 +87,7 @@ struct DuelSetupView: View {
         }
         error = nil
         DuelSettingsStore.last = settings
-        let settings = settings.normalized
+        let settings = settings
         search = Task {
             do {
                 let connection = try await DuelMatchmaker.findOpponent(settings)

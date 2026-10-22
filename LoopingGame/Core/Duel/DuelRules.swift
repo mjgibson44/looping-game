@@ -8,11 +8,11 @@ enum DuelSide: String, Codable, Equatable {
     var other: DuelSide { self == .host ? .guest : .host }
 }
 
-// MARK: - Rounds (Showdown and Points)
+// MARK: - Rounds (Points)
 
 /// How one player did in a round.
 struct DuelEntry: Codable, Equatable {
-    /// Showdown: the Infinite score. Points: the round's total points.
+    /// The round's total points.
     let score: Int
     /// Play time in the round, in hundredths of a second. Whole numbers so both players compare exactly.
     let centiseconds: Int
@@ -58,21 +58,6 @@ enum DuelRounds {
         if wins(rounds, for: .host) >= toWin { return .host }
         if wins(rounds, for: .guest) >= toWin { return .guest }
         return nil
-    }
-}
-
-enum ShowdownRules {
-    /// Both players are out: the higher score wins, then the longer time lasted. An exact tie is nil.
-    static func winner(host: DuelEntry, guest: DuelEntry) -> DuelSide? {
-        if host.score != guest.score { return host.score > guest.score ? .host : .guest }
-        if host.centiseconds != guest.centiseconds { return host.centiseconds > guest.centiseconds ? .host : .guest }
-        return nil
-    }
-
-    /// One player is out and the other is still playing: the round is theirs as soon as they beat the
-    /// score, so nobody waits around for a game that's already decided.
-    static func survivorHasWon(out: DuelEntry, survivorScore: Int) -> Bool {
-        survivorScore > out.score
     }
 }
 
@@ -157,11 +142,11 @@ enum DuelMessage: Codable, Equatable {
     /// Either: the game being played, for the other player's HUD.
     case nowPlaying(MiniGameID)
 
-    /// Host: a round starts (Showdown and Points). Each game's seed is drawn from `seed` in order.
+    /// Host: a round starts (Points). Each game's seed is drawn from `seed` in order.
     case round(index: Int, attempt: Int, games: [MiniGameID], seed: UInt64)
-    /// Either: how the round is going (Showdown: the live score; Points: the total so far).
+    /// Either: how the round is going (the total so far).
     case roundScore(index: Int, attempt: Int, entry: DuelEntry)
-    /// Either: finished the round (Showdown: out; Points: played every game).
+    /// Either: finished the round (played every game).
     case roundDone(index: Int, attempt: Int, entry: DuelEntry)
     /// Host: the round's result.
     case roundResult(DuelRound)

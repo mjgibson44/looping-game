@@ -7,13 +7,9 @@ struct BaseballView: View {
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
-        if ctx.rules.infinite {
-            _model = State(initialValue: BaseballModel(infiniteSeed: ctx.seed))
-        } else {
-            var rng = ctx.makeRNG()
-            let puzzle = BaseballGenerator.make(difficulty: ctx.difficulty, rng: &rng)
-            _model = State(initialValue: BaseballModel(puzzle: puzzle, scored: ctx.rules.scored))
-        }
+        var rng = ctx.makeRNG()
+        let puzzle = BaseballGenerator.make(difficulty: ctx.difficulty, rng: &rng)
+        _model = State(initialValue: BaseballModel(puzzle: puzzle, scored: ctx.rules.scored))
     }
 
     /// The down-the-middle bonus cone is offered.
@@ -45,27 +41,13 @@ struct BaseballView: View {
             Haptics.thud()
             if bonuses, model.hitDownTheMiddle { ctx.bonus(BaseballModel.middleBonus) }
         }
-        .onChange(of: model.points) { _, points in
-            if ctx.rules.infinite { ctx.progress(points) }
-        }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    /// The strike count, the pitches in a scored at-bat, or in Infinite (where one strike is out)
-    /// the running hit count.
+    /// The strike count, or the pitches in a scored at-bat.
     @ViewBuilder private var count: some View {
         if model.scored {
             pitches
-        } else if model.infinite {
-            HStack(spacing: 6) {
-                Text("Points")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.mutedInk)
-                Text("\(model.points)")
-                    .font(.subheadline.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.ink)
-            }
         } else {
             strikes
         }
@@ -131,9 +113,9 @@ struct BaseballView: View {
         context.fill(fair, with: .color(Theme.success.opacity(0.12)))
         context.stroke(fair, with: .color(Theme.mutedInk.opacity(0.5)), lineWidth: hairline)
 
-        // Scored and Infinite: a dashed guide straight up the middle, where perfect contact sends the
-        // ball and scores the most.
-        if model.scored || model.infinite {
+        // Scored: a dashed guide straight up the middle, where perfect contact sends the ball and
+        // scores the most.
+        if model.scored {
             var guide = Path()
             guide.move(to: home)
             guide.addLine(to: CGPoint(x: home.x, y: home.y - fence))
@@ -247,7 +229,6 @@ struct BaseballView: View {
 
         // Result word.
         let word: (String, Color)? = switch model.result {
-        case .hit where model.infinite: ("Hit! +\(model.lastPoints)", Theme.success)
         case .hit: bonuses && model.hitDownTheMiddle ? ("Down the middle!", Theme.success) : ("Hit!", Theme.success)
         case .foul: ("Foul", Theme.failure)
         case .strike: ("Strike", Theme.failure)

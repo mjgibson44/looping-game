@@ -9,7 +9,7 @@ struct HomeView: View {
     @State private var stats: [MiniGameID: GameStats] = GameStatsStore.all()
     @State private var soundOn = Sound.isEnabled
     @State private var runLog = RunLogStore.load()
-    @State private var lastMode = RunModeStore.last.normalized
+    @State private var lastMode = RunModeStore.last
     @State private var showsLeaderboard = false
     @State private var showsSetup = false
     @State private var showsDuelSetup = false
@@ -71,7 +71,7 @@ struct HomeView: View {
         .onAppear {
             stats = GameStatsStore.all()
             runLog = RunLogStore.load()
-            lastMode = RunModeStore.last.normalized
+            lastMode = RunModeStore.last
         }
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }
         .sheet(isPresented: $showsDuelSetup) {

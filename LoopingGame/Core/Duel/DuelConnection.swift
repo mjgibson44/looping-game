@@ -201,11 +201,7 @@ final class BotDuelConnection: BufferedDuelConnection {
         case .start:
             if settings.format == .tugOfWar { playTug() }
         case .round(let index, let attempt, let games, _):
-            if games.count == 1 {
-                playShowdown(index: index, attempt: attempt)
-            } else {
-                playPoints(index: index, attempt: attempt, games: games)
-            }
+            playPoints(index: index, attempt: attempt, games: games)
         case .roundResult, .tugState(_, _, .some):
             task?.cancel()
         case .rematch:
@@ -222,24 +218,6 @@ final class BotDuelConnection: BufferedDuelConnection {
 
     private func pause(_ range: ClosedRange<Double>) async throws {
         try await Task.sleep(for: .seconds(Double.lerp(range.lowerBound, range.upperBound, rng.unit())))
-    }
-
-    private func playShowdown(index: Int, attempt: Int) {
-        task?.cancel()
-        let outAt = 3 + Int(rng.next() % 10)
-        task = Task { @MainActor in
-            let started = ContinuousClock.now
-            func seconds() -> Double {
-                let lasted = ContinuousClock.now - started
-                return Double(lasted.components.seconds) + Double(lasted.components.attoseconds) / 1e18
-            }
-            for score in 1...outAt {
-                do { try await pause(1.2...3.5) } catch { return }
-                if score == outAt { break }
-                reply(.roundScore(index: index, attempt: attempt, entry: DuelEntry(score: score, seconds: seconds())))
-            }
-            reply(.roundDone(index: index, attempt: attempt, entry: DuelEntry(score: outAt - 1, seconds: seconds())))
-        }
     }
 
     private func playPoints(index: Int, attempt: Int, games: [MiniGameID]) {

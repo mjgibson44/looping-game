@@ -38,10 +38,11 @@ enum SandwichGenerator {
             /* tier 1 */ Settings(layers: 4, gridSize: 6, repeats: false, studyDuration: 4.5),
             /* tier 2 */ Settings(layers: 5, gridSize: 6, repeats: false, studyDuration: 4.5),
             /* tier 3 */ Settings(layers: 5, gridSize: 9, repeats: true, studyDuration: 5),
-            /* tier 4 */ Settings(layers: 6, gridSize: 9, repeats: true, studyDuration: 5),
-            /* tier 5 */ Settings(layers: 7, gridSize: 9, repeats: true, studyDuration: 5.5),
-            /* tier 6 */ Settings(layers: 7, gridSize: 9, repeats: true, studyDuration: 4.5)
+            /* tier 4 */ Settings(layers: 6, gridSize: 9, repeats: true, studyDuration: 5.5),
+            /* tier 5 */ Settings(layers: 6, gridSize: 9, repeats: true, studyDuration: 5),
+            /* tier 6 */ Settings(layers: 6, gridSize: 9, repeats: true, studyDuration: 4.5)
         )
+        // Six fillings at most: seven was too many to hold in mind at a glance.
     }
 
     static func settings(difficulty: Double) -> Settings {

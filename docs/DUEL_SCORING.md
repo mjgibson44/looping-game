@@ -27,7 +27,9 @@ how well it was played, so fixed-length games still separate players. Code: `Poi
 | Beat Tap | How early each note was tapped: 1 the moment it shows, 0 at the last moment it can be hit | Notes hit |
 | Block Fit | Pieces in the intended solution ÷ pieces used | Lines cleared ÷ needed |
 | Bricks | Bricks broken ÷ total | Same |
+| Oh Deer | 1 for braking within half the reaction window, 0 at the last moment | 0 |
 | Flutter | Average closeness to each gap's centre (a dot marks it) | Gates passed |
+| Inner Clock | 1 dead on, 0 at the edge of the window | 0 |
 | Island Golf | Distance to the pin, 1 when holed, 0 at the green's edge | 0 |
 | Pathfinder | Half speed, half moves: 1 at par, 0 at the move limit | 0 |
 | Slalom | Average closeness to each gate's centre (a dot marks it) | Gates passed |

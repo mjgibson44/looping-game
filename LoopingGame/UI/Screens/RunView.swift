@@ -21,7 +21,6 @@ struct RunView: View {
                 isSuddenDeath: session.isSuddenDeath,
                 lives: session.usesLives ? session.lives : nil,
                 maxLives: session.config.startingLives,
-                infiniteElapsed: session.isInfinite ? session.currentGameElapsed : nil,
                 onPause: session.phase == .over || session.isPaused ? nil : { session.pause() }
             )
 

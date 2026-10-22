@@ -9,15 +9,15 @@ struct DuelConfig {
     var readyDuration: TimeInterval = 0.8
     /// Points and Tug of War: the result card between games.
     var gameResultDuration: TimeInterval = 0.9
-    /// Showdown and Points: the round's result before the next round.
+    /// Points: the round's result before the next round.
     var roundResultDuration: TimeInterval = 3
     /// Hello is resent this often until the match starts, in case the first one arrived before the
     /// other player was listening.
     var helloInterval: TimeInterval = 1
 }
 
-/// A duel with one other player: Showdown (best of 5 Infinite rounds), Points (best of 5 rounds of
-/// 5 scored games) or Tug of War (one shared bank). The host decides every result and sends it, so
+/// A duel with one other player: Points (best of 5 rounds of 5 scored games) or Tug of War (one
+/// shared bank). The host decides every result and sends it, so
 /// the guest's screen always agrees.
 @Observable
 final class DuelSession {
@@ -30,7 +30,7 @@ final class DuelSession {
         case playing
         /// Points and Tug of War: the result card between games.
         case gameResult(MiniGameResult)
-        /// Showdown: out of this round. Points: played every game. Waiting for the opponent.
+        /// Points: played every game in the round. Waiting for the opponent.
         case out
         case roundResult(DuelRound)
         case over
@@ -58,21 +58,21 @@ final class DuelSession {
     private(set) var wantsRematch = false
     private(set) var opponentWantsRematch = false
 
-    // Rounds (Showdown and Points)
+    // Rounds (Points)
     private(set) var rounds: [DuelRound] = []
     private(set) var roundIndex = 1
     private(set) var attempt = 1
-    /// The round's games: one for Showdown, `PointsRules.gamesPerRound` for Points.
+    /// The round's games, `PointsRules.gamesPerRound` of them.
     private(set) var roundGames: [MiniGameID] = []
     /// Points: the index into `roundGames` of the game on screen.
     private(set) var gameIndex = 0
-    /// Showdown: the live score. Points: the round's total points so far.
+    /// The round's total points so far.
     private(set) var myScore = 0
     /// Points: games finished this round.
     private(set) var myGames = 0
     /// Points: play time this round, over every game.
     private var roundTime: TimeInterval = 0
-    /// Set once out of (Showdown) or through (Points) the current round.
+    /// Set once through the current round.
     private(set) var myEntry: DuelEntry?
     private(set) var opponentScore = 0
     private(set) var opponentGames = 0
@@ -119,7 +119,6 @@ final class DuelSession {
 
     private static func pool(for settings: DuelSettings) -> [MiniGameID] {
         switch settings.format {
-        case .showdown: MiniGameID.infiniteGames
         case .points: PointsScoring.games(in: settings.pack)
         case .tugOfWar: settings.pack.games
         }
@@ -127,14 +126,12 @@ final class DuelSession {
 
     var isHost: Bool { side == .host }
     var format: DuelFormat { settings.format }
-    var isShowdown: Bool { format == .showdown }
     var playsRounds: Bool { format != .tugOfWar }
     var didWin: Bool { winner == side }
 
     /// Tug of War: the tier the player has reached. Points: the round's tier.
     var tier: Tier {
         switch format {
-        case .showdown: InfiniteRamp.startTier
         case .points: PointsRules.tier(start: settings.difficulty.startTier, round: roundIndex)
         case .tugOfWar: TugRules.tier(start: settings.difficulty.startTier, elapsed: tugElapsed)
         }
@@ -147,7 +144,6 @@ final class DuelSession {
     func context() -> MiniGameContext {
         let play = play
         let rules = switch format {
-        case .showdown: MiniGameRules(bonuses: false, infinite: true)
         case .points: MiniGameRules(bonuses: false, expert: settings.difficulty == .expert, scored: true)
         case .tugOfWar: MiniGameRules(bonuses: false, expert: settings.difficulty == .expert)
         }
@@ -157,7 +153,6 @@ final class DuelSession {
             finish: { [weak self] result in self?.finish(play: play, result: result) },
             penalize: { _ in },
             rules: rules,
-            progress: { [weak self] score in self?.progress(play: play, score: score) },
             score: { [weak self] quality in self?.score(play: play, quality: quality) }
         )
     }
@@ -202,8 +197,8 @@ final class DuelSession {
         case .playing:
             gameElapsed += dt
             if format == .tugOfWar { tugElapsed += dt }
-            // A stuck puzzle can't stall a duel (an Infinite game is meant to run long).
-            if !isShowdown, gameElapsed >= TugRules.gameTimeLimit { finish(play: play, result: .failure) }
+            // A stuck puzzle can't stall a duel.
+            if gameElapsed >= TugRules.gameTimeLimit { finish(play: play, result: .failure) }
         case .gameResult:
             phaseRemaining -= dt
             guard phaseRemaining <= 0 else { return }
@@ -251,14 +246,6 @@ final class DuelSession {
     func finish(play: Int, result: MiniGameResult) {
         guard play == self.play, phase == .playing, let game = current else { return }
         switch format {
-        case .showdown:
-            // An Infinite game only ends in a loss; a win would be a game without an Infinite mode,
-            // so it counts the same: out with the score so far.
-            let entry = DuelEntry(score: myScore, seconds: gameElapsed)
-            myEntry = entry
-            phase = .out
-            connection.send(.roundDone(index: roundIndex, attempt: attempt, entry: entry))
-            decideRound()
         case .points:
             lastPoints = PointsScoring.points(for: result, game: game, tier: tier, elapsed: gameElapsed,
                                               reported: reportedQuality)
@@ -280,14 +267,6 @@ final class DuelSession {
         }
     }
 
-    func progress(play: Int, score: Int) {
-        guard play == self.play, isShowdown, phase == .playing, score != myScore else { return }
-        myScore = max(0, score)
-        connection.send(.roundScore(index: roundIndex, attempt: attempt,
-                                    entry: DuelEntry(score: myScore, seconds: gameElapsed)))
-        decideRound()
-    }
-
     func score(play: Int, quality: Double) {
         guard play == self.play, format == .points, phase == .playing else { return }
         reportedQuality = quality
@@ -297,13 +276,13 @@ final class DuelSession {
 
     private func sayHello() {
         helloRemaining = config.helloInterval
-        connection.send(.hello(version: DuelSettings.protocolVersion, settings: settings.normalized))
+        connection.send(.hello(version: DuelSettings.protocolVersion, settings: settings))
     }
 
     private func handle(_ message: DuelMessage) {
         switch message {
         case .hello(let version, let theirs):
-            guard version == DuelSettings.protocolVersion, theirs == settings.normalized, isHost else { return }
+            guard version == DuelSettings.protocolVersion, theirs == settings, isHost else { return }
             if matchNumber == 0 {
                 startMatch(number: 1, seed: UInt64.random(in: .min ... .max))
             } else {
@@ -415,8 +394,7 @@ final class DuelSession {
 
     /// Host: picks the round's games and seed and starts it on both screens.
     private func startRound(index: Int, attempt: Int) {
-        let count = isShowdown ? 1 : PointsRules.gamesPerRound
-        let games = (0..<count).map { _ in selector.next(using: &rng) }
+        let games = (0..<PointsRules.gamesPerRound).map { _ in selector.next(using: &rng) }
         let seed = rng.next()
         connection.send(.round(index: index, attempt: attempt, games: games, seed: seed))
         beginRound(index: index, attempt: attempt, games: games, seed: seed)
@@ -450,7 +428,7 @@ final class DuelSession {
         play += 1
         gameElapsed = 0
         reportedQuality = nil
-        if isShowdown { opponentGame = game } else { connection.send(.nowPlaying(game)) }
+        connection.send(.nowPlaying(game))
     }
 
     /// Points: the next game in the round, or done and waiting for the opponent.
@@ -468,24 +446,12 @@ final class DuelSession {
         decideRound()
     }
 
-    /// Host: settles the round. Points waits for both to finish; Showdown also settles as soon as the
-    /// one still playing beats the other's final score.
+    /// Host: settles the round once both players have finished it.
     private func decideRound() {
         guard isHost, !roundGames.isEmpty,
-              !rounds.contains(where: { $0.index == roundIndex && $0.attempt == attempt }) else { return }
-        let mine = myEntry ?? DuelEntry(score: myScore, seconds: isShowdown ? gameElapsed : roundTime, games: myGames)
-        let theirs = opponentEntry ?? DuelEntry(score: opponentScore, seconds: opponentSeconds, games: opponentGames)
-        let winner: DuelSide?
-        switch (myEntry, opponentEntry) {
-        case (.some, .some):
-            winner = isShowdown ? ShowdownRules.winner(host: mine, guest: theirs) : PointsRules.winner(host: mine, guest: theirs)
-        case (.some(let out), nil) where isShowdown && ShowdownRules.survivorHasWon(out: out, survivorScore: opponentScore):
-            winner = .guest
-        case (nil, .some(let out)) where isShowdown && ShowdownRules.survivorHasWon(out: out, survivorScore: myScore):
-            winner = .host
-        default:
-            return
-        }
+              !rounds.contains(where: { $0.index == roundIndex && $0.attempt == attempt }),
+              let mine = myEntry, let theirs = opponentEntry else { return }
+        let winner = PointsRules.winner(host: mine, guest: theirs)
         let round = DuelRound(index: roundIndex, attempt: attempt, games: roundGames, host: mine, guest: theirs, winner: winner)
         connection.send(.roundResult(round))
         record(round)

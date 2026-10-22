@@ -9,12 +9,11 @@ struct PracticeView: View {
         var id: String { rawValue }
     }
 
-    /// The rules a mode plays a game with, for trying the Lives and Infinite versions.
+    /// The rules a mode plays a game with, for trying the Lives and Points versions.
     enum Rules: String, CaseIterable, Identifiable {
         case standard = "Timed"
         case lives = "Lives"
         case livesExpert = "Lives Expert"
-        case infinite = "Infinite"
         case points = "Points"
         var id: String { rawValue }
 
@@ -23,7 +22,6 @@ struct PracticeView: View {
             case .standard: .standard
             case .lives: MiniGameRules(bonuses: false)
             case .livesExpert: MiniGameRules(bonuses: false, hardcore: true, expert: true)
-            case .infinite: MiniGameRules(bonuses: false, infinite: true)
             case .points: MiniGameRules(bonuses: false, scored: true)
             }
         }
@@ -70,15 +68,13 @@ struct PracticeView: View {
                         }
                         .pickerStyle(.segmented)
                     }
-                    if rules != .infinite {
-                        Section("Tier") {
-                            Picker("Tier", selection: $tier) {
-                                ForEach(Tier.allCases) { tier in
-                                    Text("\(tier.rawValue)").tag(tier)
-                                }
+                    Section("Tier") {
+                        Picker("Tier", selection: $tier) {
+                            ForEach(Tier.allCases) { tier in
+                                Text("\(tier.rawValue)").tag(tier)
                             }
-                            .pickerStyle(.segmented)
                         }
+                        .pickerStyle(.segmented)
                     }
                 case .several:
                     Section {
@@ -134,7 +130,7 @@ struct PracticeView: View {
         .fullScreenCover(item: $selected) { id in
             NavigationStack {
                 PracticeGameView(descriptor: MiniGameRegistry.descriptor(for: id),
-                                 tier: rules == .infinite ? InfiniteRamp.startTier : tier, rules: rules.rules)
+                                 tier: tier, rules: rules.rules)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Close") { selected = nil }
@@ -317,8 +313,6 @@ private struct PracticeGameView: View {
     @State private var result: MiniGameResult?
     @State private var penalties: TimeInterval = 0
     @State private var bonuses: TimeInterval = 0
-    /// Infinite: the score the game last reported.
-    @State private var progress = 0
     /// Points: the quality the game reported.
     @State private var quality: Double?
 
@@ -377,7 +371,6 @@ private struct PracticeGameView: View {
     }
 
     private var captionText: String {
-        if rules.infinite { return "Infinite · \(progress)" }
         if rules.scored, let quality { return "Tier \(tier.rawValue) · Quality \(Int((quality * 100).rounded()))%" }
         return "Tier \(tier.rawValue)"
     }
@@ -404,10 +397,6 @@ private struct PracticeGameView: View {
                 self.bonuses += seconds
             },
             rules: rules,
-            progress: { score in
-                guard self.attempt == attempt else { return }
-                self.progress = score
-            },
             score: { quality in
                 guard self.attempt == attempt else { return }
                 self.quality = quality
@@ -419,7 +408,6 @@ private struct PracticeGameView: View {
         if newSeed { seed = UInt64.random(in: .min ... .max) }
         penalties = 0
         bonuses = 0
-        progress = 0
         quality = nil
         result = nil
         attempt += 1

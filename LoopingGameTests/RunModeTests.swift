@@ -11,12 +11,12 @@ struct RunModeTests {
         #expect(GamePack.all.games == MiniGameID.allCases)
         #expect(agility == [
             .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
-            .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker,
+            .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .deer,
         ])
     }
 
     @Test func everyModeHasItsOwnBoardAndBest() {
-        let count = 12 + MiniGameID.infiniteGames.count
+        let count = 12
         #expect(RunMode.all.count == count)
         #expect(Set(RunMode.all.map(GameCenter.leaderboardID(for:))).count == count)
         #expect(Set(RunMode.all.map(HighScoreStore.key(for:))).count == count)
@@ -144,17 +144,8 @@ struct RotationAcrossPacksTests {
         #expect(RotationStore.load(pool: MiniGameID.allCases).played == Set(agility.prefix(4)).union([first]))
     }
 
-    @Test func infiniteDropsPackAndDifficulty() {
-        let draft = RunMode(pack: .puzzle, style: .infinite, difficulty: .expert, game: .jumper)
-        #expect(draft.normalized == .infinite(.jumper))
-        #expect(draft.normalized.title == "Infinite Jumper")
-        #expect(draft.normalized.key == "infinite.jumper")
-        // The other styles drop the game, so a remembered Infinite pick doesn't split their bests.
-        #expect(RunMode(pack: .puzzle, style: .lives, game: .jumper).normalized == RunMode(pack: .puzzle, style: .lives))
-    }
-
-    @Test func modesSavedBeforeInfiniteStillDecode() throws {
-        let old = #"{"pack":"puzzle","style":"lives","difficulty":"expert"}"#
+    @Test func savedModesStillDecode() throws {
+        let old = #"{"pack":"puzzle","style":"lives","difficulty":"expert","game":"stacker"}"#
         let mode = try JSONDecoder().decode(RunMode.self, from: Data(old.utf8))
         #expect(mode == RunMode(pack: .puzzle, style: .lives, difficulty: .expert))
         let unknown = #"{"pack":"puzzle","style":"duel","difficulty":"expert","game":"nope"}"#
@@ -166,39 +157,6 @@ struct RotationAcrossPacksTests {
         #expect(RunMode(difficulty: .expert).rules == MiniGameRules(expert: true))
         #expect(RunMode(style: .lives).rules == MiniGameRules(bonuses: false))
         #expect(RunMode(style: .lives, difficulty: .expert).rules == MiniGameRules(bonuses: false, hardcore: true, expert: true))
-        #expect(RunMode.infinite(.stacker).rules == MiniGameRules(bonuses: false, infinite: true))
-    }
-
-    @Test func infiniteRampStepsEveryTenSecondsFromTierThree() {
-        #expect(InfiniteRamp.tier(at: 0) == .three)
-        #expect(InfiniteRamp.tier(at: 9.9) == .three)
-        #expect(InfiniteRamp.tier(at: 10) == .four)
-        #expect(InfiniteRamp.tier(at: 25) == .five)
-        #expect(InfiniteRamp.tier(at: 30) == .six)
-        #expect(InfiniteRamp.tier(at: 1000) == .six)
-        #expect(InfiniteRamp.level(at: 0) == 3 && InfiniteRamp.level(at: 30) == 6)
-        #expect(InfiniteRamp.level(at: 45) == 7 && InfiniteRamp.level(at: 100) == 13)
-        #expect(InfiniteRamp.overdrive(at: 29) == 0 && InfiniteRamp.overdrive(at: 30) == 0)
-        #expect(InfiniteRamp.overdrive(at: 45) == 1.5)
-    }
-
-    @Test func infiniteRunPlaysOneGameUntilALoss() {
-        let session = RunSession(config: RunConfig(mode: .infinite(.ski), recordsStats: false), seed: 5)
-        #expect(session.current.id == .ski)
-        let ctx = session.context()
-        #expect(ctx.rules.infinite && !ctx.rules.bonuses)
-        #expect(ctx.tier == InfiniteRamp.startTier)
-        session.advance(by: session.config.readyDuration + 0.01)
-        session.advance(by: 120)  // no clock to run out
-        #expect(session.phase == .playing)
-        ctx.progress(4)
-        ctx.bonus(3)
-        #expect(session.score == 4)
-        ctx.progress(9)
-        #expect(session.score == 9)
-        ctx.finish(.failure)
-        #expect(session.phase == .over)
-        #expect(session.score == 9)
     }
 
     @Test func livesRunIgnoresBonuses() {
@@ -207,5 +165,20 @@ struct RotationAcrossPacksTests {
         session.context().bonus(5)
         session.finish(round: session.round, result: .success)
         #expect(session.lastRound.gameBonus == 0)
+    }
+
+    /// Runs from the retired Infinite style leave the log rather than turning into Timed runs.
+    @Test func runLogDropsInfiniteRuns() throws {
+        let json = #"""
+        {"recent":[
+          {"score":7,"games":9,"date":0,"mode":{"pack":"all","style":"timed","difficulty":"classic"}},
+          {"score":40,"games":1,"date":1,"mode":{"pack":"all","style":"infinite","difficulty":"classic","game":"ski"}},
+          {"score":3,"games":4,"date":2}
+        ],"totalRuns":3,"totalGames":14}
+        """#
+        let log = try JSONDecoder().decode(RunLog.self, from: Data(json.utf8))
+        #expect(log.recent.map(\.score) == [7, 3])
+        #expect(log.recent.map(\.runMode) == [.standard, .standard])
+        #expect(log.totalRuns == 3)
     }
 }
