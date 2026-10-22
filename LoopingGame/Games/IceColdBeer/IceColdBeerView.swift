@@ -14,17 +14,13 @@ struct IceColdBeerView: View {
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
-        if ctx.rules.infinite {
-            _model = State(initialValue: IceColdBeerModel(climbSeed: ctx.seed))
-        } else {
-            var rng = ctx.makeRNG()
-            let puzzle = IceColdBeerGenerator.make(difficulty: ctx.difficulty, rng: &rng, withBonus: ctx.rules.bonuses)
-            _model = State(initialValue: IceColdBeerModel(puzzle: puzzle, rules: ctx.rules, tier: ctx.tier))
-        }
+        var rng = ctx.makeRNG()
+        let puzzle = IceColdBeerGenerator.make(difficulty: ctx.difficulty, rng: &rng, withBonus: ctx.rules.bonuses)
+        _model = State(initialValue: IceColdBeerModel(puzzle: puzzle, rules: ctx.rules, tier: ctx.tier))
     }
 
     var body: some View {
-        MiniGameScaffold(headline: ctx.rules.infinite ? "Keep climbing" : "Sink the lit hole") {
+        MiniGameScaffold(headline: "Sink the lit hole") {
             VStack(spacing: 12) {
                 GeometryReader { proxy in
                     let aspect = CGFloat(IceColdBeerPuzzle.width / IceColdBeerPuzzle.height)
@@ -49,20 +45,13 @@ struct IceColdBeerView: View {
         .onChange(of: model.bonusCollected) { _, collected in
             if collected, ctx.rules.bonuses { ctx.bonus(IceColdBeerPuzzle.bonusSeconds) }
         }
-        .onChange(of: model.score) { old, score in
-            guard ctx.rules.infinite else { return }
-            // A tick for every board's height climbed (about 12 points).
-            if score / 12 > old / 12 { Sound.play(.tick) }
-            ctx.progress(score)
-        }
     }
 
     private func report(_ outcome: IceColdBeerModel.Outcome) {
         guard !reported else { return }
         switch outcome {
         case .playing: return
-        // Infinite never wins (the model has no lit hole there).
-        case .won: reported = true; ctx.finish(ctx.rules.infinite ? .failure : .success)
+        case .won: reported = true; ctx.finish(.success)
         case .lost: reported = true; ctx.finish(.failure)
         }
     }
@@ -71,10 +60,8 @@ struct IceColdBeerView: View {
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let sx = size.width / CGFloat(IceColdBeerPuzzle.width)
-        // Infinite scrolls: world height `cameraY` is the bottom of the view (always 0 otherwise).
-        let cameraY = model.cameraY
         func point(_ x: Double, _ y: Double) -> CGPoint {
-            CGPoint(x: CGFloat(x) * sx, y: size.height - CGFloat(y - cameraY) * sx)
+            CGPoint(x: CGFloat(x) * sx, y: size.height - CGFloat(y) * sx)
         }
         func disc(_ x: Double, _ y: Double, _ r: Double) -> Path {
             let c = point(x, y)
@@ -89,8 +76,7 @@ struct IceColdBeerView: View {
 
         // Holes to avoid.
         let holeR = IceColdBeerPuzzle.holeRadius
-        let top = cameraY + IceColdBeerPuzzle.height + holeR
-        for hole in model.holes where hole.y > cameraY - holeR && hole.y < top {
+        for hole in model.puzzle.holes {
             context.fill(disc(hole.x, hole.y, holeR), with: .color(Theme.ink))
         }
 
@@ -103,16 +89,14 @@ struct IceColdBeerView: View {
             context.draw(label, at: point(bonus.x, bonus.y))
         }
 
-        // The lit hole: a filled target with one concentric ring (Infinite has none).
+        // The lit hole: a filled target with one concentric ring.
         let target = model.puzzle.target
-        if !model.infinite {
-            context.stroke(disc(target.x, target.y, holeR * 1.45), with: .color(Theme.success.opacity(0.6)), lineWidth: line)
-            context.fill(disc(target.x, target.y, holeR), with: .color(Theme.success))
-        }
+        context.stroke(disc(target.x, target.y, holeR * 1.45), with: .color(Theme.success.opacity(0.6)), lineWidth: line)
+        context.fill(disc(target.x, target.y, holeR), with: .color(Theme.success))
 
         // Fire rising from the bottom: a flat band with a row of flame tips reaching `fireY`.
         if model.hasFire {
-            let bottom = cameraY - 0.2
+            let bottom = -0.2
             context.fill(flames(tipY: model.fireY, height: Self.flameHeight, offset: 0, bottom: bottom, point: point),
                          with: .color(Theme.failure))
             context.fill(flames(tipY: model.fireY - Self.flameHeight * 1.8, height: Self.flameHeight * 0.8, offset: 0.5,

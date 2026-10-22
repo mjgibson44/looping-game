@@ -51,14 +51,7 @@ struct TargetPracticeModel {
         case settling
     }
 
-    private(set) var puzzle: TargetPracticePuzzle
-    /// Infinite: the run's seed, for building each setup. Nil in a normal round.
-    private let endlessSeed: UInt64?
-    /// Infinite: setups built so far (the current one is `setup`, from 0).
-    private(set) var setup = 0
-    /// Targets hit (Infinite's score).
-    private(set) var hits = 0
-    /// Play time across every setup (it drives the Infinite tier).
+    let puzzle: TargetPracticePuzzle
     private(set) var time: Double = 0
     private(set) var phase: Phase = .aiming
     private(set) var phaseStart: Double = 0
@@ -95,17 +88,7 @@ struct TargetPracticeModel {
 
     init(puzzle: TargetPracticePuzzle) {
         self.puzzle = puzzle
-        endlessSeed = nil
     }
-
-    /// Infinite: one arrow per setup and a miss ends the run. Every hit scores and builds a new
-    /// setup at the `InfiniteRamp` tier for the play time so far.
-    init(endlessSeed seed: UInt64, bonuses: Bool = false) {
-        endlessSeed = seed
-        puzzle = TargetPracticeGenerator.endlessSetup(seed: seed, index: 0, tier: InfiniteRamp.tier(at: 0), bonuses: bonuses)
-    }
-
-    var isEndless: Bool { endlessSeed != nil }
 
     var shotsFired: Int { shots.count + (current == nil ? 0 : 1) }
     var shotsRemaining: Int { puzzle.shots - shotsFired }
@@ -170,11 +153,7 @@ struct TargetPracticeModel {
         case .settling:
             guard time - phaseStart >= TargetPracticeTuning.settleTime else { return }
             if shots.last?.hit == true {
-                if let endlessSeed {
-                    nextSetup(seed: endlessSeed)
-                } else {
-                    outcome = .won
-                }
+                outcome = .won
             } else if shotsRemaining == 0 {
                 outcome = .lost
             } else {
@@ -183,20 +162,6 @@ struct TargetPracticeModel {
                 lockedAngle = nil
             }
         }
-    }
-
-    /// Infinite: clears the last setup away and builds the next one.
-    private mutating func nextSetup(seed: UInt64) {
-        setup += 1
-        puzzle = TargetPracticeGenerator.endlessSetup(seed: seed, index: setup, tier: InfiniteRamp.tier(at: time),
-                                                     bonuses: puzzle.bullseye)
-        shots = []
-        current = nil
-        targetTime = 0
-        flightTime = 0
-        phase = .aiming
-        phaseStart = time
-        lockedAngle = nil
     }
 
     private mutating func advanceArrow(dt: Double) {
@@ -226,7 +191,6 @@ struct TargetPracticeModel {
             shot.blocked = true
         }
         if hit || blocked || landed {
-            if hit { hits += 1 }
             shots.append(shot)
             current = nil
             phase = .settling

@@ -1,9 +1,6 @@
 import Foundation
 
 /// Side-scrolling jumper simulation. Deterministic for a given sequence of `step(dt:)` and inputs.
-///
-/// In Infinite the course is endless (`JumperEndless`): stretches are laid out ahead of the player and
-/// dropped once they're behind, there's no finish, and the run ends only when the player is hit or falls.
 struct JumperModel {
     enum Outcome: Equatable {
         case playing, won, lost
@@ -29,11 +26,7 @@ struct JumperModel {
         }
     }
 
-    /// The course held now. On an endless course it's the stretches near the player (in world time and
-    /// x), so indices into its obstacles (`hitObstacleIndex`) shift as the course behind is dropped.
-    private(set) var puzzle: JumperPuzzle
-    /// The endless course's generator (nil for a level).
-    private(set) var endless: JumperEndless?
+    let puzzle: JumperPuzzle
     private(set) var time: Double = 0
     /// Height of the player's feet above the ground.
     private(set) var playerBottom: Double = 0
@@ -48,30 +41,13 @@ struct JumperModel {
     private(set) var hitObstacleIndex: Int?
     /// Obstacles before this index are behind the player for good (the world only scrolls forward).
     private var firstNear = 0
-    /// Walls, bars, ceilings and pits the player has got past (platforms are floors and don't count).
-    /// The score in Infinite.
-    private(set) var cleared = 0
-    /// Obstacles before this index have been counted in `cleared`.
-    private var clearedIndex = 0
 
     init(puzzle: JumperPuzzle) {
         self.puzzle = puzzle
     }
 
-    /// An endless course from `seed`. `tierAt` gives the tier after so many seconds of play
-    /// (`MiniGameContext.tier(at:)`), and `overdriveAt` the steps past tier 6 (`InfiniteRamp.overdrive`);
-    /// each stretch takes them from the moment it starts.
-    init(endlessSeed seed: UInt64, tierAt: @escaping (Double) -> Tier, overdriveAt: @escaping (Double) -> Double) {
-        var endless = JumperEndless(seed: seed, tierAt: tierAt, overdriveAt: overdriveAt)
-        let first = endless.next()
-        puzzle = JumperPuzzle(motion: first.motion, obstacles: first.obstacles, finishTime: .infinity, plan: first.plan)
-        self.endless = endless
-        extendCourse()
-    }
-
-    var isEndless: Bool { endless != nil }
-    var scroll: Double { endless?.scroll(at: time) ?? puzzle.scroll(at: time) }
-    var progress: Double { isEndless ? 0 : min(1, max(0, time / puzzle.finishTime)) }
+    var scroll: Double { puzzle.scroll(at: time) }
+    var progress: Double { min(1, max(0, time / puzzle.finishTime)) }
     var isAirborne: Bool { flight != nil }
     var isDucking: Bool {
         guard !isAirborne else { return false }
@@ -151,35 +127,9 @@ struct JumperModel {
             outcome = .lost
             return
         }
-        let left = span.left
-        while clearedIndex < obstacles.count, obstacles[clearedIndex].x + obstacles[clearedIndex].width < left {
-            if obstacles[clearedIndex].kind != .platform { cleared += 1 }
-            clearedIndex += 1
-        }
-        if isEndless {
-            extendCourse()
-        } else if time >= puzzle.finishTime {
+        if time >= puzzle.finishTime {
             outcome = .won
         }
-    }
-
-    /// Endless course: lays out stretches until the course runs `JumperEndless.ahead` seconds past now,
-    /// and drops the obstacles (and planned inputs) already behind the player.
-    private mutating func extendCourse() {
-        guard var endless, endless.endTime < time + JumperEndless.ahead else { return }
-        let drop = min(firstNear, clearedIndex)
-        var obstacles = Array(puzzle.obstacles[drop...])
-        firstNear -= drop
-        clearedIndex -= drop
-        var plan = puzzle.plan.filter { $0.time >= time - 1 }
-        while endless.endTime < time + JumperEndless.ahead {
-            let stretch = endless.next()
-            obstacles += stretch.obstacles
-            plan += stretch.plan
-        }
-        endless.dropSegments(before: time)
-        self.endless = endless
-        puzzle = JumperPuzzle(motion: puzzle.motion, obstacles: obstacles, finishTime: .infinity, plan: plan)
     }
 
     /// The player's hitbox, left and right, in world x.
@@ -249,103 +199,5 @@ struct JumperModel {
             index += 1
         }
         return nil
-    }
-}
-
-/// Lays out an endless Jumper course (Infinite) one stretch of about `JumperGenerator.stretchDuration`
-/// seconds at a time, each from the seed and the stretch's index (never the system RNG), at the tier of
-/// the moment it starts (and, past tier 6, its overdrive). The world scrolls by time alone, so that
-/// moment is known when the stretch is laid out. Each stretch runs at its own steady speed
-/// (`JumperGenerator.endlessParams`), which past tier 6 creeps up a stretch at a time until
-/// `JumperGenerator.endlessCeiling`.
-///
-/// A stretch starts where the one before ends: `finishMargin` after the player is clear of its last
-/// obstacle, so the player is on the ground with nothing near, just as at the start of a level. Its
-/// first action is due `leadIn` later (more if the last duck could still be running), so each stretch
-/// is checked on its own by the generator's fairness checks and holds up joined to the one before.
-struct JumperEndless {
-    /// Seconds from the start of a stretch (after the first) to its first action.
-    static let leadIn = 0.15
-    /// The course is laid out at least this many seconds past now (the view shows well under one).
-    static let ahead = 1.5
-
-    struct Segment: Equatable {
-        /// World time and scroll where the stretch starts.
-        let startTime: Double
-        let startScroll: Double
-        let speed: Double
-        let tier: Tier
-        /// Steps past tier 6 the stretch was laid out at.
-        let overdrive: Double
-    }
-
-    let seed: UInt64
-    let tierAt: (Double) -> Tier
-    let overdriveAt: (Double) -> Double
-    /// Stretches laid out so far.
-    private(set) var count = 0
-    /// The stretches' speeds, in time order. Those wholly past are dropped.
-    private(set) var segments: [Segment] = []
-    /// World time and scroll where the course laid out so far ends.
-    private(set) var endTime = 0.0
-    private(set) var endScroll = 0.0
-    /// World time at which the last planned duck has run out.
-    private(set) var duckFree = -Double.infinity
-
-    init(seed: UInt64, tierAt: @escaping (Double) -> Tier, overdriveAt: @escaping (Double) -> Double) {
-        self.seed = seed
-        self.tierAt = tierAt
-        self.overdriveAt = overdriveAt
-    }
-
-    /// The seed for stretch `index`.
-    static func stretchSeed(_ seed: UInt64, index: Int) -> UInt64 {
-        var mix = SeededRNG(seed: seed &+ UInt64(index + 1) &* 0xD1B5_4A32_D192_ED03)
-        return mix.next()
-    }
-
-    /// Seconds from the start of the next stretch to its first action: a level's lead-in for the first,
-    /// and for the rest at least long enough that a duck still running from the stretch before (tapped
-    /// up to the timing tolerance late) has ended, the same gap a level keeps between two ducks.
-    var nextLeadIn: Double {
-        guard count > 0 else { return JumperTuning.leadIn }
-        return max(Self.leadIn, duckFree - endTime + 2 * JumperGenerator.timingTolerance + 0.03)
-    }
-
-    /// Lays out the next stretch, in world time and x.
-    mutating func next() -> JumperPuzzle {
-        let tier = tierAt(endTime)
-        let overdrive = overdriveAt(endTime)
-        var rng = SeededRNG(seed: Self.stretchSeed(seed, index: count))
-        let local = JumperGenerator.stretch(for: tier, overdrive: overdrive, leadIn: nextLeadIn, rng: &rng)
-        let (start, offset) = (endTime, endScroll)
-        segments.append(Segment(startTime: start, startScroll: offset, speed: local.speed, tier: tier,
-                                overdrive: overdrive))
-        if let duck = local.plan.last(where: \.isDuck) {
-            duckFree = start + duck.time + JumperTuning.duckDuration
-        }
-        endTime += local.finishTime
-        endScroll += local.scroll(at: local.finishTime)
-        count += 1
-        let obstacles = local.obstacles.map {
-            JumperObstacle(kind: $0.kind, x: $0.x + offset, width: $0.width, height: $0.height)
-        }
-        return JumperPuzzle(motion: local.motion, obstacles: obstacles, finishTime: endTime,
-                            plan: local.plan.map { $0.shifted(by: start) })
-    }
-
-    func segment(at t: Double) -> Segment? {
-        segments.last { $0.startTime <= t } ?? segments.first
-    }
-
-    func scroll(at t: Double) -> Double {
-        guard let s = segment(at: t) else { return 0 }
-        return s.startScroll + s.speed * (t - s.startTime)
-    }
-
-    func speed(at t: Double) -> Double { segment(at: t)?.speed ?? 0 }
-
-    mutating func dropSegments(before t: Double) {
-        while segments.count > 1, segments[1].startTime <= t { segments.removeFirst() }
     }
 }

@@ -61,8 +61,6 @@ enum FlashCountGenerator {
         case mixed
         /// Targets share one colour and no distractor uses it.
         case targetColorReserved
-        /// Targets share one colour and distractors often use it too, so only the shape tells them apart.
-        case targetColorShared
     }
 
     struct Parameters: Equatable {
@@ -76,8 +74,6 @@ enum FlashCountGenerator {
         let colorRule: ColorRule
     }
 
-    /// Chance a distractor takes the targets' colour under `.targetColorShared`.
-    static let sharedColorChance = 0.5
     /// Largest tilt either way, in radians (about 17°).
     static let maxRotation = 0.3
 
@@ -88,12 +84,13 @@ enum FlashCountGenerator {
     // | 1    | 4–8     | none             | 1.3s  | 0.075–0.105 | mixed                       |
     // | 2    | 6–10    | none             | 1.0s  | 0.065–0.095 | mixed                       |
     // | 3    | 6–10    | 3–5 of 2 kinds   | 0.9s  | 0.055–0.085 | targets one colour, reserved |
-    // | 4    | 7–11    | 4–6 of 3 kinds   | 0.8s  | 0.050–0.075 | targets one colour, shared   |
-    // | 5    | 7–11    | 5–7 of 3 kinds   | 0.75s | 0.050–0.070 | targets one colour, shared   |
-    // | 6    | 7–11    | 6–8 of 4 kinds   | 0.7s  | 0.050–0.065 | targets one colour, shared   |
+    // | 4    | 7–11    | 4–6 of 3 kinds   | 0.8s  | 0.050–0.075 | targets one colour, reserved |
+    // | 5    | 7–11    | 5–7 of 3 kinds   | 0.75s | 0.050–0.070 | targets one colour, reserved |
+    // | 6    | 7–11    | 6–8 of 4 kinds   | 0.7s  | 0.050–0.065 | targets one colour, reserved |
     //
     // Tiers 5 and 6 keep tier 4's target count (more than 11 can't be counted in a flash) and get
-    // harder through more distractors, smaller shapes and a shorter flash.
+    // harder through more distractors, smaller shapes and a shorter flash. Distractors never wear the
+    // targets' colour: telling small shapes apart by outline alone in a 0.7s flash was too hard.
     static func parameters(difficulty: Double) -> Parameters {
         let tier = Tier(difficulty: difficulty)
         return Parameters(
@@ -102,7 +99,7 @@ enum FlashCountGenerator {
             distractorKinds: tier.pick(0, 0, 2, 3, 3, 4),
             flashDuration: tier.pick(1.3, 1.0, 0.9, 0.8, 0.75, 0.7),
             radius: tier.pick(0.075...0.105, 0.065...0.095, 0.055...0.085, 0.05...0.075, 0.05...0.07, 0.05...0.065),
-            colorRule: tier.pick(.mixed, .mixed, .targetColorReserved, .targetColorShared, .targetColorShared, .targetColorShared)
+            colorRule: tier.pick(.mixed, .mixed, .targetColorReserved, .targetColorReserved, .targetColorReserved, .targetColorReserved)
         )
     }
 
@@ -130,8 +127,6 @@ enum FlashCountGenerator {
                 color = Int.random(in: 0..<FlashCountPuzzle.colorCount, using: &rng)
             case .targetColorReserved:
                 color = otherColor(than: targetColor, rng: &rng)
-            case .targetColorShared:
-                color = rng.chance(sharedColorChance) ? targetColor : otherColor(than: targetColor, rng: &rng)
             }
             looks.append((kind: kind, color: color))
         }
@@ -153,8 +148,10 @@ enum FlashCountGenerator {
         )
     }
 
+    /// A distractor colour that isn't the targets' colour or a neighbouring hue in the palette (red
+    /// beside orange or pink), so the targets stand out at a glance.
     private static func otherColor(than color: Int, rng: inout SeededRNG) -> Int {
-        (color + Int.random(in: 1..<FlashCountPuzzle.colorCount, using: &rng)) % FlashCountPuzzle.colorCount
+        (color + Int.random(in: 2...(FlashCountPuzzle.colorCount - 2), using: &rng)) % FlashCountPuzzle.colorCount
     }
 
     // MARK: - Layout

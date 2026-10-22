@@ -145,13 +145,6 @@ enum IslandGolfGenerator {
         make(tier: Tier(difficulty: difficulty), rng: &rng)
     }
 
-    /// Infinite's green number `index` (0 first), drawn from the tier at the time it comes up. Each
-    /// green has its own seed derived from the run's, so green 0 is the hole a normal round would get.
-    static func infiniteGreen(seed: UInt64, index: Int, tier: Tier) -> IslandGolfPuzzle {
-        var rng = SeededRNG(seed: seed &+ UInt64(index) &* 0xD1B5_4A32_D192_ED03)
-        return make(tier: tier, rng: &rng)
-    }
-
     static func make(tier: Tier, rng: inout SeededRNG) -> IslandGolfPuzzle {
         let settings = settings(for: tier)
         let distance = Double.lerp(settings.distance.lowerBound, settings.distance.upperBound, rng.unit())

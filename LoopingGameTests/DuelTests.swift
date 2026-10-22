@@ -3,15 +3,6 @@ import Foundation
 @testable import LoopingGame
 
 struct DuelRulesTests {
-    @Test func showdownScoreThenTimeThenReplay() {
-        let a = DuelEntry(score: 5, seconds: 20)
-        #expect(ShowdownRules.winner(host: a, guest: DuelEntry(score: 4, seconds: 60)) == .host)
-        #expect(ShowdownRules.winner(host: a, guest: DuelEntry(score: 5, seconds: 21)) == .guest)
-        #expect(ShowdownRules.winner(host: a, guest: DuelEntry(score: 5, seconds: 20.001)) == nil)
-        #expect(ShowdownRules.survivorHasWon(out: a, survivorScore: 6))
-        #expect(!ShowdownRules.survivorHasWon(out: a, survivorScore: 5))
-    }
-
     @Test func tugRopeKeepsItsTotalAndEndsWhenASideEmpties() {
         var rope = TugRope()
         #expect(rope.side(.host) == TugRope.sideSeconds && rope.side(.guest) == TugRope.sideSeconds)
@@ -59,13 +50,19 @@ struct DuelRulesTests {
         #expect(TugRules.tier(start: .four, elapsed: 1000) == .six)
     }
 
-    @Test func settingsMatchOnlyWhatMatters() {
-        let showdown = DuelSettings(format: .showdown, pack: .puzzle, difficulty: .expert)
-        #expect(showdown.playerGroup == DuelSettings(format: .showdown).playerGroup)
-        let groups = Set(GamePack.allCases.flatMap { pack in
-            RunDifficulty.allCases.map { DuelSettings(format: .tugOfWar, pack: pack, difficulty: $0).playerGroup }
-        } + [showdown.playerGroup])
-        #expect(groups.count == GamePack.allCases.count * RunDifficulty.allCases.count + 1)
+    @Test func everySettingIsItsOwnGroup() {
+        let groups = Set(DuelFormat.allCases.flatMap { format in
+            GamePack.allCases.flatMap { pack in
+                RunDifficulty.allCases.map { DuelSettings(format: format, pack: pack, difficulty: $0).playerGroup }
+            }
+        })
+        #expect(groups.count == DuelFormat.allCases.count * GamePack.allCases.count * RunDifficulty.allCases.count)
+    }
+
+    @Test func aSavedShowdownFallsBackToPoints() throws {
+        let data = Data(#"{"format":"showdown","pack":"agility","difficulty":"expert"}"#.utf8)
+        let settings = try JSONDecoder().decode(DuelSettings.self, from: data)
+        #expect(settings == DuelSettings(format: .points, pack: .agility, difficulty: .expert))
     }
 }
 
@@ -104,67 +101,6 @@ private struct Duel {
 }
 
 struct DuelSessionTests {
-    @Test func showdownBothPlayTheSameRoundAndTheHostDecides() {
-        let duel = Duel(DuelSettings(format: .showdown))
-        #expect(duel.host.matchNumber == 1 && duel.guest.matchNumber == 1)
-        #expect(duel.host.current?.id == duel.guest.current?.id)
-        #expect(duel.host.gameSeed == duel.guest.gameSeed)
-        #expect(MiniGameID.infiniteGames.contains(duel.host.current!.id))
-        duel.startPlaying()
-        #expect(duel.host.phase == .playing && duel.guest.phase == .playing)
-        #expect(duel.guest.context().rules.infinite)
-
-        duel.guest.progress(play: duel.guest.play, score: 3)
-        duel.deliver()
-        #expect(duel.host.opponentScore == 3)
-        duel.guest.finish(play: duel.guest.play, result: .failure)
-        duel.deliver()
-        #expect(duel.guest.phase == .out)
-        #expect(duel.host.phase == .playing)  // 0 isn't past 3 yet
-        duel.host.progress(play: duel.host.play, score: 3)
-        duel.deliver()
-        #expect(duel.host.phase == .playing)  // a tie on score isn't a win yet
-        duel.host.progress(play: duel.host.play, score: 4)
-        duel.deliver()
-        guard case .roundResult(let round) = duel.guest.phase else {
-            Issue.record("guest should see the result")
-            return
-        }
-        #expect(round.winner == .host)
-        #expect(duel.host.rounds == duel.guest.rounds)
-        #expect(duel.guest.opponentRoundWins == 1)
-    }
-
-    @Test func showdownIsBestOfFiveAndReplaysTies() {
-        let duel = Duel(DuelSettings(format: .showdown))
-        var played: [MiniGameID] = []
-        func playRound(host: Int, guest: Int) {
-            duel.startPlaying()
-            played.append(duel.host.current!.id)
-            duel.host.progress(play: duel.host.play, score: host)
-            duel.guest.progress(play: duel.guest.play, score: guest)
-            duel.deliver()
-            duel.host.finish(play: duel.host.play, result: .failure)
-            duel.guest.finish(play: duel.guest.play, result: .failure)
-            duel.deliver()
-            duel.advance(duel.host.config.roundResultDuration + 0.01)
-        }
-        playRound(host: 2, guest: 5)  // guest
-        #expect(duel.host.roundIndex == 2)
-        playRound(host: 6, guest: 1)  // host
-        // Same score and (in this test) the same zero play time: replayed with another game.
-        playRound(host: 4, guest: 4)
-        #expect(duel.host.roundIndex == 3 && duel.host.attempt == 2)
-        #expect(duel.guest.roundIndex == 3 && duel.guest.attempt == 2)
-        #expect(played[2] != duel.host.current!.id)
-        playRound(host: 1, guest: 2)
-        playRound(host: 1, guest: 2)
-        #expect(duel.host.phase == .over && duel.guest.phase == .over)
-        #expect(duel.host.winner == .guest && duel.guest.winner == .guest)
-        #expect(duel.guest.didWin && !duel.host.didWin)
-        #expect(duel.guest.myRoundWins == 3 && duel.guest.opponentRoundWins == 1)
-    }
-
     @Test func tugOfWarWinsMoveTheSharedBank() {
         let duel = Duel(DuelSettings(format: .tugOfWar, pack: .puzzle))
         #expect(duel.host.current?.id == duel.guest.current?.id)
@@ -194,7 +130,7 @@ struct DuelSessionTests {
     }
 
     @Test func theOneLeftBehindWins() {
-        let duel = Duel(DuelSettings(format: .showdown))
+        let duel = Duel(DuelSettings(format: .tugOfWar))
         duel.startPlaying()
         duel.guest.leave()
         duel.deliver()

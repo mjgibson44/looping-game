@@ -28,6 +28,23 @@ struct RunLog: Codable, Equatable {
     }
 }
 
+extension RunLog {
+    /// Runs from the retired Infinite style are dropped, rather than read back as Timed runs
+    /// (`RunMode` falls back to Timed for a style it doesn't know).
+    init(from decoder: Decoder) throws {
+        struct StyleProbe: Decodable {
+            struct Mode: Decodable { let style: String? }
+            let mode: Mode?
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let entries = try container.decode([Entry].self, forKey: .recent)
+        let probes = try container.decode([StyleProbe].self, forKey: .recent)
+        recent = zip(entries, probes).filter { $0.1.mode?.style != "infinite" }.map(\.0)
+        totalRuns = try container.decode(Int.self, forKey: .totalRuns)
+        totalGames = try container.decode(Int.self, forKey: .totalGames)
+    }
+}
+
 enum RunLogStore {
     private static let key = "runLog"
 

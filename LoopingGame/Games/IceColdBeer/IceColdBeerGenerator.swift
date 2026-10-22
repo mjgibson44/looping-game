@@ -93,7 +93,7 @@ enum IceColdBeerGenerator {
         settings(for: Tier(difficulty: difficulty))
     }
 
-    // MARK: - Fire (hardcore and Infinite)
+    // MARK: - Fire (hardcore)
 
     /// Seconds after play starts before the fire begins to rise.
     static let fireDelay = 2.0
@@ -121,53 +121,6 @@ enum IceColdBeerGenerator {
     /// Seconds from the start of a board until the fire's tips reach `height`, at a steady `tier`.
     static func fireTime(toReach height: Double, tier: Tier) -> Double {
         fireDelay + max(0, height - fireStart) / fireRate(for: tier)
-    }
-
-    /// Infinite: the fire doesn't follow the tiers. It starts at `climbFireStart` and keeps speeding up
-    /// by `climbFireGrowth` every second it's been rising, with no limit, so every climb ends:
-    ///
-    /// ┌───────────┬────────┐
-    /// │ Played    │ rise/s │
-    /// ├───────────┼────────┤
-    /// │  0 s      │ 0.12   │
-    /// │  30 s     │ 0.176  │
-    /// │  60 s     │ 0.236  │
-    /// │  90 s     │ 0.296  │
-    /// │  120 s    │ 0.356  │
-    /// └───────────┴────────┘
-    static let climbFireStart = 0.12
-    static let climbFireGrowth = 0.002
-
-    /// Infinite: the fire's steady rise after `time` seconds of play, before any catch-up.
-    static func climbFireRate(time: TimeInterval) -> Double {
-        climbFireStart + climbFireGrowth * max(0, time - fireDelay)
-    }
-
-    /// Infinite: once the fire's tips are more than `catchUpGap` (under half a view) below the ball, the
-    /// fire rises faster by `catchUpGain` per unit of the extra gap, so nobody gets far ahead of it.
-    /// A ball raised flat out (0.5 units/s) settles well under a view above the fire.
-    static let catchUpGap = 0.55
-    static let catchUpGain = 1.2
-
-    /// Infinite: hole settings for a climb level. Levels 1...6 are the tiers; past 6 the board keeps
-    /// filling in, two more holes a board each level, with tighter spacing and clearance, until
-    /// spacing and clearance reach floors that still leave room to weave between holes (the corridor
-    /// keeps every band passable whatever the density).
-    static func climbSettings(level: Int) -> Settings {
-        if let tier = Tier(rawValue: max(1, level)), level <= Tier.six.rawValue { return settings(for: tier) }
-        let six = settings(for: .six)
-        let past = Double(level - Tier.six.rawValue)
-        return Settings(
-            holeCount: six.holeCount + 2 * Int(past),
-            blockers: min(six.blockers + Int(past) / 2, 7),
-            clearance: max(six.clearance - 0.0015 * past, 0.022),
-            minSpacing: max(six.minSpacing - 0.006 * past, 0.11)
-        )
-    }
-
-    /// Infinite: the extra rise (units/s) when the fire's tips are `gap` below the ball's bottom.
-    static func catchUp(gap: Double) -> Double {
-        max(0, gap - catchUpGap) * catchUpGain
     }
 
     /// The board for one round. With `withBonus` false (no bonuses in this mode) there's no bonus hole,

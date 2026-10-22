@@ -42,7 +42,7 @@ struct FlashCountTests {
         #expect(rows.map(\.distractorKinds) == [0, 0, 2, 3, 3, 4])
         #expect(rows.map(\.flashDuration) == [1.3, 1.0, 0.9, 0.8, 0.75, 0.7])
         let rules: [FlashCountGenerator.ColorRule] = [
-            .mixed, .mixed, .targetColorReserved, .targetColorShared, .targetColorShared, .targetColorShared,
+            .mixed, .mixed, .targetColorReserved, .targetColorReserved, .targetColorReserved, .targetColorReserved,
         ]
         #expect(rows.map(\.colorRule) == rules)
         for row in rows {
@@ -97,9 +97,12 @@ struct FlashCountTests {
                 #expect(p.targetColor != nil)
                 #expect(targets.allSatisfy { $0.color == p.targetColor })
                 #expect(distractors.allSatisfy { $0.color != p.targetColor }, "seed \(seed)")
-            case .targetColorShared:
-                #expect(p.targetColor != nil)
-                #expect(targets.allSatisfy { $0.color == p.targetColor })
+                // Nor a neighbouring hue (the palette runs round the colour wheel).
+                let n = FlashCountPuzzle.colorCount
+                #expect(distractors.allSatisfy { d in
+                    let gap = abs(d.color - p.targetColor!)
+                    return min(gap, n - gap) >= 2
+                }, "seed \(seed)")
             }
         }
     }
@@ -126,23 +129,13 @@ struct FlashCountTests {
     @Test func varietyAcrossSeeds() {
         var targetKinds = Set<FlashCountKind>()
         var sawMixedColours = false
-        var sharedDistractors = 0, otherDistractors = 0
         for seed in UInt64(0)..<300 {
             let easy = puzzle(seed: seed, difficulty: Tier.one.difficulty)
             targetKinds.insert(easy.targetKind)
             if Set(easy.items.map(\.color)).count > 1 { sawMixedColours = true }
-
-            let hard = puzzle(seed: seed, difficulty: Tier.six.difficulty)
-            for item in hard.items where item.kind != hard.targetKind {
-                if item.color == hard.targetColor { sharedDistractors += 1 } else { otherDistractors += 1 }
-            }
         }
         #expect(targetKinds == Set(FlashCountKind.allCases))
         #expect(sawMixedColours)
-        // Top tier: colour is no help, so distractors often wear the targets' colour.
-        let total = Double(sharedDistractors + otherDistractors)
-        #expect(Double(sharedDistractors) > total * 0.35)
-        #expect(Double(otherDistractors) > total * 0.35)
     }
 
     @Test(arguments: difficulties)

@@ -166,15 +166,6 @@ enum TargetPracticeGenerator {
         return puzzle
     }
 
-    /// Infinite: one arrow per setup, at the tier's layout. Setup `index` of a run gets its own
-    /// generator, derived from the run's seed, so each setup can be rebuilt on its own.
-    static func endlessSetup(seed: UInt64, index: Int, tier: Tier, bonuses: Bool) -> TargetPracticePuzzle {
-        var rng = SeededRNG(seed: seed &+ UInt64(index) &* 0xD1B5_4A32_D192_ED03)
-        var puzzle = generate(difficulty: tier.difficulty, rng: &rng, bonuses: bonuses)
-        puzzle.shots = 1
-        return puzzle
-    }
-
     private static func layout(difficulty: Double, rng: inout SeededRNG) -> TargetPracticePuzzle {
         let p = params(difficulty: difficulty)
         for _ in 0..<200 {

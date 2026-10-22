@@ -3,11 +3,6 @@ import Foundation
 /// Deterministic simulation for Spaceship Defense. The ship sits at the origin and auto-fires
 /// along its heading; asteroids drift straight inward from the rim. A small bonus rock crosses a
 /// top corner once per round: shooting it earns a bonus, missing it costs nothing.
-///
-/// In Infinite (`init(endlessSeed:)`) the asteroids never stop: each is generated as the one before
-/// it appears, with the settings for the current play time (`SpaceshipDefenseGenerator.endlessSettings`:
-/// the `InfiniteRamp` tier, then faster and closer together past tier 6), and the round only ends
-/// when one reaches the ship.
 struct SpaceshipDefenseModel {
     enum Outcome: Equatable { case playing, won, lost }
 
@@ -48,9 +43,7 @@ struct SpaceshipDefenseModel {
     /// scheduled time, so fast shooting finishes the round faster.
     static let clearedFieldBeat = 0.2
 
-    private(set) var puzzle: SpaceshipDefensePuzzle
-    /// Infinite: the generator for the asteroids still to come. Nil in a normal round.
-    private var endlessRNG: SeededRNG?
+    let puzzle: SpaceshipDefensePuzzle
     /// Heading as a fraction of a turn in 0..<1 (0 = up, clockwise).
     private(set) var aim: Double = 0
     private(set) var time: Double = 0
@@ -75,18 +68,6 @@ struct SpaceshipDefenseModel {
     init(puzzle: SpaceshipDefensePuzzle) {
         self.puzzle = puzzle
     }
-
-    /// An Infinite round: asteroids keep coming, faster as play goes on, until one gets through.
-    init(endlessSeed seed: UInt64) {
-        puzzle = SpaceshipDefenseGenerator.endlessPuzzle()
-        endlessRNG = SeededRNG(seed: seed)
-        queueEndlessSpawn()
-    }
-
-    var isEndless: Bool { endlessRNG != nil }
-
-    /// The tier the asteroids are coming at (Infinite steps it up with play time).
-    var endlessTier: Tier { InfiniteRamp.tier(at: time) }
 
     var heading: Double { SpaceshipDefensePuzzle.heading(forAim: aim) }
 
@@ -117,7 +98,6 @@ struct SpaceshipDefenseModel {
         ageExplosions(dt)
         skipAheadIfCleared()
         spawnDue()
-        queueEndlessSpawn()
         moveBonusRock(dt)
 
         for index in asteroids.indices {
@@ -133,7 +113,7 @@ struct SpaceshipDefenseModel {
 
         moveBulletsAndResolveHits(dt)
 
-        if !isEndless, destroyed == puzzle.count {
+        if destroyed == puzzle.count {
             outcome = .won
             return
         }
@@ -181,14 +161,6 @@ struct SpaceshipDefenseModel {
     private mutating func skipAheadIfCleared() {
         guard destroyed > 0, asteroids.isEmpty, spawned < puzzle.count else { return }
         spawnClock = max(spawnClock, puzzle.spawns[spawned].time - Self.clearedFieldBeat)
-    }
-
-    /// Infinite keeps the next asteroid on the schedule, so there is always one to come.
-    private mutating func queueEndlessSpawn() {
-        guard var rng = endlessRNG, spawned == puzzle.spawns.count else { return }
-        let next = SpaceshipDefenseGenerator.nextEndlessSpawn(after: puzzle.spawns.last, elapsed: time, rng: &rng)
-        puzzle.spawns.append(next)
-        endlessRNG = rng
     }
 
     private mutating func spawnDue() {

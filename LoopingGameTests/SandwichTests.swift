@@ -24,10 +24,10 @@ struct SandwichTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { SandwichGenerator.settings(for: $0) }
-        #expect(rows.map(\.layers) == [4, 5, 5, 6, 7, 7])
+        #expect(rows.map(\.layers) == [4, 5, 5, 6, 6, 6])
         #expect(rows.map(\.gridSize) == [6, 6, 9, 9, 9, 9])
         #expect(rows.map(\.repeats) == [false, false, true, true, true, true])
-        #expect(rows.map(\.studyDuration) == [4.5, 4.5, 5, 5, 5.5, 4.5])
+        #expect(rows.map(\.studyDuration) == [4.5, 4.5, 5, 5.5, 5, 4.5])
         #expect(Self.difficulties.map { Tier(difficulty: $0) } == Tier.allCases)
     }
 

@@ -7,13 +7,9 @@ struct TargetPracticeView: View {
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
-        if ctx.rules.infinite {
-            _model = State(initialValue: TargetPracticeModel(endlessSeed: ctx.seed, bonuses: ctx.rules.bonuses))
-        } else {
-            var rng = ctx.makeRNG()
-            let puzzle = TargetPracticeGenerator.generate(difficulty: ctx.difficulty, rng: &rng, bonuses: ctx.rules.bonuses)
-            _model = State(initialValue: TargetPracticeModel(puzzle: puzzle))
-        }
+        var rng = ctx.makeRNG()
+        let puzzle = TargetPracticeGenerator.generate(difficulty: ctx.difficulty, rng: &rng, bonuses: ctx.rules.bonuses)
+        _model = State(initialValue: TargetPracticeModel(puzzle: puzzle))
     }
 
     var body: some View {
@@ -26,7 +22,7 @@ struct TargetPracticeView: View {
                     // The field takes what it needs first; the button fills the rest.
                     .layoutPriority(1)
                 HStack(spacing: 12) {
-                    if model.isEndless { hitCount } else { shotsRemaining }
+                    shotsRemaining
                     powerMeter
                 }
                 PressButton(
@@ -41,13 +37,9 @@ struct TargetPracticeView: View {
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
         .onChange(of: model.shots.count) { _, _ in
-            // A new Infinite setup clears the shots; that's no shot landing.
             guard let shot = model.shots.last else { return }
             if shot.hit { Haptics.success() } else { Haptics.thud() }
             if model.bonusEarned, ctx.rules.bonuses { ctx.bonus(TargetPracticeTuning.bullseyeBonus) }
-        }
-        .onChange(of: model.hits) { _, hits in
-            if model.isEndless { ctx.progress(hits) }
         }
     }
 
@@ -80,16 +72,6 @@ struct TargetPracticeView: View {
             }
         }
         .accessibilityLabel("\(model.shotsRemaining) shots left")
-    }
-
-    /// Infinite: targets hit so far (there's one arrow per setup, so no arrows to count).
-    private var hitCount: some View {
-        Label("\(model.hits)", systemImage: "target")
-            .font(.headline.weight(.bold))
-            .monospacedDigit()
-            .foregroundStyle(Theme.ink)
-            .contentTransition(.numericText())
-            .accessibilityLabel("\(model.hits) hits")
     }
 
     private var powerMeter: some View {

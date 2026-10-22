@@ -52,23 +52,14 @@ struct LeaderboardView: View {
                     }
                 }
         }
-        .task(id: Board(mode: mode.normalized, scope: scope)) { await load() }
+        .task(id: Board(mode: mode, scope: scope)) { await load() }
     }
 
     private var modePicker: some View {
         HStack(spacing: 8) {
             menu("Style", selection: $mode.style)
-            if mode.style == .infinite {
-                Picker("Game", selection: $mode.infiniteGameSelection) {
-                    ForEach(MiniGameID.infiniteGames) { Text(MiniGameRegistry.descriptor(for: $0).title).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .frame(maxWidth: .infinity)
-                .background(Capsule().fill(Theme.surfaceStrong))
-            } else {
-                menu("Pack", selection: $mode.pack)
-                menu("Difficulty", selection: $mode.difficulty)
-            }
+            menu("Pack", selection: $mode.pack)
+            menu("Difficulty", selection: $mode.difficulty)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -98,7 +89,7 @@ struct LeaderboardView: View {
             message("Couldn't load the leaderboard", detail: error, symbol: "exclamationmark.triangle", retry: true)
         case .loaded(let board):
             if board.entries.isEmpty {
-                message("No scores yet", detail: "Finish a \(mode.normalized.title) run to post your streak.", symbol: "trophy", retry: false)
+                message("No scores yet", detail: "Finish a \(mode.title) run to post your streak.", symbol: "trophy", retry: false)
             } else {
                 List {
                     if let me = board.localPlayer, !board.entries.contains(where: { $0.isLocalPlayer }) {
@@ -150,7 +141,7 @@ struct LeaderboardView: View {
             return
         }
         do {
-            state = .loaded(try await GameCenter.shared.loadBoard(mode: mode.normalized, friendsOnly: scope == .friends))
+            state = .loaded(try await GameCenter.shared.loadBoard(mode: mode, friendsOnly: scope == .friends))
         } catch {
             state = .failed(error.localizedDescription)
         }

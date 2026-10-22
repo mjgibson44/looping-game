@@ -34,7 +34,7 @@ struct RootView: View {
         return config
     }
 
-    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...6` and `-rules Timed|Lives|"Lives Expert"|Infinite|Points`)
+    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...6` and `-rules Timed|Lives|"Lives Expert"|Points`)
     /// to open straight into one game in Practice.
     static var practiceLaunch: (id: MiniGameID, tier: Tier, rules: PracticeView.Rules)? {
         #if DEBUG
@@ -57,7 +57,7 @@ struct RootView: View {
         #endif
     }
 
-    /// Debug builds accept `-duelBot showdown|tugOfWar` (and optionally `-pack`, `-difficulty`) to open straight
+    /// Debug builds accept `-duelBot points|tugOfWar` (and optionally `-pack`, `-difficulty`) to open straight
     /// into a duel against the bot.
     static var duelBotLaunch: DuelSettings? {
         #if DEBUG
@@ -75,7 +75,7 @@ struct RootView: View {
     }
 
     @State private var screen = practiceLaunch == nil ? (duelBotLaunch == nil ? Screen.home : Screen.duel) : Screen.practice
-    @State private var mode = RunModeStore.last.normalized
+    @State private var mode = RunModeStore.last
     @State private var duel: (connection: DuelConnection, settings: DuelSettings)? = {
         #if DEBUG
         if let settings = duelBotLaunch { return (BotDuelConnection(), settings) }
