@@ -9,6 +9,9 @@ iOS (iPhone, portrait, iOS 18+) SwiftUI game. You get a time bank (60s to start,
 - Test: `xcodebuild test -project LoopingGame.xcodeproj -scheme LoopingGame -destination 'id=<SIM_UDID>' -derivedDataPath build/<your-dir> -only-testing:LoopingGameTests/<SuiteName> 2>&1 | grep -E "✔|✘|error:|failed"`
 - Swift 6, with **default MainActor isolation** (`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`). Tests use Swift Testing (`import Testing`, `@Test`, `#expect`) and `@testable import LoopingGame`.
 
+## Android
+`android/` is the Android version (Kotlin + Jetpack Compose), with the same games and rules; see `android/README.md` for its layout, build commands and Swift→Kotlin porting notes. It has no Duel or online leaderboards yet. When a game's rules, tuning or look change on iOS, make the same change in its Android port (`android/core/.../games/<name>/` and `android/ui/src/.../games/<name>/`) and its tests.
+
 ## Architecture
 - `LoopingGame/Core/MiniGame/MiniGame.swift`: `MiniGameID`, `MiniGameContext` (`difficulty` 0...1, `seed`, `finish(.success/.failure)`, `penalize(seconds)`, `bonus(seconds)`, `rules`, `score(quality)`), `MiniGameRules` (`bonuses`, `hardcore`, `expert`, `scored`), `MiniGameDescriptor`.
 - `LoopingGame/Core/Duel/`: duels over Game Center. `DuelSettings` (format and difficulty, named together as "Tug of War Expert"; players are matched by `playerGroup`; every duel draws from all the games), `DuelRules` (Points: best of 5 rounds of 5 games each scored up to 100 by `PointsScoring`, see `docs/DUEL_SCORING.md`, higher total then quicker time wins, an exact tie is replayed; Tug of War: one shared bank, `TugRope`, that wins pull your way), `DuelConnection` (GameKit match, an in-memory pair for tests, and a debug bot), `DuelSession` (the host decides every result and sends it, so both screens agree). Debug builds take `-duelBot points|tugOfWar` to open a duel against the bot.
