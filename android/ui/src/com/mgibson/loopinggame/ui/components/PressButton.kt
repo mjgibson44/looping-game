@@ -104,7 +104,7 @@ fun PressButton(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
-            Text(title, style = AppFont.title3, fontWeight = AppFont.heavy, color = Color.White, maxLines = 1,
+            if (title.isNotEmpty()) Text(title, style = AppFont.title3, fontWeight = AppFont.heavy, color = Color.White, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
     }

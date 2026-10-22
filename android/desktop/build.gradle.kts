@@ -33,6 +33,9 @@ tasks.register<JavaExec>("run") {
     mainClass.set("com.mgibson.loopinggame.desktop.MainKt")
     classpath = sourceSets["main"].runtimeClasspath
     workingDir = rootProject.projectDir
-    args = (project.findProperty("appArgs") as String?)?.split(" ")?.filter { it.isNotBlank() } ?: emptyList()
+    // Splits on spaces, keeping "quoted words" together (for -rules "Lives Expert").
+    val raw = project.findProperty("appArgs") as String? ?: ""
+    args = Regex("\"([^\"]*)\"|'([^']*)'|(\\S+)").findAll(raw)
+        .map { m -> m.groupValues.drop(1).first { it.isNotEmpty() } }.toList()
 }
 
