@@ -1,17 +1,23 @@
 import SwiftUI
 
-/// The Play menu: one button per run mode, each with its best score. The last mode played is
-/// filled in.
+/// The Play menu: one button per run mode, each with its best score.
 struct RunSetupView: View {
     let onStart: (RunMode) -> Void
 
-    private let last = RunModeStore.last
     @State private var height: CGFloat = 480
 
     var body: some View {
         VStack(spacing: 12) {
             ForEach(RunMode.all) { mode in
-                modeButton(mode)
+                MenuRow(symbol: mode.style.symbol, title: mode.title) {
+                    RunModeStore.last = mode
+                    onStart(mode)
+                } trailing: {
+                    Label("\(HighScoreStore.best(for: mode))", systemImage: "flame.fill")
+                        .font(.system(.headline, design: .rounded).weight(.bold).monospacedDigit())
+                        .foregroundStyle(Theme.warning)
+                }
+                .accessibilityLabel("\(mode.title), best \(HighScoreStore.best(for: mode))")
             }
         }
         .padding(.horizontal, 24)
@@ -23,41 +29,40 @@ struct RunSetupView: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)
     }
+}
 
-    private func modeButton(_ mode: RunMode) -> some View {
-        let isLast = mode == last
-        return Button {
-            RunModeStore.last = mode
-            onStart(mode)
-        } label: {
+/// One choice in the Play and Duel menus: a symbol, a title and an optional detail on the right.
+struct MenuRow<Trailing: View>: View {
+    let symbol: String
+    let title: String
+    let action: () -> Void
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: mode.style.symbol)
+                Image(systemName: symbol)
                     .font(.title3.weight(.bold))
                     .frame(width: 28)
-                Text(mode.title)
+                Text(title)
                     .font(.system(.title3, design: .rounded).weight(.heavy))
                 Spacer()
-                Label("\(HighScoreStore.best(for: mode))", systemImage: "flame.fill")
-                    .font(.system(.headline, design: .rounded).weight(.bold).monospacedDigit())
-                    .foregroundStyle(isLast ? .white : Theme.warning)
+                trailing
             }
-            .foregroundStyle(isLast ? .white : Theme.ink)
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 18)
             .frame(maxWidth: .infinity, minHeight: 60)
             .background(
                 RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                    .fill(isLast ? Theme.accent : Theme.surface)
+                    .fill(Theme.surface)
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(mode.title), best \(HighScoreStore.best(for: mode))")
     }
 }
 
-/// A setting option with a display name.
-protocol Titled {
-    var title: String { get }
+extension MenuRow where Trailing == EmptyView {
+    init(symbol: String, title: String, action: @escaping () -> Void) {
+        self.init(symbol: symbol, title: title, action: action) { EmptyView() }
+    }
 }
-
-extension RunStyle: Titled {}
-extension RunDifficulty: Titled {}

@@ -28,7 +28,7 @@ iOS (iPhone, portrait, iOS 18+) SwiftUI game. You get a time bank (60s to start,
   - `SteerSlider(value:symbol:onSteer:)`: a horizontal 0...1 slider that stays where it's left (Slalom, Bricks)
   - `Theme`: colours and `Haptics`
 - `LoopingGame/UI/Screens/`:
-  - `RunSetupView`: the menu of 4 modes that Play Solo opens
+  - `RunSetupView`: the menu of 4 modes that Play Solo opens (its `MenuRow` is shared with `DuelSetupView`, the Duel menu of format and difficulty)
   - `RunView`: HUD, plus a result card and game over
   - `GameOverView`: score, a Swift Charts graph of time left, and the games played grouped by tier
   - `PracticeView`: play any game alone with a difficulty slider and seed. Use it for manual testing.
