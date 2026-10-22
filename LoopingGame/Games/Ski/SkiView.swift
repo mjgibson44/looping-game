@@ -7,9 +7,14 @@ struct SkiView: View {
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
-        var rng = ctx.makeRNG()
-        let puzzle = SkiGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
-        _model = State(initialValue: SkiModel(puzzle: puzzle))
+        if ctx.rules.infinite {
+            _model = State(initialValue: SkiModel(endlessSeed: ctx.seed, tierAt: { ctx.tier(at: $0) },
+                                                      overdriveAt: { InfiniteRamp.overdrive(at: $0) }))
+        } else {
+            var rng = ctx.makeRNG()
+            let puzzle = SkiGenerator.generate(difficulty: ctx.difficulty, bonuses: ctx.rules.bonuses, rng: &rng)
+            _model = State(initialValue: SkiModel(puzzle: puzzle))
+        }
     }
 
     var body: some View {
@@ -25,29 +30,46 @@ struct SkiView: View {
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
-        .onChange(of: model.passedGates) { _, _ in Sound.play(.tick) }
+        .onChange(of: model.passedGates) { _, gates in
+            Sound.play(.tick)
+            if ctx.rules.infinite { ctx.progress(gates) }
+        }
         .onChange(of: model.collectedDiamonds.count) { old, new in
+            guard ctx.rules.bonuses else { return }
             for _ in old..<max(old, new) { ctx.bonus(SkiTuning.diamondSeconds) }
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    /// One pip per gate: green once passed, red if missed.
-    private var gatePips: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<model.puzzle.gates.count, id: \.self) { index in
+    /// One pip per gate: green once passed, red if missed. An endless course has no last gate, so it
+    /// counts the gates passed instead.
+    @ViewBuilder private var gatePips: some View {
+        if model.isEndless {
+            HStack(spacing: 6) {
                 Capsule()
-                    .fill(pipColor(index))
+                    .fill(model.outcome == .lost ? Theme.failure : Theme.success)
                     .frame(width: 16, height: 8)
+                Text("\(model.passedGates)")
+                    .font(.system(.caption, design: .rounded).weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
             }
-            Image(systemName: "flag.checkered")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(model.outcome == .won ? Theme.success : Theme.mutedInk)
+        } else {
+            HStack(spacing: 6) {
+                ForEach(0..<model.puzzle.gates.count, id: \.self) { index in
+                    Capsule()
+                        .fill(pipColor(index))
+                        .frame(width: 16, height: 8)
+                }
+                Image(systemName: "flag.checkered")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(model.outcome == .won ? Theme.success : Theme.mutedInk)
+            }
         }
     }
 
     private func pipColor(_ index: Int) -> Color {
-        if index < model.passedGates { return Theme.success }
+        if index < model.nextGate { return Theme.success }
         if index == model.missedGate { return Theme.failure }
         return Theme.surfaceStrong
     }
@@ -58,6 +80,7 @@ struct SkiView: View {
         if outcome == .lost { Haptics.thud() }
         Task {
             try? await Task.sleep(for: .milliseconds(outcome == .lost ? 450 : 150))
+            if ctx.rules.scored { ctx.score(model.quality) }
             ctx.finish(outcome == .won ? .success : .failure)
         }
     }
@@ -119,18 +142,20 @@ struct SkiView: View {
             context.stroke(tracks, with: .color(Self.snowShade), style: StrokeStyle(lineWidth: max(1, 0.035 * s), lineCap: .round))
         }
 
-        // Finish line.
-        let finishY = screen(0, model.puzzle.finishY).y
-        var finish = Path()
-        finish.move(to: CGPoint(x: 0, y: finishY))
-        finish.addLine(to: CGPoint(x: size.width, y: finishY))
-        context.stroke(finish, with: .color(Theme.success), style: StrokeStyle(lineWidth: max(1.5, 0.04 * s), dash: [8, 6]))
+        // Finish line (an endless course has none).
+        if !model.isEndless {
+            let finishY = screen(0, model.puzzle.finishY).y
+            var finish = Path()
+            finish.move(to: CGPoint(x: 0, y: finishY))
+            finish.addLine(to: CGPoint(x: size.width, y: finishY))
+            context.stroke(finish, with: .color(Theme.success), style: StrokeStyle(lineWidth: max(1.5, 0.04 * s), dash: [8, 6]))
+        }
 
         // Gates: two poles joined by a faint line. Passed gates fade; a missed gate turns red.
         for (index, gate) in model.puzzle.gates.enumerated() where isVisible(gate.y) {
             let missed = model.missedGate == index
             let color = missed ? Theme.failure : Theme.success
-            let opacity = index < model.passedGates ? 0.35 : 1
+            let opacity = index < model.nextGate ? 0.35 : 1
             let left = screen(gate.leftPole, gate.y)
             let right = screen(gate.rightPole, gate.y)
             var line = Path()
@@ -140,6 +165,11 @@ struct SkiView: View {
             let pole = 0.11 * s
             context.fill(disc(left, pole), with: .color(color.opacity(opacity)))
             context.fill(disc(right, pole), with: .color(color.opacity(opacity)))
+            // Points duel: a dot at the centre of the gate to aim for.
+            if ctx.rules.scored {
+                context.fill(disc(screen(gate.x, gate.y), CGFloat(tune.aimDotRadius) * s),
+                             with: .color(Theme.mutedInk.opacity(0.7 * opacity)))
+            }
         }
 
         // Trees along the edges (scenery), then the obstacles, each inside its collision circle.

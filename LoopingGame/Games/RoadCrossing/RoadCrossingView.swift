@@ -8,7 +8,7 @@ struct RoadCrossingView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         var rng = ctx.makeRNG()
-        let puzzle = RoadCrossingGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
+        let puzzle = RoadCrossingGenerator.generate(difficulty: ctx.difficulty, rng: &rng, bonuses: ctx.rules.bonuses)
         _model = State(initialValue: RoadCrossingModel(puzzle: puzzle))
     }
 

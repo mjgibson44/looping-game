@@ -21,6 +21,9 @@ struct FlutterModel {
     private(set) var hitBounds = false
     private(set) var bonusEarned = false
     private(set) var outcome: Outcome = .playing
+    /// Points duel: how close to its gap's centre the bird crossed each gate's centre line so far
+    /// (`FlutterModel.accuracy`), one entry per gate crossed, in order.
+    private(set) var gateAccuracies: [Double] = []
 
     init(puzzle: FlutterPuzzle) {
         self.puzzle = puzzle
@@ -61,6 +64,11 @@ struct FlutterModel {
             }
         }
 
+        while gateAccuracies.count < puzzle.gates.count, puzzle.gates[gateAccuracies.count].x <= bx {
+            let gate = puzzle.gates[gateAccuracies.count]
+            gateAccuracies.append(Self.accuracy(offset: y - gate.gapCenter(at: time), gapHeight: gate.gapHeight))
+        }
+
         if !bonusEarned, let bonus = puzzle.bonusPosition(at: time),
            hypot(bonus.x - bx, bonus.y - y) < r + tune.bonusRadius {
             bonusEarned = true
@@ -72,6 +80,23 @@ struct FlutterModel {
         if passedGates == puzzle.gates.count {
             outcome = .won
         }
+    }
+
+    /// How well a gate was flown, from the bird's height above (or below) the gap's centre as it
+    /// crossed the gate's centre line: 1 dead centre, 0 at the furthest it could be without touching
+    /// a pipe (half the gap less the bird's radius).
+    static func accuracy(offset: Double, gapHeight: Double) -> Double {
+        let limit = gapHeight / 2 - FlutterTuning.hitRadius
+        guard limit > 0 else { return 1 }
+        return min(1, max(0, 1 - abs(offset) / limit))
+    }
+
+    /// Points duel quality (`MiniGameContext.score`): on a win the average gate accuracy; otherwise the
+    /// share of gates passed.
+    var quality: Double {
+        guard outcome == .won else { return Double(passedGates) / Double(max(1, puzzle.gates.count)) }
+        guard !gateAccuracies.isEmpty else { return 1 }
+        return gateAccuracies.reduce(0, +) / Double(gateAccuracies.count)
     }
 
     /// Whether the bird's circle overlaps the gate's lower or upper pipe.

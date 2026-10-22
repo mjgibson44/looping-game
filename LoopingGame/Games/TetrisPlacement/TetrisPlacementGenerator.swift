@@ -24,6 +24,20 @@ struct TetrisPuzzle: Equatable {
     var extraPieceSeed: UInt64 = 0
     /// How many upcoming pieces the queue shows.
     var previewCount = 4
+
+    /// Pieces the canonical solution drops before it has cleared the required lines (the game is
+    /// won the moment it has, so later carved pieces may never be needed). The whole solution if it
+    /// never gets there.
+    var solutionLength: Int {
+        var board = board
+        var lines = 0
+        for (index, (shape, x)) in zip(pieces, solution).enumerated() {
+            guard let result = TetrisRules.drop(shape, x: x, on: &board) else { break }
+            lines += result.cleared.count
+            if lines >= requiredLines { return index + 1 }
+        }
+        return solution.count
+    }
 }
 
 /// Builds a half-finished stack by starting from a full, ragged stack and carving the pieces

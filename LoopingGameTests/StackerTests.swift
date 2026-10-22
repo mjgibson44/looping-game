@@ -271,4 +271,263 @@ struct StackerTests {
             #expect(model.drop() == StackerModel.DropResult(kept: 3, trimmed: 0))
         }
     }
+
+    // MARK: - Hardcore (Lives Expert)
+
+    private static let hardcore = MiniGameRules(bonuses: false, hardcore: true)
+    private static let infinite = MiniGameRules(bonuses: false, infinite: true)
+
+    /// Steps until the block spawned on the current row runs off (or `limit` seconds pass).
+    private func runUntilOff(_ model: inout StackerModel, limit: Double = 10) -> Double {
+        var time = 0.0
+        let dt = 1.0 / 240
+        while model.outcome == .playing && time < limit {
+            model.step(dt: dt)
+            time += dt
+        }
+        return time
+    }
+
+    @Test(arguments: Tier.allCases)
+    func hardcoreBlockRunsOffTheFarEdge(tier: Tier) {
+        for seed in UInt64(0)..<20 {
+            var model = StackerModel(puzzle: puzzle(difficulty: tier.difficulty, seed: seed), rules: Self.hardcore)
+            let interval = model.puzzle.stepInterval(row: 0)
+            let fromLeft = model.direction > 0
+            let far = fromLeft ? StackerPuzzle.columns - model.width : 0
+            var lastLeft = model.current.left
+            var timeOnFarCell = 0.0
+            let dt = 1.0 / 240
+            var time = 0.0
+            while model.outcome == .playing && time < 10 {
+                model.step(dt: dt)
+                time += dt
+                guard model.outcome == .playing else { break }
+                // It only ever moves away from where it started: no bounce.
+                #expect(fromLeft ? model.current.left >= lastLeft : model.current.left <= lastLeft)
+                lastLeft = model.current.left
+                if model.current.left == far { timeOnFarCell += dt }
+            }
+            #expect(model.outcome == .lost)
+            #expect(model.ranOff)
+            #expect(!model.isPerfect)
+            // A full step on the far cell, then it falls off as trimmed cells.
+            #expect(abs(timeOnFarCell - interval) < 0.01)
+            #expect(abs(time - (Double(StackerPuzzle.columns - model.width) + 0.5) * interval) < 0.01)
+            #expect(Set(model.trimmed.map(\.column)) == Set(far..<(far + model.width)))
+            #expect(model.trimmed.allSatisfy { $0.row == 0 })
+            #expect(model.drop() == nil)
+        }
+    }
+
+    @Test func hardcoreDropBeforeTheEdgeCarriesOn() {
+        var model = StackerModel(puzzle: puzzle(), rules: Self.hardcore)
+        // Drop each row the moment it reaches the middle; every row spawns fresh at an edge.
+        for row in 0..<StackerPuzzle.rows {
+            #expect(model.row == row)
+            #expect(model.current.left == 0 || model.current.right == StackerPuzzle.columns - 1)
+            var steps = 0
+            while model.current.left != 4 && model.outcome == .playing && steps < 5000 {
+                model.step(dt: 1.0 / 240)
+                steps += 1
+            }
+            #expect(model.drop()?.trimmed == 0)
+        }
+        #expect(model.outcome == .won)
+        #expect(!model.ranOff)
+    }
+
+    @Test func hardcoreRunOffOnALaterRow() {
+        var model = StackerModel(puzzle: puzzle(), rules: Self.hardcore)
+        while model.current.left != 3 { model.step(dt: 1.0 / 240) }
+        model.drop()
+        _ = runUntilOff(&model)
+        #expect(model.outcome == .lost)
+        #expect(model.ranOff)
+        #expect(model.placed.count == 1)
+        #expect(model.trimmed.allSatisfy { $0.row == 1 })
+    }
+
+    @Test func standardRulesStillBounce() {
+        var model = StackerModel(puzzle: puzzle(), rules: MiniGameRules(bonuses: false))
+        #expect(runUntilOff(&model, limit: 20) >= 20)
+        #expect(model.outcome == .playing)
+        #expect(!model.ranOff)
+    }
+
+    // MARK: - Infinite
+
+    /// Drops every row on the column below, waiting for the block to line up.
+    private func stackOneRow(_ model: inout StackerModel) -> Double {
+        let goal = model.placed.last?.left ?? 4
+        var time = 0.0
+        let dt = 1.0 / 120
+        while model.current.left != goal && model.outcome == .playing && time < 30 {
+            model.step(dt: dt)
+            time += dt
+        }
+        #expect(model.drop()?.trimmed == 0)
+        return time
+    }
+
+    /// Infinite starts three wide and stays that wide while every drop lands square.
+    @Test func infiniteStartsThreeWideAndTheTowerNeverEnds() {
+        var model = StackerModel(puzzle: puzzle(difficulty: InfiniteRamp.startTier.difficulty), rules: Self.infinite)
+        for row in 0..<60 {
+            #expect(model.width == StackerModel.infiniteWidth)
+            #expect(model.score == row)
+            _ = stackOneRow(&model)
+            #expect(model.outcome == .playing)
+        }
+        #expect(model.score == 60)
+        #expect(model.earnedBonus == 0)
+    }
+
+    @Test func infiniteScrollsToKeepHeadroom() {
+        var model = StackerModel(puzzle: puzzle(), rules: Self.infinite)
+        let lastRow = StackerPuzzle.rows - 1
+        for _ in 0..<30 {
+            let screenRow = model.row - model.visibleBottom
+            #expect(screenRow >= 0)
+            #expect(screenRow <= lastRow - StackerModel.infiniteHeadroom)
+            if model.row >= lastRow - StackerModel.infiniteHeadroom {
+                #expect(screenRow == lastRow - StackerModel.infiniteHeadroom)
+            } else {
+                #expect(model.visibleBottom == 0)
+            }
+            _ = stackOneRow(&model)
+        }
+        // Standard rules never scroll.
+        var standard = StackerModel(puzzle: puzzle())
+        for _ in 0..<9 { move(&standard, toLeft: 4); standard.drop() }
+        #expect(standard.visibleBottom == 0)
+    }
+
+    /// Steps until the block no longer overlaps the row below at all.
+    private func moveClear(_ model: inout StackerModel) {
+        let below = model.placed.last!
+        while model.outcome == .playing && model.current.right >= below.left && model.current.left <= below.right {
+            model.step(dt: 1.0 / 240)
+        }
+    }
+
+    /// An overhang narrows the block, as in the normal game, and it never widens again.
+    @Test func infiniteOverhangNarrowsTheBlock() {
+        var model = StackerModel(puzzle: puzzle(), rules: Self.infinite)
+        for _ in 0..<5 { _ = stackOneRow(&model) }
+        let below = model.placed.last!
+        // Drop one cell off: two of the three cells land.
+        while model.current.left != below.left + 1 && model.current.left != below.left - 1 { model.step(dt: 1.0 / 240) }
+        #expect(model.drop() == StackerModel.DropResult(kept: 2, trimmed: 1))
+        #expect(model.width == 2 && model.outcome == .playing)
+        for _ in 0..<10 {
+            _ = stackOneRow(&model)
+            #expect(model.width == 2)
+        }
+        #expect(model.score == 16)
+    }
+
+    @Test func infiniteMissLoses() {
+        var model = StackerModel(puzzle: puzzle(), rules: Self.infinite)
+        for _ in 0..<15 { _ = stackOneRow(&model) }
+        moveClear(&model)
+        let result = model.drop()
+        #expect(result == StackerModel.DropResult(kept: 0, trimmed: StackerModel.infiniteWidth))
+        #expect(model.outcome == .lost)
+        #expect(model.score == 15)
+    }
+
+    @Test func infinitePaceFollowsTheRamp() {
+        var model = StackerModel(puzzle: puzzle(difficulty: 0.2), rules: Self.infinite)
+        func base(_ tier: Tier) -> Double { StackerGenerator.tuning(for: tier).baseStepInterval }
+        #expect(model.stepInterval == base(.three))
+        var checked: Set<Tier> = []
+        let dt = 1.0 / 120
+        while model.elapsed < 60 {
+            // Keep stacking so the round goes on.
+            if model.current.left == (model.placed.last?.left ?? 4) {
+                model.drop()
+            } else {
+                model.step(dt: dt)
+            }
+            #expect(model.outcome == .playing)
+            let tier = InfiniteRamp.tier(at: model.elapsed)
+            #expect(model.stepInterval == base(tier))
+            checked.insert(tier)
+        }
+        #expect(checked == [.three, .four, .five, .six])
+        // Tier 6 is as fast as it gets, however long it runs.
+        #expect(model.stepInterval == base(.six))
+        #expect(model.stepInterval >= StackerGenerator.minStepInterval)
+    }
+
+    @Test func infiniteClockOnlyRunsWhilePlaying() {
+        var model = StackerModel(puzzle: puzzle(), rules: Self.infinite)
+        model.step(dt: 0.5)
+        #expect(model.elapsed == 0.5)
+        _ = stackOneRow(&model)
+        moveClear(&model)
+        model.drop()
+        let at = model.elapsed
+        model.step(dt: 1)
+        #expect(model.elapsed == at)
+    }
+
+    /// Infinite stays playable at tier 6: a row takes at most one sweep across and back, so a player
+    /// always has a full step on the target cell, at tier 6's base pace.
+    @Test func infiniteTierSixIsPlayable() {
+        var model = StackerModel(puzzle: puzzle(), rules: Self.infinite)
+        var slowest = 0.0
+        for _ in 0..<200 { slowest = max(slowest, stackOneRow(&model)) }
+        #expect(model.outcome == .playing)
+        #expect(InfiniteRamp.tier(at: model.elapsed) == .six)
+        #expect(StackerGenerator.tuning(for: .six).baseStepInterval >= 0.1)
+        #expect(slowest <= 2 * Double(StackerPuzzle.columns) * StackerGenerator.tuning(for: .three).baseStepInterval)
+    }
+
+    // MARK: - Points quality
+
+    @Test func perfectStackIsFullQuality() {
+        var model = StackerModel(puzzle: puzzle())
+        for _ in 0..<StackerPuzzle.rows {
+            move(&model, toLeft: 4)
+            model.drop()
+        }
+        #expect(model.outcome == .won)
+        #expect(model.keptShares == Array(repeating: 1, count: StackerPuzzle.rows))
+        #expect(model.quality == 1)
+    }
+
+    @Test func qualityIsTheAverageShareOfEachDropKept() {
+        var model = StackerModel(puzzle: puzzle())
+        move(&model, toLeft: 3)
+        model.drop()  // 3..5
+        move(&model, toLeft: 4)
+        model.drop()  // 4..6 keeps 2 of 3
+        move(&model, toLeft: 5)
+        model.drop()  // 5..6 keeps 1 of 2
+        for _ in 3..<StackerPuzzle.rows {
+            move(&model, toLeft: 5)
+            model.drop()
+        }
+        #expect(model.outcome == .won)
+        #expect(model.keptShares.count == StackerPuzzle.rows)
+        let expected = (8 + 2.0 / 3 + 0.5) / 10
+        #expect(abs(model.quality - expected) < 1e-9)
+    }
+
+    @Test func lossReportsRowsStacked() {
+        var model = StackerModel(puzzle: puzzle())
+        move(&model, toLeft: 0)
+        model.drop()
+        move(&model, toLeft: 7)
+        model.drop()  // misses entirely
+        #expect(model.outcome == .lost)
+        #expect(abs(model.quality - 0.1) < 1e-9)
+
+        var hardcore = StackerModel(puzzle: puzzle(), rules: Self.hardcore)
+        _ = runUntilOff(&hardcore)
+        #expect(hardcore.outcome == .lost)
+        #expect(hardcore.quality == 0)
+    }
 }

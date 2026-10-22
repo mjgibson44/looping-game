@@ -93,7 +93,86 @@ enum IceColdBeerGenerator {
         settings(for: Tier(difficulty: difficulty))
     }
 
-    static func make(difficulty: Double, rng: inout SeededRNG) -> IceColdBeerPuzzle {
+    // MARK: - Fire (hardcore and Infinite)
+
+    /// Seconds after play starts before the fire begins to rise.
+    static let fireDelay = 2.0
+    /// Where the fire's flame tips start: just below the bottom edge, so it creeps into view.
+    static let fireStart = -0.04
+
+    /// How fast the fire rises (units/s), per tier. It catches a ball sinking the lowest possible lit
+    /// hole no sooner than the round's reward in seconds (tests check it), so it hurries the player
+    /// rather than racing them. A careful scripted player wins with the fire ~2 s behind at worst.
+    ///
+    /// ┌──────┬────────┬────────────────────────────┐
+    /// │ Tier │ rise/s │ catches a ball at the hole │
+    /// ├──────┼────────┼────────────────────────────┤
+    /// │  1   │ 0.072  │ 16.8 s                     │
+    /// │  2   │ 0.076  │ 16.1 s                     │
+    /// │  3   │ 0.080  │ 15.4 s                     │
+    /// │  4   │ 0.084  │ 14.7 s                     │
+    /// │  5   │ 0.088  │ 14.1 s                     │
+    /// │  6   │ 0.092  │ 13.6 s                     │
+    /// └──────┴────────┴────────────────────────────┘
+    static func fireRate(for tier: Tier) -> Double {
+        tier.pick(0.072, 0.076, 0.080, 0.084, 0.088, 0.092)
+    }
+
+    /// Seconds from the start of a board until the fire's tips reach `height`, at a steady `tier`.
+    static func fireTime(toReach height: Double, tier: Tier) -> Double {
+        fireDelay + max(0, height - fireStart) / fireRate(for: tier)
+    }
+
+    /// Infinite: the fire doesn't follow the tiers. It starts at `climbFireStart` and keeps speeding up
+    /// by `climbFireGrowth` every second it's been rising, with no limit, so every climb ends:
+    ///
+    /// ┌───────────┬────────┐
+    /// │ Played    │ rise/s │
+    /// ├───────────┼────────┤
+    /// │  0 s      │ 0.12   │
+    /// │  30 s     │ 0.176  │
+    /// │  60 s     │ 0.236  │
+    /// │  90 s     │ 0.296  │
+    /// │  120 s    │ 0.356  │
+    /// └───────────┴────────┘
+    static let climbFireStart = 0.12
+    static let climbFireGrowth = 0.002
+
+    /// Infinite: the fire's steady rise after `time` seconds of play, before any catch-up.
+    static func climbFireRate(time: TimeInterval) -> Double {
+        climbFireStart + climbFireGrowth * max(0, time - fireDelay)
+    }
+
+    /// Infinite: once the fire's tips are more than `catchUpGap` (under half a view) below the ball, the
+    /// fire rises faster by `catchUpGain` per unit of the extra gap, so nobody gets far ahead of it.
+    /// A ball raised flat out (0.5 units/s) settles well under a view above the fire.
+    static let catchUpGap = 0.55
+    static let catchUpGain = 1.2
+
+    /// Infinite: hole settings for a climb level. Levels 1...6 are the tiers; past 6 the board keeps
+    /// filling in, two more holes a board each level, with tighter spacing and clearance, until
+    /// spacing and clearance reach floors that still leave room to weave between holes (the corridor
+    /// keeps every band passable whatever the density).
+    static func climbSettings(level: Int) -> Settings {
+        if let tier = Tier(rawValue: max(1, level)), level <= Tier.six.rawValue { return settings(for: tier) }
+        let six = settings(for: .six)
+        let past = Double(level - Tier.six.rawValue)
+        return Settings(
+            holeCount: six.holeCount + 2 * Int(past),
+            blockers: min(six.blockers + Int(past) / 2, 7),
+            clearance: max(six.clearance - 0.0015 * past, 0.022),
+            minSpacing: max(six.minSpacing - 0.006 * past, 0.11)
+        )
+    }
+
+    /// Infinite: the extra rise (units/s) when the fire's tips are `gap` below the ball's bottom.
+    static func catchUp(gap: Double) -> Double {
+        max(0, gap - catchUpGap) * catchUpGain
+    }
+
+    /// The board for one round. With `withBonus` false (no bonuses in this mode) there's no bonus hole,
+    /// and the other holes don't leave room for one.
+    static func make(difficulty: Double, rng: inout SeededRNG, withBonus: Bool = true) -> IceColdBeerPuzzle {
         let settings = settings(difficulty: difficulty)
         let count = settings.holeCount
         let spacing = settings.minSpacing
@@ -110,7 +189,7 @@ enum IceColdBeerGenerator {
             let startX = Double.lerp(0.25, 0.75, rng.unit())
             // The lit hole is never straight above the start.
             guard abs(target.x - startX) >= 0.3 else { continue }
-            let bonus = bonusSpot(target: target, startX: startX, rng: &rng)
+            let bonus = withBonus ? bonusSpot(target: target, startX: startX, rng: &rng) : nil
             let holes = placeHoles(
                 count: count, spacing: spacing, target: target, bonus: bonus, startX: startX, blockers: blockerCount,
                 rng: &rng
@@ -121,6 +200,7 @@ enum IceColdBeerGenerator {
             )
             if fallback == nil { fallback = puzzle }
             guard path(for: puzzle) != nil else { continue }
+            guard let bonus else { return puzzle }
             // The bonus must be reachable from the start, and the target from it; otherwise try the
             // next board. It never blocks the way, since rolling into it doesn't end the round.
             if path(for: puzzle, from: puzzle.start, to: bonus) != nil, path(for: puzzle, from: bonus, to: target) != nil {
@@ -151,12 +231,12 @@ enum IceColdBeerGenerator {
     /// Dart-throwing Poisson-disc sampling, seeded with a few "blocker" holes on the direct line.
     /// Holes keep their spacing from the target and the bonus hole too.
     private static func placeHoles(
-        count: Int, spacing: Double, target: IceColdBeerPuzzle.Point, bonus: IceColdBeerPuzzle.Point, startX: Double,
+        count: Int, spacing: Double, target: IceColdBeerPuzzle.Point, bonus: IceColdBeerPuzzle.Point?, startX: Double,
         blockers: Int, rng: inout SeededRNG
     ) -> [IceColdBeerPuzzle.Point] {
         let xRange = 0.06...(IceColdBeerPuzzle.width - 0.06)
         let yRange = IceColdBeerPuzzle.holeFloor...(IceColdBeerPuzzle.height - 0.06)
-        var placed: [IceColdBeerPuzzle.Point] = [target, bonus]
+        var placed: [IceColdBeerPuzzle.Point] = [target] + (bonus.map { [$0] } ?? [])
         var holes: [IceColdBeerPuzzle.Point] = []
 
         func accept(_ p: IceColdBeerPuzzle.Point) -> Bool {
@@ -220,11 +300,26 @@ enum IceColdBeerGenerator {
     static func path(
         for puzzle: IceColdBeerPuzzle, from origin: IceColdBeerPuzzle.Point, to goal: IceColdBeerPuzzle.Point
     ) -> [IceColdBeerPuzzle.Point]? {
-        let x0 = sideMargin
-        let y0 = IceColdBeerPuzzle.barMin
-        let columns = Int(((IceColdBeerPuzzle.width - sideMargin) - x0) / cell) + 1
-        let rows = Int(((IceColdBeerPuzzle.barMax - topMargin) - y0) / cell) + 1
         let keepOut = IceColdBeerPuzzle.captureRadius + puzzle.clearance
+        return gridPath(
+            x: sideMargin...(IceColdBeerPuzzle.width - sideMargin),
+            y: IceColdBeerPuzzle.barMin...(IceColdBeerPuzzle.barMax - topMargin),
+            from: origin, to: goal
+        ) { p in puzzle.holes.allSatisfy { $0.distance(to: p) >= keepOut } }
+    }
+
+    /// A 4-connected BFS over a grid of ball-centre positions spaced `cell` apart, covering `x` and `y`,
+    /// where `isFree` says whether the ball's centre may be at a point. Returns the cell centres from
+    /// `origin` to `goal` (starting and ending exactly at them), or nil when `goal` is unreachable.
+    static func gridPath(
+        x: ClosedRange<Double>, y: ClosedRange<Double>,
+        from origin: IceColdBeerPuzzle.Point, to goal: IceColdBeerPuzzle.Point,
+        isFree: (IceColdBeerPuzzle.Point) -> Bool
+    ) -> [IceColdBeerPuzzle.Point]? {
+        let x0 = x.lowerBound
+        let y0 = y.lowerBound
+        let columns = Int((x.upperBound - x0) / cell) + 1
+        let rows = Int((y.upperBound - y0) / cell) + 1
 
         func point(_ c: Int, _ r: Int) -> IceColdBeerPuzzle.Point {
             .init(x: x0 + Double(c) * cell, y: y0 + Double(r) * cell)
@@ -232,11 +327,9 @@ enum IceColdBeerGenerator {
         var free = [Bool](repeating: false, count: columns * rows)
         for r in 0..<rows {
             for c in 0..<columns {
-                let p = point(c, r)
-                free[r * columns + c] = puzzle.holes.allSatisfy { $0.distance(to: p) >= keepOut }
+                free[r * columns + c] = isFree(point(c, r))
             }
         }
-
         func nearest(_ p: IceColdBeerPuzzle.Point) -> (Int, Int) {
             let c = min(max(Int(((p.x - x0) / cell).rounded()), 0), columns - 1)
             let r = min(max(Int(((p.y - y0) / cell).rounded()), 0), rows - 1)

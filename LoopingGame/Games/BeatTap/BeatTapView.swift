@@ -74,6 +74,7 @@ struct BeatTapView: View {
         reported = true
         Task {
             try? await Task.sleep(for: .milliseconds(Int(BeatTapGenerator.finishDelay * 1000)))
+            if ctx.rules.scored { ctx.score(model.quality) }
             ctx.finish(outcome == .won ? .success : .failure)
         }
     }

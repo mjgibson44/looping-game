@@ -7,10 +7,17 @@ struct IslandGolfView: View {
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
-        var rng = ctx.makeRNG()
-        let puzzle = IslandGolfGenerator.make(difficulty: ctx.difficulty, rng: &rng)
-        _model = State(initialValue: IslandGolfModel(puzzle: puzzle))
+        if ctx.rules.infinite {
+            _model = State(initialValue: IslandGolfModel(infiniteSeed: ctx.seed))
+        } else {
+            var rng = ctx.makeRNG()
+            let puzzle = IslandGolfGenerator.make(difficulty: ctx.difficulty, rng: &rng)
+            _model = State(initialValue: IslandGolfModel(puzzle: puzzle))
+        }
     }
+
+    /// The bullseye and hole-in-one bonuses are offered.
+    private var bonuses: Bool { ctx.rules.bonuses }
 
     var body: some View {
         MiniGameScaffold(headline: "Hit the green") {
@@ -28,7 +35,10 @@ struct IslandGolfView: View {
             guard phase == .done else { return }
             if model.shot?.landsOnGreen != true { Haptics.thud() }
             // The ball has stopped: a hole in one or the bullseye earns its bonus now.
-            if let bonus = model.bonusSeconds { ctx.bonus(bonus) }
+            if bonuses, let bonus = model.bonusSeconds { ctx.bonus(bonus) }
+        }
+        .onChange(of: model.points) { _, points in
+            if ctx.rules.infinite { ctx.progress(points) }
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
@@ -73,6 +83,7 @@ struct IslandGolfView: View {
     private func report(_ outcome: IslandGolfModel.Outcome) {
         guard outcome != .playing, !reported else { return }
         reported = true
+        if ctx.rules.scored { ctx.score(outcome == .won ? model.quality : 0) }
         ctx.finish(outcome == .won ? .success : .failure)
     }
 
@@ -143,12 +154,14 @@ struct IslandGolfView: View {
 
         // The bonus bullseye around the pin, under the flag: bonus-colour rings split and edged
         // with white, so the orange never sits straight on the green.
-        let bullseye = point(puzzle.pin)
-        let ringRadius = CGFloat(puzzle.bullseyeRadius) * scale
-        context.fill(disc(bullseye, ringRadius + 1.5), with: .color(.white))
-        context.fill(disc(bullseye, ringRadius), with: .color(Theme.warning))
-        context.fill(disc(bullseye, ringRadius * 0.64), with: .color(.white))
-        context.fill(disc(bullseye, ringRadius * 0.3), with: .color(Theme.warning))
+        if bonuses {
+            let bullseye = point(puzzle.pin)
+            let ringRadius = CGFloat(puzzle.bullseyeRadius) * scale
+            context.fill(disc(bullseye, ringRadius + 1.5), with: .color(.white))
+            context.fill(disc(bullseye, ringRadius), with: .color(Theme.warning))
+            context.fill(disc(bullseye, ringRadius * 0.64), with: .color(.white))
+            context.fill(disc(bullseye, ringRadius * 0.3), with: .color(Theme.warning))
+        }
 
         // Pin: the cup and a flag.
         let cup = point(puzzle.pin)
@@ -201,8 +214,9 @@ struct IslandGolfView: View {
         }
 
         if model.phase == .done, let shot = model.shot {
-            let word = shot.holed ? "Hole in one!" : shot.bullseye ? "Bullseye!" : shot.restsOnGreen ? "On the green!"
+            var word = shot.holed ? "Hole in one!" : bonuses && shot.bullseye ? "Bullseye!" : shot.restsOnGreen ? "On the green!"
                 : shot.whiff ? "Mishit" : shot.landsOnGreen ? "Rolled off" : "Splash!"
+            if model.infinite, shot.restsOnGreen { word += " +\(model.lastPoints)" }
             let color = shot.restsOnGreen ? Theme.success : Theme.failure
             let text = Text(word).font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(color)
             context.draw(text, at: CGPoint(x: size.width / 2, y: size.height * 0.62))

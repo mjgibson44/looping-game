@@ -294,4 +294,57 @@ struct BricksTests {
         #expect(model.bricksLeft == 0)
         #expect(model.time < 3)
     }
+
+    // MARK: - Rules without bonuses
+
+    @Test(arguments: tiers)
+    func noBonusBrickWithoutBonuses(tier: Tier) {
+        for seed in 0..<Self.seedCount {
+            var rng = SeededRNG(seed: seed)
+            let plain = BricksGenerator.generate(difficulty: tier.difficulty, rng: &rng, bonuses: false)
+            let normal = puzzle(seed: seed, tier: tier)
+            #expect(plain.bonusIndex == nil)
+            // Otherwise the same board: the bonus brick is just a plain brick.
+            #expect(plain.bricks == normal.bricks && plain.launchAngle == normal.launchAngle)
+        }
+    }
+
+    // MARK: - Points duel
+
+    @Test func qualityIsTheShareOfBricksBroken() {
+        // One brick on the straight-up line, one off it.
+        let centre = BricksRect(minX: 4.5, minY: 2, maxX: 5.5, maxY: 2.5)
+        let corner = BricksRect(minX: 0.3, minY: 2, maxX: 1.3, maxY: 2.5)
+        var model = BricksModel(puzzle: board(bricks: [corner, centre]))
+        #expect(model.quality == 0)
+        for _ in 0..<Int(4 / Self.dt) {
+            model.setTarget(x: model.ball.x)
+            model.step(dt: Self.dt)
+        }
+        #expect(model.outcome == .playing && model.brokenCount == 1)
+        #expect(model.quality == 0.5)
+        // Then the paddle leaves the ball: a loss scores the same share.
+        model.setTarget(x: 0)
+        Self.advance(&model, seconds: 10) { $0.outcome == .playing }
+        #expect(model.outcome == .lost)
+        #expect(model.quality == 0.5)
+    }
+
+    @Test func clearingTheBoardIsPerfect() {
+        var model = BricksModel(puzzle: board(bricks: [BricksRect(minX: 4.5, minY: 2, maxX: 5.5, maxY: 2.5)]))
+        Self.advance(&model, seconds: 30) { $0.outcome == .playing }
+        #expect(model.outcome == .won)
+        #expect(model.quality == 1)
+    }
+
+    @Test(arguments: tiers)
+    func trackingPaddleQualityMatchesBricksBroken(tier: Tier) {
+        for seed in 0..<UInt64(30) {
+            let board = puzzle(seed: seed, tier: tier)
+            let model = Self.run(board) { $0.ball.x }
+            #expect(model.outcome == .won)
+            #expect(model.quality == Double(model.brokenCount) / Double(board.bricks.count))
+            #expect((0...1).contains(model.quality))
+        }
+    }
 }

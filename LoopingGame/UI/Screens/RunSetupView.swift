@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Picks the pack, style and difficulty before a run. Starts on the last settings played.
+/// Picks the style, then the pack and difficulty (or, for Infinite, the game) before a run. Starts on
+/// the last settings played.
 struct RunSetupView: View {
     let onStart: (RunMode) -> Void
 
@@ -9,15 +10,19 @@ struct RunSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            setting("Pack", selection: $mode.pack)
-            setting("Style", selection: $mode.style)
-            setting("Difficulty", selection: $mode.difficulty)
+            setting("Style", selection: $mode.style.animation(.easeOut(duration: 0.2)))
+            if mode.style == .infinite {
+                gamePicker
+            } else {
+                setting("Pack", selection: $mode.pack)
+                setting("Difficulty", selection: $mode.difficulty)
+            }
 
             HStack {
-                Text(mode.title)
+                Text(mode.normalized.title)
                     .font(.system(.headline, design: .rounded).weight(.heavy))
                 Spacer()
-                Label("Best \(HighScoreStore.best(for: mode))", systemImage: "flame.fill")
+                Label("Best \(HighScoreStore.best(for: mode.normalized))", systemImage: "flame.fill")
                     .font(.system(.headline, design: .rounded).weight(.bold))
                     .foregroundStyle(Theme.warning)
             }
@@ -25,7 +30,7 @@ struct RunSetupView: View {
 
             Button {
                 RunModeStore.last = mode
-                onStart(mode)
+                onStart(mode.normalized)
             } label: {
                 Label("Play", systemImage: "play.fill")
                     .font(.system(.title2, design: .rounded).weight(.heavy))
@@ -46,6 +51,42 @@ struct RunSetupView: View {
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)
+    }
+
+    /// Infinite plays one game: a dropdown of the games that have an Infinite version.
+    private var gamePicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Game")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.mutedInk)
+            Menu {
+                Picker("Game", selection: $mode.infiniteGameSelection) {
+                    ForEach(MiniGameID.infiniteGames) { id in
+                        Label(MiniGameRegistry.descriptor(for: id).title, systemImage: id.symbol).tag(id)
+                    }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: mode.infiniteGame.symbol)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.accent))
+                    Text(MiniGameRegistry.descriptor(for: mode.infiniteGame).title)
+                        .font(.system(.headline, design: .rounded).weight(.bold))
+                        .foregroundStyle(Theme.ink)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.mutedInk)
+                }
+                .padding(.horizontal, 10)
+                .frame(minHeight: 46)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surfaceStrong))
+            }
+            .accessibilityLabel("Game, \(MiniGameRegistry.descriptor(for: mode.infiniteGame).title)")
+        }
+        .transition(.opacity)
     }
 
     private func setting<Option: CaseIterable & Identifiable & Hashable>(

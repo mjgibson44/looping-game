@@ -7,15 +7,24 @@ struct IceColdBeerView: View {
     @State private var rightStick = 0.0
     @State private var reported = false
 
+    /// Height of the fire's flame tips above its solid band, in board units.
+    private static let flameHeight = 0.04
+    /// Flame tips across the board.
+    private static let flameCount = 10
+
     init(ctx: MiniGameContext) {
         self.ctx = ctx
-        var rng = ctx.makeRNG()
-        let puzzle = IceColdBeerGenerator.make(difficulty: ctx.difficulty, rng: &rng)
-        _model = State(initialValue: IceColdBeerModel(puzzle: puzzle))
+        if ctx.rules.infinite {
+            _model = State(initialValue: IceColdBeerModel(climbSeed: ctx.seed))
+        } else {
+            var rng = ctx.makeRNG()
+            let puzzle = IceColdBeerGenerator.make(difficulty: ctx.difficulty, rng: &rng, withBonus: ctx.rules.bonuses)
+            _model = State(initialValue: IceColdBeerModel(puzzle: puzzle, rules: ctx.rules, tier: ctx.tier))
+        }
     }
 
     var body: some View {
-        MiniGameScaffold(headline: "Sink the lit hole") {
+        MiniGameScaffold(headline: ctx.rules.infinite ? "Keep climbing" : "Sink the lit hole") {
             VStack(spacing: 12) {
                 GeometryReader { proxy in
                     let aspect = CGFloat(IceColdBeerPuzzle.width / IceColdBeerPuzzle.height)
@@ -38,7 +47,13 @@ struct IceColdBeerView: View {
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
         .onChange(of: model.bonusCollected) { _, collected in
-            if collected { ctx.bonus(IceColdBeerPuzzle.bonusSeconds) }
+            if collected, ctx.rules.bonuses { ctx.bonus(IceColdBeerPuzzle.bonusSeconds) }
+        }
+        .onChange(of: model.score) { old, score in
+            guard ctx.rules.infinite else { return }
+            // A tick for every board's height climbed (about 12 points).
+            if score / 12 > old / 12 { Sound.play(.tick) }
+            ctx.progress(score)
         }
     }
 
@@ -46,7 +61,8 @@ struct IceColdBeerView: View {
         guard !reported else { return }
         switch outcome {
         case .playing: return
-        case .won: reported = true; ctx.finish(.success)
+        // Infinite never wins (the model has no lit hole there).
+        case .won: reported = true; ctx.finish(ctx.rules.infinite ? .failure : .success)
         case .lost: reported = true; ctx.finish(.failure)
         }
     }
@@ -55,8 +71,10 @@ struct IceColdBeerView: View {
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let sx = size.width / CGFloat(IceColdBeerPuzzle.width)
+        // Infinite scrolls: world height `cameraY` is the bottom of the view (always 0 otherwise).
+        let cameraY = model.cameraY
         func point(_ x: Double, _ y: Double) -> CGPoint {
-            CGPoint(x: CGFloat(x) * sx, y: size.height - CGFloat(y) * sx)
+            CGPoint(x: CGFloat(x) * sx, y: size.height - CGFloat(y - cameraY) * sx)
         }
         func disc(_ x: Double, _ y: Double, _ r: Double) -> Path {
             let c = point(x, y)
@@ -71,12 +89,13 @@ struct IceColdBeerView: View {
 
         // Holes to avoid.
         let holeR = IceColdBeerPuzzle.holeRadius
-        for hole in model.puzzle.holes {
+        let top = cameraY + IceColdBeerPuzzle.height + holeR
+        for hole in model.holes where hole.y > cameraY - holeR && hole.y < top {
             context.fill(disc(hole.x, hole.y, holeR), with: .color(Theme.ink))
         }
 
-        // The bonus hole, until it's been collected.
-        if let bonus = model.puzzle.bonus, !model.bonusCollected {
+        // The bonus hole, until it's been collected (never offered without bonuses).
+        if ctx.rules.bonuses, let bonus = model.puzzle.bonus, !model.bonusCollected {
             context.fill(disc(bonus.x, bonus.y, holeR), with: .color(Theme.warning))
             let label = Text("+\(Int(IceColdBeerPuzzle.bonusSeconds))")
                 .font(.system(size: CGFloat(holeR) * sx * 0.95, weight: .heavy, design: .rounded))
@@ -84,10 +103,22 @@ struct IceColdBeerView: View {
             context.draw(label, at: point(bonus.x, bonus.y))
         }
 
-        // The lit hole: a filled target with one concentric ring.
+        // The lit hole: a filled target with one concentric ring (Infinite has none).
         let target = model.puzzle.target
-        context.stroke(disc(target.x, target.y, holeR * 1.45), with: .color(Theme.success.opacity(0.6)), lineWidth: line)
-        context.fill(disc(target.x, target.y, holeR), with: .color(Theme.success))
+        if !model.infinite {
+            context.stroke(disc(target.x, target.y, holeR * 1.45), with: .color(Theme.success.opacity(0.6)), lineWidth: line)
+            context.fill(disc(target.x, target.y, holeR), with: .color(Theme.success))
+        }
+
+        // Fire rising from the bottom: a flat band with a row of flame tips reaching `fireY`.
+        if model.hasFire {
+            let bottom = cameraY - 0.2
+            context.fill(flames(tipY: model.fireY, height: Self.flameHeight, offset: 0, bottom: bottom, point: point),
+                         with: .color(Theme.failure))
+            context.fill(flames(tipY: model.fireY - Self.flameHeight * 1.8, height: Self.flameHeight * 0.8, offset: 0.5,
+                                bottom: bottom, point: point),
+                         with: .color(Theme.warning))
+        }
 
         // The bar, end to end.
         var bar = Path()
@@ -104,11 +135,32 @@ struct IceColdBeerView: View {
             ballScale = 0.7
         } else if model.outcome == .lost {
             ballColor = Theme.failure
-            if case .hole(let index) = model.loss {
-                ballPoint = model.puzzle.holes[index]
+            if let hole = model.sunkHole {
+                ballPoint = hole
                 ballScale = 0.7
             }
         }
         context.fill(disc(ballPoint.x, ballPoint.y, IceColdBeerPuzzle.ballRadius * ballScale), with: .color(ballColor))
+    }
+
+    /// A flat band from `bottom` (below the view) up to a zigzag of `flameCount` triangular tips, whose
+    /// points reach `tipY`. `offset` shifts the tips sideways by a fraction of a tip.
+    private func flames(
+        tipY: Double, height: Double, offset: Double, bottom: Double, point: (Double, Double) -> CGPoint
+    ) -> Path {
+        var path = Path()
+        let base = tipY - height
+        let tip = IceColdBeerPuzzle.width / Double(Self.flameCount)
+        let shift = offset * tip
+        path.move(to: point(-tip, min(bottom, base)))
+        path.addLine(to: point(-tip, base))
+        for i in -1...Self.flameCount {
+            let x = Double(i) * tip + shift
+            path.addLine(to: point(x + tip / 2, tipY))
+            path.addLine(to: point(x + tip, base))
+        }
+        path.addLine(to: point(IceColdBeerPuzzle.width + tip * 2, min(bottom, base)))
+        path.closeSubpath()
+        return path
     }
 }

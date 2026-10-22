@@ -14,7 +14,7 @@ struct LoopingGameApp: App {
 }
 
 struct RootView: View {
-    private enum Screen { case home, run, practice }
+    private enum Screen { case home, run, duel, practice }
 
     /// Debug builds accept `-pool <id,id,...>` to run only some games (handy for testing one game in a real run),
     /// and `-startingTime <seconds>` to start with a smaller bank (handy for reaching sudden death).
@@ -34,8 +34,9 @@ struct RootView: View {
         return config
     }
 
-    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...6`) to open straight into one game in Practice.
-    static var practiceLaunch: (id: MiniGameID, tier: Tier)? {
+    /// Debug builds accept `-practice <id>` (and optionally `-tier 1...6` and `-rules Timed|Lives|"Lives Expert"|Infinite|Points`)
+    /// to open straight into one game in Practice.
+    static var practiceLaunch: (id: MiniGameID, tier: Tier, rules: PracticeView.Rules)? {
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-practice"), index + 1 < arguments.count,
@@ -45,25 +46,62 @@ struct RootView: View {
            let value = Int(arguments[tierIndex + 1]), let parsed = Tier(rawValue: value) {
             tier = parsed
         }
-        return (id, tier)
+        var rules = PracticeView.Rules.standard
+        if let rulesIndex = arguments.firstIndex(of: "-rules"), rulesIndex + 1 < arguments.count,
+           let parsed = PracticeView.Rules(rawValue: arguments[rulesIndex + 1]) {
+            rules = parsed
+        }
+        return (id, tier, rules)
         #else
         return nil
         #endif
     }
 
-    @State private var screen = practiceLaunch == nil ? Screen.home : Screen.practice
-    @State private var mode = RunModeStore.last
+    /// Debug builds accept `-duelBot showdown|tugOfWar` (and optionally `-pack`, `-difficulty`) to open straight
+    /// into a duel against the bot.
+    static var duelBotLaunch: DuelSettings? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        func value(_ flag: String) -> String? {
+            guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+            return arguments[index + 1]
+        }
+        guard let format = value("-duelBot").flatMap(DuelFormat.init(rawValue:)) else { return nil }
+        return DuelSettings(format: format, pack: value("-pack").flatMap(GamePack.init(rawValue:)) ?? .all,
+                            difficulty: value("-difficulty").flatMap(RunDifficulty.init(rawValue:)) ?? .classic)
+        #else
+        return nil
+        #endif
+    }
+
+    @State private var screen = practiceLaunch == nil ? (duelBotLaunch == nil ? Screen.home : Screen.duel) : Screen.practice
+    @State private var mode = RunModeStore.last.normalized
+    @State private var duel: (connection: DuelConnection, settings: DuelSettings)? = {
+        #if DEBUG
+        if let settings = duelBotLaunch { return (BotDuelConnection(), settings) }
+        #endif
+        return nil
+    }()
 
     var body: some View {
         Group {
             switch screen {
             case .home:
-                HomeView(onPlay: { mode = $0; screen = .run }, onPractice: { screen = .practice })
+                HomeView(onPlay: { mode = $0; screen = .run },
+                         onDuel: { duel = ($0, $1); screen = .duel },
+                         onPractice: { screen = .practice })
             case .run:
                 RunView(config: Self.runConfig(for: mode), onExit: { screen = .home })
+            case .duel:
+                if let duel {
+                    DuelView(connection: duel.connection, settings: duel.settings, onExit: {
+                        self.duel = nil
+                        screen = .home
+                    })
+                }
             case .practice:
                 PracticeView(onExit: { screen = .home }, initialTier: Self.practiceLaunch?.tier ?? .one,
-                             initialGame: Self.practiceLaunch?.id)
+                             initialGame: Self.practiceLaunch?.id, initialRules: Self.practiceLaunch?.rules ?? .standard)
             }
         }
         .background(AppBackground())

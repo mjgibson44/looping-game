@@ -355,4 +355,29 @@ struct RoadCrossingTests {
         #expect(model.outcome == .won)
         #expect(!model.bonusCollected)
     }
+
+    // MARK: - Rules without bonuses
+
+    @Test(arguments: tiers)
+    func noBonusDiamondWithoutBonuses(tier: Int) {
+        let difficulty = Tier(rawValue: tier)!.difficulty
+        var sawBonus = false
+        for seed in 0..<UInt64(60) {
+            var plainRNG = SeededRNG(seed: seed)
+            let plain = RoadCrossingGenerator.generate(difficulty: difficulty, rng: &plainRNG, bonuses: false)
+            var normalRNG = SeededRNG(seed: seed)
+            let normal = RoadCrossingGenerator.generate(difficulty: difficulty, rng: &normalRNG)
+            #expect(plain.bonusRow == nil)
+            #expect(plain.lanes.allSatisfy { $0.bonus == nil })
+            if let row = normal.bonusRow {
+                sawBonus = true
+                // The same traffic, with the car the diamond replaced still in its lane.
+                #expect(plain.lanes.count == normal.lanes.count)
+                #expect(plain.lanes[row].cars.count == normal.lanes[row].cars.count + 1)
+            } else {
+                #expect(plain == normal)
+            }
+        }
+        #expect(sawBonus, "the normal rules still offer the diamond")
+    }
 }

@@ -9,7 +9,7 @@ struct BricksView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         var rng = ctx.makeRNG()
-        let puzzle = BricksGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
+        let puzzle = BricksGenerator.generate(difficulty: ctx.difficulty, rng: &rng, bonuses: ctx.rules.bonuses)
         _model = State(initialValue: BricksModel(puzzle: puzzle))
     }
 
@@ -58,6 +58,7 @@ struct BricksView: View {
         if outcome == .lost { Haptics.thud() }
         Task {
             try? await Task.sleep(for: .milliseconds(outcome == .lost ? 450 : 150))
+            if ctx.rules.scored { ctx.score(model.quality) }
             ctx.finish(outcome == .won ? .success : .failure)
         }
     }

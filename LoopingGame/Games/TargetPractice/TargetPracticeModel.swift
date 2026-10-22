@@ -34,6 +34,8 @@ struct TargetPracticeShot: Equatable {
     var bullseye = false
     /// The arrow stuck in the barrier.
     var blocked = false
+    /// For a hit: how far above (+) or below (−) the target's centre the tip struck.
+    var offset: Double?
 }
 
 struct TargetPracticeModel {
@@ -49,7 +51,14 @@ struct TargetPracticeModel {
         case settling
     }
 
-    let puzzle: TargetPracticePuzzle
+    private(set) var puzzle: TargetPracticePuzzle
+    /// Infinite: the run's seed, for building each setup. Nil in a normal round.
+    private let endlessSeed: UInt64?
+    /// Infinite: setups built so far (the current one is `setup`, from 0).
+    private(set) var setup = 0
+    /// Targets hit (Infinite's score).
+    private(set) var hits = 0
+    /// Play time across every setup (it drives the Infinite tier).
     private(set) var time: Double = 0
     private(set) var phase: Phase = .aiming
     private(set) var phaseStart: Double = 0
@@ -69,9 +78,34 @@ struct TargetPracticeModel {
     /// The arrow that won the round hit the bullseye strip. The view awards the bonus once.
     var bonusEarned: Bool { shots.last?.bullseye == true }
 
+    /// Scored (a Points duel): the average of a shots factor (1 for a first-arrow hit, 2/3 for the
+    /// second, 1/3 for the third) and accuracy (1 at the target's centre, 0 at its top or bottom
+    /// edge). 0 until an arrow hits.
+    var quality: Double {
+        guard let index = shots.firstIndex(where: \.hit), let offset = shots[index].offset else { return 0 }
+        return Self.quality(arrow: index, of: puzzle.shots, offset: offset, halfHeight: puzzle.targetHalfHeight)
+    }
+
+    /// `arrow` is the hitting arrow's index from 0, out of `shots` arrows.
+    static func quality(arrow: Int, of shots: Int, offset: Double, halfHeight: Double) -> Double {
+        let shotsFactor = Double(max(0, shots - arrow)) / Double(max(1, shots))
+        let accuracy = halfHeight > 0 ? min(1, max(0, 1 - abs(offset) / halfHeight)) : 0
+        return (shotsFactor + accuracy) / 2
+    }
+
     init(puzzle: TargetPracticePuzzle) {
         self.puzzle = puzzle
+        endlessSeed = nil
     }
+
+    /// Infinite: one arrow per setup and a miss ends the run. Every hit scores and builds a new
+    /// setup at the `InfiniteRamp` tier for the play time so far.
+    init(endlessSeed seed: UInt64, bonuses: Bool = false) {
+        endlessSeed = seed
+        puzzle = TargetPracticeGenerator.endlessSetup(seed: seed, index: 0, tier: InfiniteRamp.tier(at: 0), bonuses: bonuses)
+    }
+
+    var isEndless: Bool { endlessSeed != nil }
 
     var shotsFired: Int { shots.count + (current == nil ? 0 : 1) }
     var shotsRemaining: Int { puzzle.shots - shotsFired }
@@ -136,7 +170,11 @@ struct TargetPracticeModel {
         case .settling:
             guard time - phaseStart >= TargetPracticeTuning.settleTime else { return }
             if shots.last?.hit == true {
-                outcome = .won
+                if let endlessSeed {
+                    nextSetup(seed: endlessSeed)
+                } else {
+                    outcome = .won
+                }
             } else if shotsRemaining == 0 {
                 outcome = .lost
             } else {
@@ -145,6 +183,20 @@ struct TargetPracticeModel {
                 lockedAngle = nil
             }
         }
+    }
+
+    /// Infinite: clears the last setup away and builds the next one.
+    private mutating func nextSetup(seed: UInt64) {
+        setup += 1
+        puzzle = TargetPracticeGenerator.endlessSetup(seed: seed, index: setup, tier: InfiniteRamp.tier(at: time),
+                                                     bonuses: puzzle.bullseye)
+        shots = []
+        current = nil
+        targetTime = 0
+        flightTime = 0
+        phase = .aiming
+        phaseStart = time
+        lockedAngle = nil
     }
 
     private mutating func advanceArrow(dt: Double) {
@@ -167,12 +219,14 @@ struct TargetPracticeModel {
         if let entry {
             shot.hit = true
             // Where the tip struck decides the bullseye; the arrow stays stuck there.
-            shot.bullseye = abs(entry.y - targetY) <= puzzle.stripHalfHeight + tune.stripForgiveness
+            shot.bullseye = puzzle.bullseye && abs(entry.y - targetY) <= puzzle.stripHalfHeight + tune.stripForgiveness
+            shot.offset = entry.y - targetY
             shot.trace[shot.trace.count - 1] = entry
         } else if blocked {
             shot.blocked = true
         }
         if hit || blocked || landed {
+            if hit { hits += 1 }
             shots.append(shot)
             current = nil
             phase = .settling

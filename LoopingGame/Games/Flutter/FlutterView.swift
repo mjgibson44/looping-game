@@ -11,7 +11,7 @@ struct FlutterView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         var rng = ctx.makeRNG()
-        let puzzle = FlutterGenerator.generate(difficulty: ctx.difficulty, rng: &rng)
+        let puzzle = FlutterGenerator.generate(difficulty: ctx.difficulty, rng: &rng, bonuses: ctx.rules.bonuses)
         _model = State(initialValue: FlutterModel(puzzle: puzzle))
     }
 
@@ -92,6 +92,7 @@ struct FlutterView: View {
         if outcome == .lost { Haptics.thud() }
         Task {
             try? await Task.sleep(for: .milliseconds(outcome == .lost ? 450 : 150))
+            if ctx.rules.scored { ctx.score(model.quality) }
             ctx.finish(outcome == .won ? .success : .failure)
         }
     }
@@ -126,6 +127,13 @@ struct FlutterView: View {
                                cornerRadius: s * 0.1))
             let color = model.hitGate == index ? Theme.failure : Theme.ink
             context.fill(pipes, with: .color(color.opacity(index < model.passedGates ? 0.35 : 0.85)))
+            // Points duel: a dot at the centre of the gap to aim for.
+            if ctx.rules.scored {
+                let c = screen(gate.x - scroll, gate.gapCenter(at: time))
+                let r = CGFloat(t.aimDotRadius) * s
+                context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                             with: .color(Theme.mutedInk.opacity(index < model.passedGates ? 0.25 : 0.6)))
+            }
         }
 
         // Ground below the floor.

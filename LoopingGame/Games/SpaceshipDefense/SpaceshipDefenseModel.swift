@@ -3,6 +3,11 @@ import Foundation
 /// Deterministic simulation for Spaceship Defense. The ship sits at the origin and auto-fires
 /// along its heading; asteroids drift straight inward from the rim. A small bonus rock crosses a
 /// top corner once per round: shooting it earns a bonus, missing it costs nothing.
+///
+/// In Infinite (`init(endlessSeed:)`) the asteroids never stop: each is generated as the one before
+/// it appears, with the settings for the current play time (`SpaceshipDefenseGenerator.endlessSettings`:
+/// the `InfiniteRamp` tier, then faster and closer together past tier 6), and the round only ends
+/// when one reaches the ship.
 struct SpaceshipDefenseModel {
     enum Outcome: Equatable { case playing, won, lost }
 
@@ -43,7 +48,9 @@ struct SpaceshipDefenseModel {
     /// scheduled time, so fast shooting finishes the round faster.
     static let clearedFieldBeat = 0.2
 
-    let puzzle: SpaceshipDefensePuzzle
+    private(set) var puzzle: SpaceshipDefensePuzzle
+    /// Infinite: the generator for the asteroids still to come. Nil in a normal round.
+    private var endlessRNG: SeededRNG?
     /// Heading as a fraction of a turn in 0..<1 (0 = up, clockwise).
     private(set) var aim: Double = 0
     private(set) var time: Double = 0
@@ -54,6 +61,8 @@ struct SpaceshipDefenseModel {
     private(set) var explosions: [Explosion] = []
     private(set) var spawned = 0
     private(set) var destroyed = 0
+    /// Points duel: `shotQuality` of each asteroid destroyed, in the order they were.
+    private(set) var shotQualities: [Double] = []
     private(set) var outcome: Outcome = .playing
     /// Seconds since the bonus rock appeared, while it is on the field.
     private(set) var bonusAge: Double?
@@ -66,6 +75,18 @@ struct SpaceshipDefenseModel {
     init(puzzle: SpaceshipDefensePuzzle) {
         self.puzzle = puzzle
     }
+
+    /// An Infinite round: asteroids keep coming, faster as play goes on, until one gets through.
+    init(endlessSeed seed: UInt64) {
+        puzzle = SpaceshipDefenseGenerator.endlessPuzzle()
+        endlessRNG = SeededRNG(seed: seed)
+        queueEndlessSpawn()
+    }
+
+    var isEndless: Bool { endlessRNG != nil }
+
+    /// The tier the asteroids are coming at (Infinite steps it up with play time).
+    var endlessTier: Tier { InfiniteRamp.tier(at: time) }
 
     var heading: Double { SpaceshipDefensePuzzle.heading(forAim: aim) }
 
@@ -96,6 +117,7 @@ struct SpaceshipDefenseModel {
         ageExplosions(dt)
         skipAheadIfCleared()
         spawnDue()
+        queueEndlessSpawn()
         moveBonusRock(dt)
 
         for index in asteroids.indices {
@@ -111,7 +133,7 @@ struct SpaceshipDefenseModel {
 
         moveBulletsAndResolveHits(dt)
 
-        if destroyed == puzzle.count {
+        if !isEndless, destroyed == puzzle.count {
             outcome = .won
             return
         }
@@ -121,6 +143,30 @@ struct SpaceshipDefenseModel {
             explosions.append(Explosion(x: 0, y: 0, size: shipRadius * 1.6))
             outcome = .lost
         }
+    }
+
+    // MARK: - Points duel
+
+    /// Which way round a shot is scored. True: the closer an asteroid got to the ship before it was
+    /// blown up, the more it scores (risk for reward). False flips it, so shooting them early scores.
+    static let closerScoresMore = true
+
+    /// How close an asteroid of `radius` was when it was destroyed `distance` from the ship's
+    /// centre: 1 right at the ship (the distance where it would hit), falling linearly to 0 at its
+    /// spawn distance. Scored the way `closerScoresMore` says.
+    static func shotQuality(distance: Double, radius: Double) -> Double {
+        let spawnDistance = SpaceshipDefensePuzzle.playRadius + radius
+        let closeness = min(1, max(0, (spawnDistance - distance) / SpaceshipDefensePuzzle.travelDistance(radius: radius)))
+        return closerScoresMore ? closeness : 1 - closeness
+    }
+
+    /// Points duel quality: on a win, the average `shotQuality` over the asteroids; otherwise the
+    /// share of them destroyed.
+    var quality: Double {
+        guard puzzle.count > 0 else { return 0 }
+        let count = Double(puzzle.count)
+        guard outcome == .won else { return Double(destroyed) / count }
+        return shotQualities.reduce(0, +) / count
     }
 
     // MARK: - Internals
@@ -135,6 +181,14 @@ struct SpaceshipDefenseModel {
     private mutating func skipAheadIfCleared() {
         guard destroyed > 0, asteroids.isEmpty, spawned < puzzle.count else { return }
         spawnClock = max(spawnClock, puzzle.spawns[spawned].time - Self.clearedFieldBeat)
+    }
+
+    /// Infinite keeps the next asteroid on the schedule, so there is always one to come.
+    private mutating func queueEndlessSpawn() {
+        guard var rng = endlessRNG, spawned == puzzle.spawns.count else { return }
+        let next = SpaceshipDefenseGenerator.nextEndlessSpawn(after: puzzle.spawns.last, elapsed: time, rng: &rng)
+        puzzle.spawns.append(next)
+        endlessRNG = rng
     }
 
     private mutating func spawnDue() {
@@ -187,6 +241,7 @@ struct SpaceshipDefenseModel {
                 let p = asteroid.position
                 explosions.append(Explosion(x: p.x, y: p.y, size: asteroid.radius))
                 destroyed += 1
+                shotQualities.append(Self.shotQuality(distance: asteroid.distance, radius: asteroid.radius))
                 continue
             }
             if let p = bonusPosition,

@@ -69,6 +69,26 @@ struct IslandGolfPuzzle: Equatable {
         return hypot(dx, dy) <= greenRadius(at: atan2(dy, dx))
     }
 
+    /// How far the green's edge is from the pin, heading out through `p` (a point on the green).
+    /// It searches outward from `p`, so the answer is never short of `p`'s own distance.
+    func edgeDistance(fromPinThrough p: Point) -> Double {
+        let d = p.distance(to: pin)
+        guard d > 1e-9 else { return greenRadius }
+        let ux = (p.x - pin.x) / d, uy = (p.y - pin.y) / d
+        func on(_ t: Double) -> Bool { isOnGreen(Point(x: pin.x + ux * t, y: pin.y + uy * t)) }
+        let stride = greenRadius * 0.02
+        var inside = d, outside = d + stride
+        while on(outside) && outside < d + greenRadius * 4 {
+            inside = outside
+            outside += stride
+        }
+        for _ in 0..<30 {
+            let mid = (inside + outside) / 2
+            if on(mid) { inside = mid } else { outside = mid }
+        }
+        return inside
+    }
+
     /// Wind as a field vector in mph (x right, y up the hole).
     var windVector: Point {
         let r = windDirection * Double.pi / 180
@@ -122,7 +142,18 @@ enum IslandGolfGenerator {
     }
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> IslandGolfPuzzle {
-        let settings = settings(difficulty: difficulty)
+        make(tier: Tier(difficulty: difficulty), rng: &rng)
+    }
+
+    /// Infinite's green number `index` (0 first), drawn from the tier at the time it comes up. Each
+    /// green has its own seed derived from the run's, so green 0 is the hole a normal round would get.
+    static func infiniteGreen(seed: UInt64, index: Int, tier: Tier) -> IslandGolfPuzzle {
+        var rng = SeededRNG(seed: seed &+ UInt64(index) &* 0xD1B5_4A32_D192_ED03)
+        return make(tier: tier, rng: &rng)
+    }
+
+    static func make(tier: Tier, rng: inout SeededRNG) -> IslandGolfPuzzle {
+        let settings = settings(for: tier)
         let distance = Double.lerp(settings.distance.lowerBound, settings.distance.upperBound, rng.unit())
         let side: Double = rng.chance(0.5) ? 1 : -1
         let angle = side * Double.lerp(settings.pinAngle.lowerBound, settings.pinAngle.upperBound, rng.unit())

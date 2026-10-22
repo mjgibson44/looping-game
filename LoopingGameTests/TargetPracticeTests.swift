@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import LoopingGame
 
@@ -258,6 +259,51 @@ struct TargetPracticeTests {
         #expect(!Self.shoot(&over, angle: angle, power: overPower))
     }
 
+    // MARK: - Scored
+
+    @Test func qualityAveragesShotsAndAccuracy() {
+        func q(_ arrow: Int, _ offset: Double) -> Double {
+            TargetPracticeModel.quality(arrow: arrow, of: 3, offset: offset, halfHeight: 0.5)
+        }
+        #expect(q(0, 0) == 1)
+        #expect(abs(q(1, 0) - (1 + 2.0 / 3) / 2) < 1e-12)
+        #expect(abs(q(2, 0) - (1 + 1.0 / 3) / 2) < 1e-12)
+        #expect(q(0, 0.25) == 0.75)
+        #expect(q(0, -0.25) == 0.75)
+        #expect(q(0, 0.5) == 0.5, "the edge of the board is no accuracy")
+        #expect(q(0, 0.55) == 0.5, "the hit forgiveness past the edge counts as the edge")
+        #expect(abs(q(2, 0.5) - 1.0 / 6) < 1e-12)
+    }
+
+    @Test func modelQualityUsesTheHittingArrow() throws {
+        let puzzle = Self.stillTarget()
+        let heights = [puzzle.targetY, puzzle.targetY + 0.25]
+        let angle = try #require(Self.angle(reaching: heights, on: puzzle))
+        // A first-arrow hit dead centre: near full marks.
+        var centre = TargetPracticeModel(puzzle: puzzle)
+        #expect(centre.quality == 0)
+        #expect(Self.shoot(&centre, angle: angle, power: try #require(Self.power(toHit: heights[0], angle: angle, on: puzzle))))
+        let offset = try #require(centre.shots.last?.offset)
+        #expect(abs(offset) < 0.05)
+        #expect(centre.quality > 0.95)
+        // A miss, then a hit halfway up: the second arrow's factor and about half accuracy.
+        var second = TargetPracticeModel(puzzle: puzzle)
+        #expect(!Self.shoot(&second, angle: 5, power: 0))
+        Self.settle(&second)
+        #expect(Self.shoot(&second, angle: angle, power: try #require(Self.power(toHit: heights[1], angle: angle, on: puzzle))))
+        let secondOffset = try #require(second.shots.last?.offset)
+        #expect(abs(secondOffset - 0.25) < 0.05)
+        #expect(abs(second.quality - TargetPracticeModel.quality(arrow: 1, of: 3, offset: secondOffset, halfHeight: 0.5)) < 1e-12)
+        #expect(second.quality < centre.quality)
+        // Three misses: nothing.
+        var misses = TargetPracticeModel(puzzle: puzzle)
+        for _ in 0..<3 {
+            _ = Self.shoot(&misses, angle: 5, power: 0)
+            Self.settle(&misses)
+        }
+        #expect(misses.outcome == .lost && misses.quality == 0)
+    }
+
     @Test(arguments: difficulties)
     func everyTierHasAReachableBullseye(difficulty: Double) {
         // Sweep the real model: some aim and power on the meters hits the strip.
@@ -276,5 +322,100 @@ struct TargetPracticeTests {
             }
             #expect(found, "seed \(seed) d \(difficulty)")
         }
+    }
+
+    // MARK: - Rules without bonuses
+
+    @Test func noBullseyeWithoutBonuses() throws {
+        for seed in 0..<UInt64(50) {
+            var a = SeededRNG(seed: seed), b = SeededRNG(seed: seed)
+            let plain = TargetPracticeGenerator.generate(difficulty: 0.52, rng: &a, bonuses: false)
+            var normal = TargetPracticeGenerator.generate(difficulty: 0.52, rng: &b)
+            #expect(!plain.bullseye && normal.bullseye)
+            normal.bullseye = false
+            #expect(plain == normal, "same layout")
+        }
+        // Hitting the middle of the board wins, with no bonus.
+        var puzzle = Self.stillTarget()
+        puzzle.bullseye = false
+        var model = TargetPracticeModel(puzzle: puzzle)
+        let angle = try #require(Self.angle(reaching: [puzzle.targetY], on: puzzle))
+        let power = try #require(Self.power(toHit: puzzle.targetY, angle: angle, on: puzzle))
+        #expect(Self.shoot(&model, angle: angle, power: power))
+        #expect(model.shots.last?.bullseye == false)
+        #expect(!model.bonusEarned)
+        Self.settle(&model)
+        #expect(model.outcome == .won)
+    }
+
+    // MARK: - Infinite
+
+    /// Waits for the moment that lands an arrow on the (possibly moving) target's centre, then fires.
+    static func hitCentre(_ model: inout TargetPracticeModel) -> Bool {
+        let puzzle = model.puzzle
+        let angles = TargetPracticeGenerator.clearAngles(targetX: puzzle.targetX, targetY: puzzle.targetY, barrier: puzzle.barrier)
+        guard !angles.isEmpty else { return false }
+        let angle = angles[angles.count / 2]
+        guard let power = TargetPracticeGenerator.exactPower(angleDegrees: angle, targetX: puzzle.targetX, targetY: puzzle.targetY)
+        else { return false }
+        if puzzle.targetAmplitude > 0 {
+            // The target passes its centre every half period; fire so the arrow arrives then.
+            let speed = TargetPracticeTuning.speed(forPower: power)
+            let flight = (puzzle.targetX - TargetPracticeTuning.bowX) / (speed * cos(angle * .pi / 180))
+            let half = puzzle.targetPeriod / 2
+            var steps = 0
+            while steps < 10_000 {
+                let arrival = (model.targetTime + flight).truncatingRemainder(dividingBy: half)
+                if arrival < dt || half - arrival < dt / 2 { break }
+                model.step(dt: dt)
+                steps += 1
+            }
+        }
+        return shoot(&model, angle: angle, power: power)
+    }
+
+    @Test func endlessHitBuildsANewSetupAndScores() {
+        for seed in 0..<UInt64(20) {
+            var model = TargetPracticeModel(endlessSeed: seed)
+            #expect(model.isEndless && model.puzzle.shots == 1 && !model.puzzle.bullseye)
+            for hit in 1...12 {
+                let before = model.puzzle
+                #expect(Self.hitCentre(&model), "seed \(seed) hit \(hit)")
+                #expect(model.hits == hit)
+                Self.settle(&model)
+                #expect(model.outcome == .playing, "never wins")
+                #expect(model.setup == hit)
+                #expect(model.phase == .aiming && model.shots.isEmpty && model.shotsRemaining == 1)
+                #expect(model.puzzle != before, "a fresh setup")
+                // The new setup is the ramp's tier for the play time so far.
+                let tier = InfiniteRamp.tier(at: model.time)
+                let p = TargetPracticeGenerator.params(for: tier)
+                #expect(model.puzzle.targetHalfHeight == p.targetHalfHeight && model.puzzle.targetAmplitude == p.targetAmplitude)
+            }
+        }
+    }
+
+    @Test func endlessMissEndsTheRun() {
+        var model = TargetPracticeModel(endlessSeed: 4)
+        #expect(Self.hitCentre(&model))
+        Self.settle(&model)
+        #expect(!Self.shoot(&model, angle: 5, power: 0))
+        Self.settle(&model)
+        #expect(model.outcome == .lost)
+        #expect(model.hits == 1)
+    }
+
+    @Test func endlessSetupsFollowTheRamp() {
+        // Setups are rebuilt from the seed and index alone, at the tier asked for.
+        let first = TargetPracticeModel(endlessSeed: 11).puzzle
+        #expect(first == TargetPracticeGenerator.endlessSetup(seed: 11, index: 0, tier: .three, bonuses: false))
+        #expect(first.targetHalfHeight == TargetPracticeGenerator.params(for: .three).targetHalfHeight)
+        // Taking a while builds a tier 6 setup next.
+        var model = TargetPracticeModel(endlessSeed: 11)
+        for _ in 0..<Int(31 / Self.dt) { model.step(dt: Self.dt) }
+        #expect(Self.hitCentre(&model))
+        Self.settle(&model)
+        #expect(model.puzzle == TargetPracticeGenerator.endlessSetup(seed: 11, index: 1, tier: .six, bonuses: false))
+        #expect(model.puzzle.targetAmplitude == TargetPracticeGenerator.params(for: .six).targetAmplitude)
     }
 }

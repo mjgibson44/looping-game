@@ -21,6 +21,7 @@ struct RunView: View {
                 isSuddenDeath: session.isSuddenDeath,
                 lives: session.usesLives ? session.lives : nil,
                 maxLives: session.config.startingLives,
+                infiniteElapsed: session.isInfinite ? session.currentGameElapsed : nil,
                 onPause: session.phase == .over || session.isPaused ? nil : { session.pause() }
             )
 
@@ -134,7 +135,7 @@ private struct PauseMenu: View {
     }
 }
 
-private struct ReadyBadge: View {
+struct ReadyBadge: View {
     let game: MiniGameDescriptor
 
     var body: some View {

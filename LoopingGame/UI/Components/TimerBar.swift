@@ -13,6 +13,8 @@ struct RunHUD: View {
     /// Lives style: hearts left, drawn in place of the time bar.
     var lives: Int?
     var maxLives = 3
+    /// Infinite: seconds played, drawn with the tier they've reached in place of the time bar.
+    var infiniteElapsed: TimeInterval?
     /// Shows a pause button at the trailing edge when set.
     var onPause: (() -> Void)?
 
@@ -20,7 +22,9 @@ struct RunHUD: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let lives {
+            if let infiniteElapsed {
+                infinite(infiniteElapsed)
+            } else if let lives {
                 hearts(lives)
             } else {
                 if isSuddenDeath {
@@ -65,6 +69,32 @@ struct RunHUD: View {
                 if visibleFlash == newFlash { withAnimation { visibleFlash = nil } }
             }
         }
+    }
+
+    /// Six pips, filled up to the tier the ramp has reached, and the time played.
+    private func infinite(_ elapsed: TimeInterval) -> some View {
+        let tier = InfiniteRamp.tier(at: elapsed)
+        return HStack(spacing: 10) {
+            Image(systemName: "infinity")
+                .font(.headline.weight(.heavy))
+                .foregroundStyle(Theme.accent)
+            HStack(spacing: 4) {
+                ForEach(Tier.allCases) { step in
+                    Capsule()
+                        .fill(step <= tier ? Theme.warning : Theme.surfaceStrong)
+                        .frame(height: 8)
+                }
+            }
+            .frame(maxWidth: 120)
+            .animation(.easeOut(duration: 0.3), value: tier)
+            Spacer(minLength: 0)
+            Text(GameOverView.clock(elapsed))
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(Theme.ink)
+        }
+        .frame(maxWidth: .infinity, minHeight: 30)
+        .accessibilityElement()
+        .accessibilityLabel("Tier \(tier.rawValue), \(Int(elapsed)) seconds played")
     }
 
     private func hearts(_ lives: Int) -> some View {

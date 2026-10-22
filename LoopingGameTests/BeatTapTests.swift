@@ -239,4 +239,57 @@ struct BeatTapTests {
         #expect(late.states[0] == .missed)
         #expect(late.misses == 1)
     }
+
+    // MARK: - Points duel
+
+    @Test func earlinessRunsFromFirstSightToLastChance() {
+        let c = chart(seed: 4, tier: .two)
+        let note = c.notes[3]
+        let start = BeatTapModel.firstVisible(note, in: c), end = BeatTapModel.lastHittable(note, in: c)
+        #expect(abs(end - start - (c.lookAhead + c.tileLength)) < 1e-12)
+        #expect(BeatTapModel.earliness(hitAt: start, note: note, in: c) == 1)
+        #expect(BeatTapModel.earliness(hitAt: end, note: note, in: c) == 0)
+        #expect(abs(BeatTapModel.earliness(hitAt: (start + end) / 2, note: note, in: c) - 0.5) < 1e-12)
+        #expect(BeatTapModel.earliness(hitAt: start - 0.1, note: note, in: c) == 1, "within the touch slop")
+    }
+
+    /// Taps each tile as soon as it shows at the top of the lanes, on the spot at the top.
+    private func playEarly(_ model: inout BeatTapModel) {
+        for note in model.chart.notes {
+            advance(&model, to: BeatTapModel.firstVisible(note, in: model.chart))
+            guard model.outcome == .playing else { return }
+            model.tap(lane: note.lane, at: model.time + model.chart.lookAhead)
+        }
+        advance(&model, to: BeatTapGenerator.songLength)
+    }
+
+    @Test(arguments: tiers)
+    func tappingEarlierScoresMore(tier: Tier) {
+        for seed in UInt64(0)..<20 {
+            var early = BeatTapModel(chart: chart(seed: seed, tier: tier))
+            playEarly(&early)
+            var halfway = BeatTapModel(chart: chart(seed: seed, tier: tier))
+            play(&halfway)
+            #expect(early.outcome == .won && halfway.outcome == .won, "seed \(seed)")
+            #expect(early.quality > 0.95, "seed \(seed): \(early.quality)")
+            // Halfway down the lanes is halfway through each tile's window (less a step's rounding).
+            #expect(abs(halfway.quality - 0.5) < 0.02, "seed \(seed): \(halfway.quality)")
+            let mean = halfway.chart.notes.indices.map { halfway.earliness(of: $0)! }.reduce(0, +)
+                / Double(halfway.chart.notes.count)
+            #expect(abs(halfway.quality - mean) < 1e-12)
+        }
+    }
+
+    @Test func lossQualityIsTheShareHit() {
+        let c = chart(seed: 6, tier: .one)
+        var model = BeatTapModel(chart: c)
+        for note in c.notes.prefix(3) {
+            advance(&model, to: note.time - c.lookAhead / 2)
+            model.tap(lane: note.lane, at: note.time)
+        }
+        advance(&model, to: BeatTapGenerator.songLength)
+        #expect(model.outcome == .lost)
+        #expect(model.hitCount == 3)
+        #expect(abs(model.quality - 3 / Double(c.notes.count)) < 1e-12)
+    }
 }

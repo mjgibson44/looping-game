@@ -7,9 +7,13 @@ struct SpaceshipDefenseView: View {
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
-        var rng = ctx.makeRNG()
-        let puzzle = SpaceshipDefenseGenerator.make(difficulty: ctx.difficulty, rng: &rng)
-        _model = State(initialValue: SpaceshipDefenseModel(puzzle: puzzle))
+        if ctx.rules.infinite {
+            _model = State(initialValue: SpaceshipDefenseModel(endlessSeed: ctx.seed))
+        } else {
+            var rng = ctx.makeRNG()
+            let puzzle = SpaceshipDefenseGenerator.make(difficulty: ctx.difficulty, rng: &rng, bonuses: ctx.rules.bonuses)
+            _model = State(initialValue: SpaceshipDefenseModel(puzzle: puzzle))
+        }
     }
 
     var body: some View {
@@ -28,15 +32,30 @@ struct SpaceshipDefenseView: View {
         .gameLoop(running: model.outcome == .playing) { dt in
             model.step(dt: dt)
         }
-        .onChange(of: model.destroyed) { _, _ in Haptics.tap() }
+        .onChange(of: model.destroyed) { _, destroyed in
+            Haptics.tap()
+            if model.isEndless { ctx.progress(destroyed) }
+        }
         .onChange(of: model.bonusEarned) { _, earned in
-            if earned { ctx.bonus(SpaceshipDefensePuzzle.bonusSeconds) }
+            if earned, ctx.rules.bonuses { ctx.bonus(SpaceshipDefensePuzzle.bonusSeconds) }
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    /// One pip per asteroid; filled pips are destroyed ones.
-    private var progress: some View {
+    /// One pip per asteroid; filled pips are destroyed ones. Infinite has no end, so it counts them.
+    @ViewBuilder private var progress: some View {
+        if model.isEndless {
+            Text("\(model.destroyed)")
+                .font(.system(.headline, design: .rounded).weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(Theme.mutedInk)
+                .contentTransition(.numericText())
+        } else {
+            pips
+        }
+    }
+
+    private var pips: some View {
         HStack(spacing: 6) {
             ForEach(0..<model.puzzle.count, id: \.self) { index in
                 Circle()
@@ -50,8 +69,10 @@ struct SpaceshipDefenseView: View {
         guard !reported else { return }
         switch outcome {
         case .playing: return
-        case .won: reported = true; ctx.finish(.success)
-        case .lost: reported = true; ctx.finish(.failure)
+        case .won, .lost:
+            reported = true
+            if ctx.rules.scored { ctx.score(model.quality) }
+            ctx.finish(outcome == .won ? .success : .failure)
         }
     }
 

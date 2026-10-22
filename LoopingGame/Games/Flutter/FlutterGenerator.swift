@@ -43,6 +43,9 @@ enum FlutterTuning {
     static let bonusRadius = 0.2
     /// The bonus diamond's centre sits this far inside the gap from one of its edges.
     static let bonusInset = 0.25
+
+    /// Points duel: radius of the dot drawn at each gap's centre.
+    static let aimDotRadius = 0.07
 }
 
 struct FlutterGate: Equatable {
@@ -153,7 +156,8 @@ enum FlutterGenerator {
         return (FlutterTuning.climbRate * t, FlutterTuning.dropRate * t)
     }
 
-    static func generate(difficulty: Double, rng: inout SeededRNG) -> FlutterPuzzle {
+    /// With `bonuses` off (no time bank to pay into) there is no bonus diamond; the gates are the same.
+    static func generate(difficulty: Double, rng: inout SeededRNG, bonuses: Bool = true) -> FlutterPuzzle {
         let p = params(difficulty: difficulty)
         let tune = FlutterTuning.self
         var gates: [FlutterGate] = []
@@ -199,6 +203,6 @@ enum FlutterGenerator {
         let bonusGate = 1 + Int(rng.unit() * Double(p.gateCount - 1))
         let side = rng.chance(0.5) ? 1.0 : -1.0
         let bonus = FlutterBonus(gateIndex: bonusGate, offset: side * (p.gapHeight / 2 - tune.bonusInset))
-        return FlutterPuzzle(speed: p.speed, gates: gates, bonus: bonus)
+        return FlutterPuzzle(speed: p.speed, gates: gates, bonus: bonuses ? bonus : nil)
     }
 }
