@@ -24,13 +24,6 @@ enum DuelFormat: String, CaseIterable, Identifiable, Codable {
         case .tugOfWar: "arrow.left.and.right"
         }
     }
-
-    var summary: String {
-        switch self {
-        case .points: "Best of 5. Each round is 5 games, the same for both of you, scored up to 100 by how well you play them."
-        case .tugOfWar: "Play games back to back. Every win takes time off your opponent's side; empty it to win."
-        }
-    }
 }
 
 /// The settings picked before looking for an opponent. Players are only matched with someone who
@@ -51,6 +44,11 @@ struct DuelSettings: Hashable, Codable {
         return Self.protocolVersion * 1000 + format * 10 + difficulty + 1
     }
 
+    /// Every format at every difficulty, in the order the Duel menu lists them.
+    static let all: [DuelSettings] = DuelFormat.allCases.flatMap { format in
+        RunDifficulty.allCases.map { DuelSettings(format: format, difficulty: $0) }
+    }
+
     /// "Tug of War Expert".
     var title: String {
         "\(format.title) \(difficulty.title)"
@@ -65,21 +63,5 @@ struct DuelSettings: Hashable, Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         format = (try? container.decodeIfPresent(DuelFormat.self, forKey: .format)) ?? .points
         difficulty = (try? container.decodeIfPresent(RunDifficulty.self, forKey: .difficulty)) ?? .classic
-    }
-}
-
-/// Remembers the last duel settings picked.
-enum DuelSettingsStore {
-    private static let key = "duelSettings"
-
-    static var last: DuelSettings {
-        get {
-            guard let data = UserDefaults.standard.data(forKey: key),
-                  let settings = try? JSONDecoder().decode(DuelSettings.self, from: data) else { return DuelSettings() }
-            return settings
-        }
-        set {
-            if let data = try? JSONEncoder().encode(newValue) { UserDefaults.standard.set(data, forKey: key) }
-        }
     }
 }

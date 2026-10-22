@@ -1,41 +1,38 @@
 import SwiftUI
 
-/// Picks the duel format and difficulty, then looks for an opponent
-/// who picked the same.
+/// The Duel menu: one button per format and difficulty. Picking one looks for an opponent who
+/// picked the same.
 struct DuelSetupView: View {
     let onMatched: (DuelConnection, DuelSettings) -> Void
 
-    @State private var settings = DuelSettingsStore.last
+    @State private var settings = DuelSettings()
     @State private var search: Task<Void, Never>?
     @State private var error: String?
     @State private var height: CGFloat = 480
+    #if DEBUG
+    @State private var playsBot = false
+    #endif
 
     private var isSearching: Bool { search != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(spacing: 12) {
             if isSearching {
                 searching
             } else {
-                setting("Format", selection: $settings.format.animation(.easeOut(duration: 0.2)))
-                Text(settings.format.summary)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mutedInk)
-                    .fixedSize(horizontal: false, vertical: true)
-                setting("Difficulty", selection: $settings.difficulty)
+                ForEach(DuelSettings.all, id: \.self) { option in
+                    MenuRow(symbol: option.format.symbol, title: option.title) {
+                        pick(option)
+                    }
+                }
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.failure)
                 }
-                findButton
                 #if DEBUG
-                Button("Play a bot (debug)") {
-                    DuelSettingsStore.last = settings
-                    onMatched(BotDuelConnection(), settings)
-                }
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity)
+                Toggle("Play a bot (debug)", isOn: $playsBot)
+                    .font(.subheadline.weight(.semibold))
                 #endif
             }
         }
@@ -47,17 +44,6 @@ struct DuelSetupView: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)
         .onDisappear(perform: cancel)
-    }
-
-    private var findButton: some View {
-        Button(action: find) {
-            Label("Find opponent", systemImage: "person.2.fill")
-                .font(.system(.title2, design: .rounded).weight(.heavy))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 60)
-                .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.accent))
-        }
-        .buttonStyle(.plain)
     }
 
     private var searching: some View {
@@ -78,6 +64,17 @@ struct DuelSetupView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func pick(_ option: DuelSettings) {
+        settings = option
+        #if DEBUG
+        if playsBot {
+            onMatched(BotDuelConnection(), option)
+            return
+        }
+        #endif
+        find()
+    }
+
     private func find() {
         guard GameCenter.shared.isAuthenticated else {
             error = "Sign in to Game Center to duel."
@@ -85,7 +82,6 @@ struct DuelSetupView: View {
             return
         }
         error = nil
-        DuelSettingsStore.last = settings
         let settings = settings
         search = Task {
             do {
@@ -107,20 +103,4 @@ struct DuelSetupView: View {
         task.cancel()
         DuelMatchmaker.cancel()
     }
-
-    private func setting<Option: CaseIterable & Identifiable & Hashable & Titled>(
-        _ title: String, selection: Binding<Option>
-    ) -> some View where Option.AllCases: RandomAccessCollection {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.mutedInk)
-            Picker(title, selection: selection) {
-                ForEach(Option.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-        }
-    }
 }
-
-extension DuelFormat: Titled {}
