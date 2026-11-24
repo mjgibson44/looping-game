@@ -1,18 +1,19 @@
-# Tiny Trials: what's left for a full App Store release
+# Two Thumbs Up: what's left for a full App Store release
 
-Written 2026-11-24 at the end of the rebrand session. Read this first when picking the release back up.
+Written 2026-11-24 at the end of the rebrand session, and updated the same day when the game was renamed from Tiny Trials to Two Thumbs Up. Read this first when picking the release back up.
 
-**Short version of what's left:** pick an App Store name ("Tiny Trials" is taken), add the support and privacy URLs (being made in another session), answer App Privacy, add copyright and App Review contact details, play build 124 from TestFlight, then submit for review. Details below.
+**Short version of what's left:** upload a new build with the Two Thumbs Up name and icon (build 124 still says Tiny Trials), update the store description and the screenshots that show the old home screen, add the support and privacy URLs (being made in another session), answer App Privacy, add copyright and App Review contact details, play the new build from TestFlight, then submit for review. Details below.
 
 ## Where things stand
 
-- **Code:** merged into `main` through PR #20 (merge commit 6c054ba) on 2026-11-24.
-- **Tests:** 559 of 560 pass. The one failure is the known Flutter tier 6 scripted-flapper test, which the user said not to block on.
-- **Build 124** (version 1.0, display name Tiny Trials) was uploaded to App Store Connect on 2026-11-24 (build id be83e9cf-bab1-477e-9657-7635d7a01f67). It finished processing (VALID) and is attached to version 1.0. It's available in TestFlight.
+- **Code:** the Tiny Trials rebrand merged into `main` through PR #20 (merge commit 6c054ba) on 2026-11-24. The rename to Two Thumbs Up followed in its own PR the same day: the display name, a new app icon, and a home screen that shows the thumbs logo (`BrandMark`) instead of a wordmark.
+- **Tests:** 559 of 560 passed before the rename. The one failure is the known Flutter tier 6 scripted-flapper test, which the user said not to block on. The rename only touched the home screen, the logo and the icon, and the tests were not run again after it.
+- **Build 124** (version 1.0, display name Tiny Trials, the old burst icon) was uploaded to App Store Connect on 2026-11-24 (build id be83e9cf-bab1-477e-9657-7635d7a01f67). It finished processing (VALID) and is attached to version 1.0. It's available in TestFlight. **It predates the rename, so don't submit it:** upload build 125 or higher from `main`.
 - **Android:** the user said to stop updating Android. `android/` has uncompiled changes from early in the session (rename, palette, home screen, ink controls) and none of the later ones. This Mac has no Java, so it was never built. Don't touch it unless asked, but know that committing this branch commits those unbuilt changes.
 - **App Store Connect** (app id 6823406347, bundle `com.mgibson.loopinggame`):
-  - The App Store name is still "Looping Game" (locale en-CA): **"Tiny Trials" is reserved by another developer account**, so App Store Connect refused it. See the name item below.
+  - The App Store name is **"Two Thumbs Up"** (locale en-CA), set through the API on 2026-11-24 and accepted. ("Tiny Trials" was refused because another developer account has reserved it. "Finger Fuse" was set for a while the same day and stopped being held when the name changed.)
   - Version **1.0** is in "Prepare for Submission", with build **124** attached and Game Center on.
+  - The description, and the screenshots that show the home screen, still say Tiny Trials (see the to-do list).
   - Filled in through the API on 2026-11-24: subtitle "Mini games against the clock", description, keywords and promotional text (from `AppStore/LISTING.md`), category Games (Casual, Puzzle), age rating 4+ (every content question answered None/No), free in all 175 countries and any new ones, six screenshots (6.9-inch set) and the preview video.
   - Four Game Center leaderboards exist and sit in an unsubmitted draft review submission (see `docs/TESTFLIGHT.md`).
 
@@ -29,18 +30,21 @@ Written 2026-11-24 at the end of the rebrand session. Read this first when picki
 
 ### 2. Build
 - [x] Build **124** archived, exported and uploaded locally (steps in the user's memory note "Local TestFlight upload" and `docs/TESTFLIGHT.md`). Any later fix needs build 125 or higher.
-- [ ] Play the TestFlight build on a real phone before submitting.
+- [ ] Upload build 125 or higher from `main`, so TestFlight and the store get the Two Thumbs Up name, icon and home screen, and attach it to version 1.0 in place of 124.
+- [ ] Play the TestFlight build on a real phone before submitting. Check the name under the icon: "Two Thumbs Up" fits on an iPhone 18 Pro, and was not checked on a smaller phone, where it may be cut short.
 
 ### 3. App Store Connect
-- [ ] **App Store name.** "Tiny Trials" is taken in App Store Connect (another account reserved it without releasing an app). The user needs to pick a variant, for example "Tiny Trials: Mini Games" (30 characters max). Only the store listing name changes; the home screen name stays "Tiny Trials". Set it on the appInfoLocalization (`PATCH /v1/appInfoLocalizations/{id}`, attribute `name`).
-- [x] Subtitle, promotional text, description and keywords.
+- [x] **App Store name:** "Two Thumbs Up", set on the appInfoLocalization (`PATCH /v1/appInfoLocalizations/9f3b2d0f-52d3-404d-8bf5-d5afbf6e335a`, attribute `name`).
+- [x] Subtitle, promotional text and keywords (none of them mention the name).
+- [ ] Description: the one on App Store Connect still opens "Tiny Trials is a rush of tiny games". `AppStore/LISTING.md` has the new text; set it on the version localization (`description`).
 - [ ] Support URL and privacy policy URL. Being made in another session. The support URL goes on the version localization (`supportUrl`), the privacy policy URL on the appInfoLocalization (`privacyPolicyUrl`).
 - [ ] App Privacy ("Data Not Collected"). Not settable through the public API; answer it in App Store Connect → App Privacy.
 - [ ] Copyright (for example "2026 <owner name>"). Left blank so the user can enter the name they want shown.
 - [ ] App Review contact details (name, phone, email) and notes. Left for the user. A note telling the reviewer that Duel needs two Game Center players helps.
 - [x] Age rating (4+), price (free) and availability (all countries).
 - [x] Screenshots and preview video uploaded. The preview video (id 1a000019-6b4e-8b0b-811d-2c6d07bfb177) was still processing at the end of the session; check it shows in App Store Connect without errors.
-- [x] Build 124 attached; Game Center on for the version.
+- [ ] Redo the store screenshots that show the home screen: the uploaded set was taken when it had the Tiny Trials wordmark (`AppStore/raw/`, `AppStore/screenshots/`). Check the captions for the old name too. The preview video shows gameplay only, so it should be fine.
+- [x] Build 124 attached; Game Center on for the version. (Replace it with the new build.)
 - [ ] Add the version to the draft review submission that holds the leaderboards (`ec2f8d79-ae58-4ece-b0bb-b3ea458cff55`), then submit for review. Ask the user before this step.
 - [ ] After approval, release is set to "after approval" (automatic). Change `releaseType` on the version first if the user wants to release manually.
 
@@ -55,6 +59,6 @@ How it was recorded: a simulator named "Tiny Trials Capture" (iPhone 18 Pro Max)
 
 ## Useful facts from this session
 - Debug launch options added: `-run` opens straight into a Classic Timed run; `-startingScore <n>` starts at a pretend score and saves nothing; `-autoplay` makes Baseball, Stacker and Road Crossing play themselves.
-- `scripts/make_app_icon.swift` draws the app icon (pass `dark` for an unused dark version). `scripts/make_store_screenshots.swift` composes the captioned store screenshots.
-- The user chose: the name Tiny Trials, the "D3" wordmark (name over a part-filled time bar), white score cards on warm paper, ink buttons, and the light "burst with game shapes" icon.
+- `scripts/make_app_icon.swift` draws the app icon: two thumbs up with sparks, on ink (pass `paper` for an unused light version). It uses its own red and yellow, brighter than `Theme.highlight` and `Theme.warning`, which the logo inside the app uses. `scripts/make_store_screenshots.swift` composes the captioned store screenshots.
+- The user chose: the name Two Thumbs Up (after Tiny Trials), a home screen with the thumbs logo centred and no name text, the sound, stats and leaderboard icons in a row under Duel and Practice, white score cards on warm paper, ink buttons, and the "two thumbs up with sparks, on ink" icon. The logo's hands fly in and slam together once per launch.
 - The mode and Duel menus are still bottom sheets, and Practice still uses iOS segmented pickers. Both were left as they are.

@@ -89,7 +89,7 @@ struct RunHUD: View {
     private var isLow: Bool { isSuddenDeath || timeRemaining < 5 }
 
     private var timeBar: some View {
-        // The logo's bar. When time is short the whole bar turns to the failure colour, track included,
+        // The brand bar. When time is short the whole bar turns to the failure colour, track included,
         // since the highlight and failure fills alone are too close to tell apart.
         BrandBar(fraction: timeRemaining / fullScale,
                  fill: isLow ? Theme.failure : Theme.highlight,

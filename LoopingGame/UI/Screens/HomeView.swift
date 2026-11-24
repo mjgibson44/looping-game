@@ -15,23 +15,13 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack(alignment: .top) {
-                wordmark
-                Spacer()
-                HStack(spacing: 2) {
-                    iconButton(soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill", label: soundOn ? "Sound on" : "Sound off") {
-                        soundOn.toggle()
-                        Sound.isEnabled = soundOn
-                        Haptics.tap()
-                    }
-                    iconButton("chart.bar.fill", label: "Stats") { showsStats = true }
-                    iconButton("trophy.fill", label: "Leaderboard") { showsLeaderboard = true }
-                }
-                .padding(.trailing, -10)
-            }
-            .padding(.top, 12)
-
-            Spacer(minLength: 8)
+            // The logo sits in the middle of the space above the cards, and runs the full width of the
+            // screen so its hands can fly in from the sides.
+            Spacer(minLength: 0)
+            BrandMark(animatesEntrance: true)
+                .frame(minHeight: 96, maxHeight: 150)
+                .padding(.horizontal, -24)
+            Spacer(minLength: 0)
 
             Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                 ForEach(RunDifficulty.allCases) { difficulty in
@@ -57,6 +47,8 @@ struct HomeView: View {
                 secondaryButton("Duel") { showsDuelSetup = true }
                 secondaryButton("Practice", action: onPractice)
             }
+
+            iconButtons(spacing: 28)
         }
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 24)
@@ -81,25 +73,21 @@ struct HomeView: View {
         }
     }
 
-    /// The name over a part-drained time bar, the game's clock.
-    private var wordmark: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: -12) {
-                Text("Tiny")
-                Text("Trials")
-            }
-            .font(.system(size: 52, weight: .heavy, design: .rounded))
-            .fixedSize()
-            Capsule()
-                .fill(Theme.surfaceStrong)
-                .frame(width: 168, height: 12)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(Theme.highlight).frame(width: 104)
-                }
+    private var soundButton: some View {
+        iconButton(soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill", label: soundOn ? "Sound on" : "Sound off") {
+            soundOn.toggle()
+            Sound.isEnabled = soundOn
+            Haptics.tap()
         }
-        .accessibilityElement()
-        .accessibilityLabel("Tiny Trials")
-        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Sound, Stats and Leaderboard.
+    private func iconButtons(spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
+            soundButton
+            iconButton("chart.bar.fill", label: "Stats") { showsStats = true }
+            iconButton("trophy.fill", label: "Leaderboard") { showsLeaderboard = true }
+        }
     }
 
     /// The highest best across the four modes, shown in the highlight colour.

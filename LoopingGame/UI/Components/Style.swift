@@ -68,7 +68,7 @@ struct CloseButton: View {
     }
 }
 
-/// The logo's time bar: a thick track with a fill. The run's clock and its progress pips share it.
+/// The brand's time bar: a thick track with a fill. The run's clock and its progress pips share it.
 struct BrandBar: View {
     /// 0...1.
     let fraction: Double
