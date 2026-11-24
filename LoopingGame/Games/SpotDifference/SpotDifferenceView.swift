@@ -80,12 +80,6 @@ struct SpotDifferenceView: View {
                             }
                         }
                     }
-                    // The play area behind the board, spilling a few points into the margins so the cells keep their size.
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                            .fill(Theme.surface)
-                            .padding(-6)
-                    )
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
                 }
             }

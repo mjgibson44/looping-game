@@ -25,6 +25,9 @@ struct RunConfig {
     var lifeBackEvery = 10
     /// Save per-game results, the run log and the game rotation between runs (off in tests).
     var recordsStats = true
+    /// The score (and wins in a row) the run starts with. Only the debug `-startingScore` argument sets
+    /// it, for App Store screenshots; such a run records nothing.
+    var startingScore = 0
 }
 
 extension RunConfig {
@@ -122,6 +125,8 @@ final class RunSession {
         self.selector = selector
         self.rng = rng
         timeRemaining = config.startingTime
+        score = config.startingScore
+        winsInARow = config.startingScore
         lives = config.startingLives
         history = RunHistory(startingBank: config.startingTime)
         readyRemaining = config.readyDuration

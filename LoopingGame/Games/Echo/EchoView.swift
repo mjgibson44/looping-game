@@ -105,7 +105,6 @@ struct EchoView: View {
             }
             .padding(Self.inset)
             .frame(width: side, height: side)
-            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)

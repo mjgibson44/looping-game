@@ -31,13 +31,17 @@ struct RunHUD: View {
                 seconds
             }
 
-            Label("\(score)", systemImage: "flame.fill")
+            Label {
+                Text("\(score)")
+            } icon: {
+                Image(systemName: "flame.fill").foregroundStyle(Theme.highlight)
+            }
                 .font(.system(.headline, design: .rounded).weight(.heavy).monospacedDigit())
                 .labelStyle(.titleAndIcon)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Capsule().fill(Theme.warning))
+                .background(Capsule().fill(Theme.surface))
                 .contentTransition(.numericText(value: Double(score)))
                 .animation(.spring, value: score)
                 .frame(minWidth: 60, alignment: .trailing)
@@ -85,17 +89,13 @@ struct RunHUD: View {
     private var isLow: Bool { isSuddenDeath || timeRemaining < 5 }
 
     private var timeBar: some View {
-        GeometryReader { proxy in
-            let fraction = max(0, min(1, timeRemaining / fullScale))
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.surfaceStrong)
-                Capsule()
-                    .fill(isLow ? Theme.failure : Theme.accent)
-                    .frame(width: proxy.size.width * fraction)
-                    .animation(.linear(duration: 0.1), value: fraction)
-            }
-        }
-        .frame(height: 16)
+        // The logo's bar. When time is short the whole bar turns to the failure colour, track included,
+        // since the highlight and failure fills alone are too close to tell apart.
+        BrandBar(fraction: timeRemaining / fullScale,
+                 fill: isLow ? Theme.failure : Theme.highlight,
+                 track: isLow ? Theme.failure.opacity(0.18) : Theme.surfaceStrong)
+            .animation(.linear(duration: 0.1), value: timeRemaining)
+            .frame(height: 14)
     }
 
     private var seconds: some View {

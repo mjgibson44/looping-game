@@ -88,10 +88,10 @@ private fun Header(mode: RunMode, score: Int, isNewBest: Boolean, history: RunHi
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(if (mode.style == RunStyle.TIMED) "Time's up" else "Out of lives", style = AppFont.title, fontWeight = AppFont.heavy, color = Theme.ink)
         Text(mode.title, style = AppFont.subheadline, fontWeight = FontWeight.SemiBold, color = Theme.mutedInk)
-        Text("$score", fontSize = 80.sp, fontWeight = AppFont.heavy, color = Theme.accent)
+        Text("$score", fontSize = 96.sp, fontWeight = AppFont.heavy, color = if (isNewBest) Theme.highlight else Theme.ink)
         Text(
             if (isNewBest) "New best!" else "Best: ${HighScoreStore.best(mode)}",
-            style = AppFont.title3, fontWeight = FontWeight.SemiBold, color = if (isNewBest) Theme.warning else Theme.mutedInk,
+            style = AppFont.title3, fontWeight = FontWeight.SemiBold, color = if (isNewBest) Theme.highlight else Theme.mutedInk,
         )
         val games = history.rounds.size
         Text("$games ${if (games == 1) "game" else "games"} in ${clock(history.playTime)}", style = AppFont.subheadline, color = Theme.mutedInk)
@@ -125,8 +125,8 @@ private fun TimeBankChart(history: RunHistory) {
     }
     val ink = Theme.ink
     val muted = Theme.mutedInk
-    val accent = Theme.accent
-    val warning = Theme.warning
+    val accent = Theme.highlight
+    val warning = Theme.mutedInk
     val failure = Theme.failure
     val grid = Theme.surfaceStrong
     Column(Modifier.fillMaxWidth().card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,12 +219,12 @@ fun BarButton(title: String, prominent: Boolean, modifier: Modifier = Modifier, 
     Box(
         modifier
             .height(50.dp)
-            .background(if (prominent) Theme.accent else Theme.accent.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+            .background(if (prominent) Theme.ink else Theme.surface, RoundedCornerShape(Theme.cornerRadius))
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(title, style = AppFont.title3, fontWeight = if (prominent) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (prominent) Color.White else Theme.accent)
+        Text(title, style = AppFont.headline, fontWeight = AppFont.heavy,
+            color = if (prominent) Theme.background else Theme.ink)
     }
 }
 

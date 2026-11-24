@@ -36,12 +36,12 @@ import com.mgibson.loopinggame.ui.components.Theme
 /** The Play menu, as a sheet from the bottom: one row per run mode, each with its best score. */
 @Composable
 fun RunSetupSheet(onDismiss: () -> Unit, onStart: (RunMode) -> Unit) {
-    // Like an iOS sheet: the page dims, and in dark mode the sheet is a shade lighter than the page.
+    // Like an iOS sheet: the page dims behind it.
     val scrim = Color.Black.copy(alpha = if (Theme.isDark) 0.6f else 0.35f)
     Box(Modifier.fillMaxSize().background(scrim).clickableNoRipple(onDismiss), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.fillMaxWidth()
-                .background(Theme.dynamic(Theme.background, Color(0xFF1C1C1E)), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(Theme.background, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .clickableNoRipple {}
                 .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -56,8 +56,8 @@ fun RunSetupSheet(onDismiss: () -> Unit, onStart: (RunMode) -> Unit) {
                     onStart(mode)
                 }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Filled.LocalFireDepartment, null, tint = Theme.warning, modifier = Modifier.size(18.dp))
-                        Text("$best", style = AppFont.headline, fontWeight = FontWeight.Bold, color = Theme.warning)
+                        Icon(Icons.Filled.LocalFireDepartment, null, tint = Theme.highlight, modifier = Modifier.size(18.dp))
+                        Text("$best", style = AppFont.headline, fontWeight = FontWeight.Bold, color = Theme.highlight)
                     }
                 }
             }
@@ -70,7 +70,7 @@ fun RunSetupSheet(onDismiss: () -> Unit, onStart: (RunMode) -> Unit) {
 fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 60.dp)
-            .background(Theme.dynamic(Theme.surface, Color(0xFF2C2C2E)), RoundedCornerShape(Theme.cornerRadius))
+            .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius))
             .clickableNoRipple(onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

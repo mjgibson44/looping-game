@@ -32,14 +32,15 @@ import kotlin.math.abs
 
 /**
  * A horizontal slider that steers something left and right. The thumb follows the finger and stays
- * where it's left. `value` is 0 (left) ... 1 (right). `thumb` is the thumb's diameter.
+ * where it's left. `value` is 0 (left) ... 1 (right). `thumb` is the thumb's diameter, the same in
+ * every game that steers with a slider.
  */
 @Composable
 fun SteerSlider(
     value: Double,
     modifier: Modifier = Modifier,
     symbol: ImageVector = Icons.Filled.SwapHoriz,
-    thumb: Dp = 48.dp,
+    thumb: Dp = STEER_THUMB,
     onSteer: (Double) -> Unit,
 ) {
     val steer by rememberUpdatedState(onSteer)
@@ -90,11 +91,14 @@ fun SteerSlider(
                     .align(Alignment.CenterStart)
                     .offset(x = with(density) { (thumbX - thumbPx / 2).toDp() })
                     .size(thumb)
-                    .background(Theme.accent, CircleShape),
+                    .background(Theme.ink, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(symbol, null, tint = Color.White, modifier = Modifier.size(thumb / 2))
+                Icon(symbol, null, tint = Theme.background, modifier = Modifier.size(thumb / 2))
             }
         }
     }
 }
+
+/** The thumb's diameter in every game that steers with a slider (Slalom, Bricks, Spaceship Defense). */
+val STEER_THUMB = 68.dp

@@ -56,8 +56,8 @@ The build appears in App Store Connect → TestFlight after Apple finishes proce
 
 ## Versions
 
-`MARKETING_VERSION` (currently `0.1.0`) is the version testers see. Change it in `project.yml` and the Xcode project when you start a new version.
+`MARKETING_VERSION` (currently `1.0`) is the version testers see. Change it in `project.yml` and the Xcode project when you start a new version.
 
 ## The app icon
 
-`LoopingGame/Assets.xcassets/AppIcon.appiconset/AppIcon.png` is a simple placeholder (white loop arrow on blue). Replace it with any 1024×1024 PNG without transparency.
+`LoopingGame/Assets.xcassets/AppIcon.appiconset/AppIcon.png` is a vermillion burst with game shapes thrown out around it, on the paper background. It is drawn by `scripts/make_app_icon.swift` (run `swift scripts/make_app_icon.swift LoopingGame/Assets.xcassets/AppIcon.appiconset/AppIcon.png` to regenerate it). Any replacement must be a 1024×1024 PNG without transparency.

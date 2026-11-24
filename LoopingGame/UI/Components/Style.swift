@@ -16,6 +16,75 @@ extension View {
     }
 }
 
+/// The main action on a screen: ink fill, like the home screen's Play button.
+struct PrimaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Content(configuration: configuration)
+    }
+
+    private struct Content: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(.system(.headline, design: .rounded).weight(.heavy))
+                .foregroundStyle(Theme.background)
+                .padding(.horizontal, 18)
+                .frame(minHeight: 48)
+                .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.ink))
+                .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.35)
+        }
+    }
+}
+
+/// Any other action: a flat card.
+struct SecondaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.headline, design: .rounded).weight(.heavy))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+/// A round close button for screens that cover the page (Stats, Practice).
+struct CloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.subheadline.weight(.heavy))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Theme.surface))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+    }
+}
+
+/// The logo's time bar: a thick track with a fill. The run's clock and its progress pips share it.
+struct BrandBar: View {
+    /// 0...1.
+    let fraction: Double
+    var fill: Color = Theme.highlight
+    var track: Color = Theme.surfaceStrong
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(track)
+                Capsule().fill(fill).frame(width: proxy.size.width * max(0, min(1, fraction)))
+            }
+        }
+    }
+}
+
 extension MiniGameID {
     /// SF Symbol shown for the game on the home screen and the Ready badge.
     var symbol: String {

@@ -125,11 +125,11 @@ fun PracticeView(
                             val on = t in tiers
                             Box(
                                 Modifier.weight(1f).heightIn(min = 34.dp)
-                                    .background(if (on) Theme.accent else Theme.surfaceStrong, RoundedCornerShape(50))
+                                    .background(if (on) Theme.ink else Theme.surfaceStrong, RoundedCornerShape(50))
                                     .clickableNoRipple { tiers = if (on) (if (tiers.size > 1) tiers - t else tiers) else tiers + t },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("${t.rawValue}", style = AppFont.headline, fontWeight = FontWeight.Bold, color = if (on) Color.White else Theme.ink)
+                                Text("${t.rawValue}", style = AppFont.headline, fontWeight = FontWeight.Bold, color = if (on) Theme.background else Theme.ink)
                             }
                         }
                     }
@@ -149,7 +149,7 @@ fun PracticeView(
                         Spacer(Modifier.weight(1f))
                         Text(
                             if (count == all.size) "Clear" else "Select all", style = AppFont.footnote, fontWeight = FontWeight.SemiBold,
-                            color = Theme.accent,
+                            color = Theme.ink,
                             modifier = Modifier.clickableNoRipple { picked = if (count == all.size) emptySet() else all.toSet() },
                         )
                     }
@@ -167,10 +167,10 @@ fun PracticeView(
                 ) {
                     if (mode == PracticeMode.SEVERAL) {
                         Icon(if (isPicked) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null,
-                            tint = if (isPicked) Theme.accent else Theme.mutedInk, modifier = Modifier.size(24.dp))
+                            tint = if (isPicked) Theme.ink else Theme.mutedInk, modifier = Modifier.size(24.dp))
                     }
-                    Box(Modifier.size(28.dp).background(Theme.accent, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                        Icon(game.id.symbol, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                        Icon(game.id.symbol, null, tint = Theme.ink, modifier = Modifier.size(20.dp))
                     }
                     Text(game.title, style = AppFont.body, color = Theme.ink)
                 }
@@ -180,14 +180,14 @@ fun PracticeView(
         if (canStart) {
             Box(Modifier.fillMaxWidth().background(Theme.surface).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Theme.accent, RoundedCornerShape(Theme.cornerRadius))
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Theme.ink, RoundedCornerShape(Theme.cornerRadius))
                         .clickableNoRipple {
                             plan = MiniGameRegistry.all.map { it.id }.filter { it in picked } to Tier.entries.filter { it in tiers }
                         },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
-                    Text("Start Practice", style = AppFont.title3, fontWeight = AppFont.heavy, color = Color.White)
+                    Icon(Icons.Filled.PlayArrow, null, tint = Theme.background)
+                    Text("Start Practice", style = AppFont.title3, fontWeight = AppFont.heavy, color = Theme.background)
                 }
             }
         }
@@ -207,7 +207,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
             val on = index == selected
             Box(
                 Modifier.weight(1f).heightIn(min = 32.dp)
-                    .background(if (on) Theme.dynamic(Color.White, Color(0xFF636366)) else Color.Transparent, RoundedCornerShape(7.dp))
+                    .background(if (on) Theme.surface else Color.Transparent, RoundedCornerShape(7.dp))
                     .clickableNoRipple { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -222,7 +222,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 @Composable
 fun TopBar(title: String, caption: String? = null, leading: String, onLeading: () -> Unit, trailing: @Composable () -> Unit = {}) {
     Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp)) {
-        Text(leading, style = AppFont.body, color = Theme.accent, modifier = Modifier.align(Alignment.CenterStart).clickableNoRipple(onLeading))
+        Text(leading, style = AppFont.body, color = Theme.ink, modifier = Modifier.align(Alignment.CenterStart).clickableNoRipple(onLeading))
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, style = AppFont.headline, color = Theme.ink)
             if (caption != null) Text(caption, style = AppFont.caption, color = Theme.mutedInk)

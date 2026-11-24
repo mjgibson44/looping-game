@@ -117,7 +117,7 @@ fun RoadCrossingView(ctx: MiniGameContext) {
 @Composable
 private fun MoveButton(isEnabled: Boolean, label: String, icon: ImageVector, modifier: Modifier, onPress: () -> Unit) {
     PressButton(label, modifier, icon = icon, isEnabled = isEnabled,
-        fillsHeight = true, onPress = onPress)
+        fillsHeight = true, iconOnly = true, onPress = onPress)
 }
 
 /** How far across the road you are. */

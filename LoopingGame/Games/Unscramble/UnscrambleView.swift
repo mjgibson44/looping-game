@@ -51,7 +51,6 @@ struct UnscrambleView: View {
         }
         .padding(.vertical, 28)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
     }
 
     private func answerRow(side: CGFloat) -> some View {

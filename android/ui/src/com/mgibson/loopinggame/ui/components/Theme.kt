@@ -10,9 +10,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Minimal shared palette. Stick to these so the games feel like one app. Every colour adapts to dark
- * mode: the root view sets [isDark], and reading a colour (in composition or inside a `Canvas`) follows
- * it. The values match iOS's system colours, so the Android app looks like the iOS one.
+ * The shared palette: warm paper, white cards, near-black ink, and one vermillion highlight. Stick to
+ * these roles so the games feel like one app. Every colour adapts to dark mode: the root view sets
+ * [isDark], and reading a colour (in composition or inside a `Canvas`) follows it. The values match the
+ * iOS app's `Theme`.
  */
 object Theme {
     var isDark by mutableStateOf(false)
@@ -20,15 +21,25 @@ object Theme {
     /** A colour with a light and a dark value. */
     fun dynamic(light: Color, dark: Color): Color = if (isDark) dark else light
 
-    val background get() = dynamic(Color(0xFFFFFFFF), Color(0xFF000000))
-    val surface get() = dynamic(Color(0xFFF2F2F7), Color(0xFF1C1C1E))
-    val surfaceStrong get() = dynamic(Color(0x1F767680), Color(0x3D767680))
-    val ink get() = dynamic(Color(0xFF000000), Color(0xFFFFFFFF))
-    val mutedInk get() = dynamic(Color(0x993C3C43), Color(0x99EBEBF5))
-    val accent get() = SystemColors.blue
-    val success get() = SystemColors.green
-    val failure get() = SystemColors.red
-    val warning get() = SystemColors.orange
+    /** The page behind everything: warm off-white. */
+    val background get() = dynamic(Color(0xFFF6F1E7), Color(0xFF16140F))
+    /** Cards and play areas. */
+    val surface get() = dynamic(Color(0xFFFFFFFF), Color(0xFF25221C))
+    /** Secondary areas inside a play area (a road, a lane, empty cells). */
+    val surfaceStrong get() = dynamic(Color(0xFFE7E0D0), Color(0xFF3A362D))
+    val ink get() = dynamic(Color(0xFF1D1B16), Color(0xFFF6F1E7))
+    val mutedInk get() = dynamic(Color(0xFF7A7466), Color(0xFFA39C8C))
+    /** The thing the player controls. */
+    val accent get() = dynamic(Color(0xFF0072B2), Color(0xFF2F8FD6))
+    val success get() = dynamic(Color(0xFF2E9E5B), Color(0xFF45BD78))
+    val failure get() = dynamic(Color(0xFFD32F2F), Color(0xFFF05A5A))
+    /** Bonus targets and the one extra highlight inside a game. */
+    val warning get() = dynamic(Color(0xFFE08E00), Color(0xFFF0A51E))
+    /**
+     * The brand colour: the logo's time bar and the player's best score. Menus only; games use
+     * [warning], so a highlight is never mistaken for [failure].
+     */
+    val highlight get() = dynamic(Color(0xFFD55E00), Color(0xFFF07A2A))
 
     val cornerRadius = 14.dp
 }

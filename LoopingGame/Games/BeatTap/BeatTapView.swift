@@ -86,7 +86,6 @@ struct BeatTapView: View {
 
     /// The board and lanes, behind the moving tiles. A stray tap flashes its lane red.
     private func drawLanes(in context: inout GraphicsContext, layout: BeatTapLayout) {
-        context.fill(Path(roundedRect: layout.bounds, cornerRadius: Theme.cornerRadius), with: .color(Theme.surface))
         for lane in 0..<BeatTapChart.laneCount {
             let rect = Path(roundedRect: layout.laneRect(lane), cornerRadius: 8)
             context.fill(rect, with: .color(Theme.surfaceStrong))

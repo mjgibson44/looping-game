@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct StackerView: View {
+    #if DEBUG
+    private static let autoplay = ProcessInfo.processInfo.arguments.contains("-autoplay")
+    #endif
     let ctx: MiniGameContext
     @State private var model: StackerModel
     @State private var reported = false
@@ -35,7 +38,6 @@ struct StackerView: View {
                             .frame(width: cell * CGFloat(StackerPuzzle.columns), height: cell * CGFloat(StackerPuzzle.rows))
                             .clipped()
                             .padding(bezel)
-                            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
                             .miniGamePlayArea()
                         if showsHint { perfectHint }
                     }
@@ -48,6 +50,14 @@ struct StackerView: View {
         }
         .gameLoop(running: model.isAnimating) { dt in
             model.step(dt: dt)
+            #if DEBUG
+            // `-autoplay` drops when the block lines up with the one below, for recording the App
+            // Store preview.
+            if Self.autoplay, model.outcome == .playing, model.trimmed.isEmpty,
+               model.current.left == model.placed.last?.left ?? (StackerPuzzle.columns - model.current.width) / 2 {
+                drop()
+            }
+            #endif
         }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }

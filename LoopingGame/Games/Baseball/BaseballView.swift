@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct BaseballView: View {
+    #if DEBUG
+    private static let autoSwing = ProcessInfo.processInfo.arguments.contains("-autoplay")
+    #endif
+
     let ctx: MiniGameContext
     @State private var model: BaseballModel
     @State private var reported = false
@@ -35,7 +39,15 @@ struct BaseballView: View {
                 )
             }
         }
-        .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
+        .gameLoop(running: model.outcome == .playing) { dt in
+            model.step(dt: dt)
+            #if DEBUG
+            // `-autoplay` swings on time, for recording the App Store preview.
+            if Self.autoSwing, model.canSwing, model.pitchTime >= model.pitch.arrival - BaseballModel.contactDelay {
+                model.swing()
+            }
+            #endif
+        }
         .onChange(of: model.contactTiming != nil) { _, contact in
             guard contact else { return }
             Haptics.thud()

@@ -83,10 +83,6 @@ struct PathfinderView: View {
         }
         func center(_ cell: PathfinderPuzzle.Cell) -> CGPoint { CGPoint(x: rect(cell).midX, y: rect(cell).midY) }
 
-        // The play area.
-        context.fill(Path(roundedRect: CGRect(origin: origin, size: boardSize), cornerRadius: Theme.cornerRadius),
-                     with: .color(Theme.surface))
-
         // Cells: open ground, rocks and the goal.
         let gap = max(2, s * 0.05)
         let corner = s * 0.2

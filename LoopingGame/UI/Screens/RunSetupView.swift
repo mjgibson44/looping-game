@@ -15,7 +15,7 @@ struct RunSetupView: View {
                 } trailing: {
                     Label("\(HighScoreStore.best(for: mode))", systemImage: "flame.fill")
                         .font(.system(.headline, design: .rounded).weight(.bold).monospacedDigit())
-                        .foregroundStyle(Theme.warning)
+                        .foregroundStyle(Theme.highlight)
                 }
                 .accessibilityLabel("\(mode.title), best \(HighScoreStore.best(for: mode))")
             }

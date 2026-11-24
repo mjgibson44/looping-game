@@ -54,6 +54,7 @@ struct PracticeView: View {
     var body: some View {
         NavigationStack {
             List {
+                Group {
                 Section {
                     Picker("Mode", selection: $mode.animation()) {
                         ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
@@ -92,11 +93,15 @@ struct PracticeView: View {
                 } header: {
                     gamesHeader
                 }
+                            }
+                .listRowBackground(Theme.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
             .navigationTitle("Practice")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done", action: onExit)
+                    CloseButton(action: onExit)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -107,17 +112,17 @@ struct PracticeView: View {
                     } label: {
                         Label("Start Practice", systemImage: "play.fill")
                             .font(.system(.title3, design: .rounded).weight(.heavy))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.background)
                             .frame(maxWidth: .infinity, minHeight: 56)
                             .background(
                                 RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                                    .fill(Theme.accent)
+                                    .fill(Theme.ink)
                             )
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .background(.bar)
+                    .background(Theme.background)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -130,7 +135,7 @@ struct PracticeView: View {
                                  tier: tier, rules: rules.rules)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { selected = nil }
+                            CloseButton { selected = nil }
                         }
                     }
             }
@@ -141,7 +146,7 @@ struct PracticeView: View {
                 PracticeSessionView(plan: plan)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { self.plan = nil }
+                            CloseButton { self.plan = nil }
                         }
                     }
             }
@@ -163,9 +168,9 @@ struct PracticeView: View {
                 } label: {
                     Text("\(tier.rawValue)")
                         .font(.system(.headline, design: .rounded).weight(.bold))
-                        .foregroundStyle(isOn ? .white : Theme.ink)
+                        .foregroundStyle(isOn ? Theme.background : Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 34)
-                        .background(Capsule().fill(isOn ? Theme.accent : Theme.surfaceStrong))
+                        .background(Capsule().fill(isOn ? Theme.ink : Theme.surfaceStrong))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Tier \(tier.rawValue)")
@@ -212,16 +217,15 @@ struct PracticeView: View {
                 if mode == .several {
                     Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(isPicked ? Theme.accent : Theme.mutedInk)
+                        .foregroundStyle(isPicked ? Theme.ink : Theme.mutedInk)
                 }
                 Label {
                     Text(game.title)
                 } icon: {
                     Image(systemName: game.id.symbol)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.ink)
                         .frame(width: 28, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.accent))
                 }
                 Spacer()
             }
@@ -324,13 +328,12 @@ private struct PracticeGameView: View {
                         .foregroundStyle(Theme.mutedInk)
                     HStack {
                         Button("Same puzzle") { restart(newSeed: false) }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(SecondaryButtonStyle())
                         Button(nextTitle) {
                             if let onNext { onNext() } else { restart(newSeed: true) }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(PrimaryButtonStyle())
                     }
-                    .controlSize(.large)
                 }
             } else {
                 descriptor.makeView(context)

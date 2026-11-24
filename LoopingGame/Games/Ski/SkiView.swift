@@ -21,7 +21,7 @@ struct SkiView: View {
                     .background(Theme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                SteerSlider(value: model.targetFraction, symbol: "figure.skiing.downhill", thumb: 64) { model.steer(toFraction: $0) }
+                SteerSlider(value: model.targetFraction, symbol: "figure.skiing.downhill") { model.steer(toFraction: $0) }
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }

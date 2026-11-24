@@ -28,27 +28,26 @@ struct GameOverView: View {
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 12) {
                 Button(action: onExit) {
-                    Text("Home").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 36)
+                    Text("Home").frame(maxWidth: .infinity, minHeight: 56)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(SecondaryButtonStyle())
                 if GameCenter.shared.isAuthenticated {
                     Button {
                         showsLeaderboard = true
                     } label: {
-                        Image(systemName: "trophy.fill").font(.title3).frame(minHeight: 36)
+                        Image(systemName: "trophy.fill").frame(minHeight: 56)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(SecondaryButtonStyle())
                     .accessibilityLabel("Leaderboard")
                 }
                 Button(action: onPlayAgain) {
-                    Text("Play again").font(.title3.weight(.bold)).frame(maxWidth: .infinity, minHeight: 36)
+                    Text("Play again").frame(maxWidth: .infinity, minHeight: 56)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PrimaryButtonStyle())
             }
-            .controlSize(.large)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(.ultraThinMaterial)
+            .background(Theme.background)
         }
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: mode) }
     }
@@ -56,17 +55,17 @@ struct GameOverView: View {
     private var header: some View {
         VStack(spacing: 6) {
             Text(headline)
-                .font(.title.weight(.heavy))
+                .font(.system(.title, design: .rounded).weight(.heavy))
             Text(mode.title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.mutedInk)
             Text("\(score)")
-                .font(.system(size: 80, weight: .heavy, design: .rounded))
+                .font(.system(size: 96, weight: .heavy, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(isNewBest ? Theme.highlight : Theme.ink)
             Text(isNewBest ? "New best!" : "Best: \(HighScoreStore.best(for: mode))")
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(isNewBest ? Theme.warning : Theme.mutedInk)
+                .foregroundStyle(isNewBest ? Theme.highlight : Theme.mutedInk)
             Text("\(history.rounds.count) \(history.rounds.count == 1 ? "game" : "games") in \(Self.clock(history.playTime))")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mutedInk)
@@ -124,18 +123,18 @@ private struct TimeBankChart: View {
                 }
                 ForEach(history.tierStarts) { start in
                     RuleMark(x: .value("Tier", start.playTime))
-                        .foregroundStyle(Theme.warning.opacity(0.7))
+                        .foregroundStyle(Theme.mutedInk.opacity(0.7))
                         .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
                         .annotation(position: .top, alignment: .leading, spacing: 2) {
                             Text("T\(start.tier.rawValue)")
                                 .font(.caption2.weight(.bold))
-                                .foregroundStyle(Theme.warning)
+                                .foregroundStyle(Theme.mutedInk)
                         }
                 }
                 ForEach(history.bankSamples) { sample in
                     LineMark(x: .value("Played", sample.playTime), y: .value("Time left", sample.bank))
-                        .foregroundStyle(Theme.accent)
-                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .foregroundStyle(Theme.highlight)
+                        .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                 }
             }
             .chartXScale(domain: 0...max(history.playTime, 1))

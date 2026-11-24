@@ -102,7 +102,7 @@ private fun Joystick(value: Double, onValueChange: (Double) -> Unit, vertical: B
             Modifier
                 .offset(x = if (vertical) 0.dp else knobOffset, y = if (vertical) -knobOffset else 0.dp)
                 .size(thickness - 8.dp)
-                .background(Theme.accent, CircleShape),
+                .background(Theme.ink, CircleShape),
         )
     }
 }

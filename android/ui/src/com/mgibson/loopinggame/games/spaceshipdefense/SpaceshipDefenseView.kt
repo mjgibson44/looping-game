@@ -56,6 +56,7 @@ import com.mgibson.loopinggame.core.MiniGameResult
 import com.mgibson.loopinggame.ui.components.AppFont
 import com.mgibson.loopinggame.ui.components.GameLoop
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
+import com.mgibson.loopinggame.ui.components.STEER_THUMB
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
@@ -209,7 +210,7 @@ private inline fun lumpy(shape: List<Double>, rotation: Double, radius: Double, 
  */
 @Composable
 private fun TurnSlider(aim: Double, onTurn: (Double) -> Unit) {
-    val thumb = 60.dp
+    val thumb = STEER_THUMB
     val turn by rememberUpdatedState(onTurn)
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -256,10 +257,10 @@ private fun TurnSlider(aim: Double, onTurn: (Double) -> Unit) {
                     .align(Alignment.Center)
                     .offset { IntOffset(offset.value.roundToInt(), 0) }
                     .size(thumb)
-                    .background(Theme.accent, CircleShape),
+                    .background(Theme.ink, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Navigation, null, tint = Color.White, modifier = Modifier.size(30.dp).rotate((aim * 360).toFloat()))
+                Icon(Icons.Filled.Navigation, null, tint = Theme.background, modifier = Modifier.size(30.dp).rotate((aim * 360).toFloat()))
             }
         }
         Row(

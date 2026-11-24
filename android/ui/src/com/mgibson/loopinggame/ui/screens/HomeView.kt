@@ -18,10 +18,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Loop
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import com.mgibson.loopinggame.ui.components.Divider
@@ -49,10 +50,11 @@ import com.mgibson.loopinggame.core.GameStatsStore
 import com.mgibson.loopinggame.core.Haptics
 import com.mgibson.loopinggame.core.HighScoreStore
 import com.mgibson.loopinggame.core.MiniGameRegistry
+import com.mgibson.loopinggame.core.RunDifficulty
 import com.mgibson.loopinggame.core.RunLog
 import com.mgibson.loopinggame.core.RunLogStore
 import com.mgibson.loopinggame.core.RunMode
-import com.mgibson.loopinggame.core.RunModeStore
+import com.mgibson.loopinggame.core.RunStyle
 import com.mgibson.loopinggame.core.Sound
 import com.mgibson.loopinggame.ui.components.AppFont
 import com.mgibson.loopinggame.ui.components.Theme
@@ -63,50 +65,48 @@ import kotlin.math.max
 
 @Composable
 fun HomeView(onPlay: (RunMode) -> Unit, onPractice: () -> Unit) {
-    val stats = remember { GameStatsStore.all() }
-    val runLog = remember { RunLogStore.load() }
-    val lastMode = remember { RunModeStore.last }
+    val bests = remember { RunMode.all.associateWith { HighScoreStore.best(it) } }
+    val topBest = bests.values.maxOrNull() ?: 0
     var soundOn by remember { mutableStateOf(Sound.isEnabled) }
     var showsSetup by remember { mutableStateOf(false) }
+    var showsStats by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(58.dp).background(Theme.accent, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Loop, null, tint = Color.White, modifier = Modifier.size(38.dp))
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Looping", fontSize = 36.sp, fontWeight = AppFont.heavy, color = Theme.ink)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Filled.LocalFireDepartment, null, tint = Theme.warning, modifier = Modifier.size(18.dp))
-                        Text("Best ${HighScoreStore.best(lastMode)}", style = AppFont.headline, fontWeight = FontWeight.Bold, color = Theme.warning)
-                    }
-                    Text(lastMode.title, style = AppFont.caption, fontWeight = FontWeight.SemiBold, color = Theme.mutedInk)
-                }
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Top) {
+                Wordmark(Modifier.weight(1f))
                 IconButton(if (soundOn) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, if (soundOn) "Sound on" else "Sound off") {
                     soundOn = !soundOn
                     Sound.isEnabled = soundOn
                     Haptics.tap()
                 }
+                IconButton(Icons.Filled.BarChart, "Stats") { showsStats = true }
             }
-            if (runLog.totalRuns > 0) RunsCard(runLog)
-            StatsTable(stats, Modifier.weight(1f))
-            Box(
-                Modifier.fillMaxWidth().heightIn(min = 60.dp).background(Theme.accent, RoundedCornerShape(Theme.cornerRadius))
-                    .clickableNoRipple { showsSetup = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.PlayArrow, null, tint = Theme.background, modifier = Modifier.size(28.dp))
-                    Text("Play Solo", style = AppFont.title2, fontWeight = AppFont.heavy, color = Theme.background)
+            Spacer(Modifier.weight(1f))
+            RunDifficulty.entries.forEach { difficulty ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RunStyle.entries.forEach { style ->
+                        ScoreCard(RunMode(style, difficulty), bests[RunMode(style, difficulty)] ?: 0, topBest, Modifier.weight(1f))
+                    }
                 }
             }
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).card().clickableNoRipple(onPractice),
+                Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 68.dp).background(Theme.ink, RoundedCornerShape(18.dp))
+                    .clickableNoRipple { showsSetup = true },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Practice", style = AppFont.title3, fontWeight = FontWeight.Bold, color = Theme.ink)
+                Text("Play", style = AppFont.title, fontWeight = AppFont.heavy, color = Theme.background)
             }
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 50.dp).card().clickableNoRipple(onPractice),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Practice", style = AppFont.headline, fontWeight = AppFont.heavy, color = Theme.ink)
+            }
+        }
+        if (showsStats) {
+            BackHandler { showsStats = false }
+            StatsScreen(onClose = { showsStats = false })
         }
         if (showsSetup) {
             BackHandler { showsSetup = false }
@@ -118,10 +118,63 @@ fun HomeView(onPlay: (RunMode) -> Unit, onPractice: () -> Unit) {
     }
 }
 
+/** The name over a part-drained time bar, the game's clock. */
+@Composable
+private fun Wordmark(modifier: Modifier) {
+    Column(modifier) {
+        Text("Tiny", fontSize = 52.sp, lineHeight = 50.sp, fontWeight = AppFont.heavy, color = Theme.ink)
+        Text("Trials", fontSize = 52.sp, lineHeight = 50.sp, fontWeight = AppFont.heavy, color = Theme.ink)
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.size(168.dp, 12.dp).background(Theme.surfaceStrong, RoundedCornerShape(50))) {
+            Box(Modifier.size(104.dp, 12.dp).background(Theme.highlight, RoundedCornerShape(50)))
+        }
+    }
+}
+
+/** A mode's best score: its style's symbol, its difficulty and the number. The top best is highlighted. */
+@Composable
+private fun ScoreCard(mode: RunMode, best: Int, topBest: Int, modifier: Modifier) {
+    Column(modifier.height(116.dp).card(18.dp).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(if (mode.style == RunStyle.TIMED) Icons.Filled.Timer else Icons.Filled.Favorite, null, tint = Theme.mutedInk, modifier = Modifier.size(16.dp))
+            Text(mode.difficulty.title, style = AppFont.subheadline, fontWeight = FontWeight.SemiBold, color = Theme.mutedInk)
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            if (best > 0) "$best" else "–", fontSize = 44.sp, lineHeight = 46.sp, fontWeight = AppFont.heavy,
+            color = when {
+                best == 0 -> Theme.surfaceStrong
+                best == topBest -> Theme.highlight
+                else -> Theme.ink
+            },
+        )
+    }
+}
+
 @Composable
 private fun IconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).card(12.dp).clickableNoRipple(onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = Theme.accent, modifier = Modifier.size(22.dp))
+    Box(Modifier.size(44.dp).clickableNoRipple(onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = Theme.ink, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** Runs played, a bar per recent run, and every game's plays, win rate and average time. */
+@Composable
+private fun StatsScreen(onClose: () -> Unit) {
+    val stats = remember { GameStatsStore.all() }
+    val runLog = remember { RunLogStore.load() }
+    Column(
+        Modifier.fillMaxSize().background(Theme.background).clickableNoRipple {}.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Stats", style = AppFont.largeTitle, fontWeight = AppFont.heavy, color = Theme.ink, modifier = Modifier.weight(1f))
+            Box(Modifier.size(40.dp).background(Theme.surface, RoundedCornerShape(50)).clickableNoRipple(onClose), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Close, "Close", tint = Theme.ink, modifier = Modifier.size(20.dp))
+            }
+        }
+        if (runLog.totalRuns > 0) RunsCard(runLog)
+        StatsTable(stats, Modifier.weight(1f))
     }
 }
 
@@ -129,8 +182,8 @@ private fun IconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 private fun RunsCard(log: RunLog) {
     val measurer = rememberTextMeasurer()
-    val accent = Theme.accent
-    val warning = Theme.warning
+    val accent = Theme.ink
+    val warning = Theme.highlight
     val grid = Theme.surfaceStrong
     val muted = Theme.mutedInk
     val bests = remember { RunMode.all.associateWith { HighScoreStore.best(it) } }
@@ -215,8 +268,8 @@ private fun StatsRow(
     val color = if (header) Theme.mutedInk else Theme.ink
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (icon != null) {
-            Box(Modifier.size(26.dp).background(if (total) Theme.ink else Theme.accent, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = if (total) Theme.background else Color.White, modifier = Modifier.size(16.dp))
+            Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Theme.ink, modifier = Modifier.size(18.dp))
             }
         } else if (header) {
             Spacer(Modifier.width(26.dp))
