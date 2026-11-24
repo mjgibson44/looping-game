@@ -2,11 +2,11 @@
 
 Written 2026-11-24 at the end of the rebrand session. Read this first when picking the release back up.
 
-**Short version of what's left:** pick an App Store name ("Tiny Trials" is taken), add the support and privacy URLs (being made in another session), answer App Privacy, add copyright and App Review contact details, play build 124 from TestFlight, merge the branch, then submit for review. Details below.
+**Short version of what's left:** pick an App Store name ("Tiny Trials" is taken), add the support and privacy URLs (being made in another session), answer App Privacy, add copyright and App Review contact details, play build 124 from TestFlight, then submit for review. Details below.
 
 ## Where things stand
 
-- **Branch:** `claude/home-page-layout-redesign-92219b`, everything committed and pushed (main commit 2408e74, "Rebrand as Tiny Trials and prepare the 1.0 App Store release", plus notes commits). No PR yet, and not merged to `main`.
+- **Code:** merged into `main` through PR #20 (merge commit 6c054ba) on 2026-11-24.
 - **Tests:** 559 of 560 pass. The one failure is the known Flutter tier 6 scripted-flapper test, which the user said not to block on.
 - **Build 124** (version 1.0, display name Tiny Trials) was uploaded to App Store Connect on 2026-11-24 (build id be83e9cf-bab1-477e-9657-7635d7a01f67). It finished processing (VALID) and is attached to version 1.0. It's available in TestFlight.
 - **Android:** the user said to stop updating Android. `android/` has uncompiled changes from early in the session (rename, palette, home screen, ink controls) and none of the later ones. This Mac has no Java, so it was never built. Don't touch it unless asked, but know that committing this branch commits those unbuilt changes.
@@ -22,7 +22,7 @@ Written 2026-11-24 at the end of the rebrand session. Read this first when picki
 - [x] Unit tests run (559/560, the known Flutter failure).
 - [x] `MARKETING_VERSION` is `1.0`.
 - [x] Committed and pushed.
-- [ ] Open a PR and merge to `main`.
+- [x] Merged to `main` (PR #20).
 - [ ] Optional hardening: Slalom, Oh Deer, Island Golf and Spot the Match build dynamic colours with a main-actor `UIColor { traits in ... }` closure. The same pattern crashed in `Theme` when SwiftUI resolved a colour off the main thread (fixed there with `nonisolated` and `@Sendable`). They have not been seen to crash.
 - [ ] Not yet seen running with the new look: the "Getting harder" splash, Duel screens, the leaderboard, and a winning result card with streak pips.
 - [ ] Bricks got a larger slider knob; check it fits an iPhone SE-sized screen.
