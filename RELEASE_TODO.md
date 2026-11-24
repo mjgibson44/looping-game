@@ -9,9 +9,9 @@ Written 2026-11-24 at the end of the rebrand session. Read this first when picki
 - **Build 124** (version 1.0, display name Tiny Trials) was uploaded to App Store Connect on 2026-11-24 (delivery be83e9cf-bab1-477e-9657-7635d7a01f67). Check it finished processing in TestFlight.
 - **Android:** the user said to stop updating Android. `android/` has uncompiled changes from early in the session (rename, palette, home screen, ink controls) and none of the later ones. This Mac has no Java, so it was never built. Don't touch it unless asked, but know that committing this branch commits those unbuilt changes.
 - **App Store Connect** (app id 6823406347, bundle `com.mgibson.loopinggame`):
-  - The app is still named "Looping Game" (locale en-CA). No subtitle, no privacy policy URL.
-  - Version **1.0** exists in "Prepare for Submission".
-  - Highest uploaded build is **124**, the Tiny Trials release candidate.
+  - The App Store name is still "Looping Game" (locale en-CA): **"Tiny Trials" is reserved by another developer account**, so App Store Connect refused it. See the name item below.
+  - Version **1.0** is in "Prepare for Submission", with build **124** attached and Game Center on.
+  - Filled in through the API on 2026-11-24: subtitle "Mini games against the clock", description, keywords and promotional text (from `AppStore/LISTING.md`), category Games (Casual, Puzzle), age rating 4+ (every content question answered None/No), free in all 175 countries and any new ones, six screenshots (6.9-inch set) and the preview video.
   - Four Game Center leaderboards exist and sit in an unsubmitted draft review submission (see `docs/TESTFLIGHT.md`).
 
 ## To do, in order
@@ -29,15 +29,17 @@ Written 2026-11-24 at the end of the rebrand session. Read this first when picki
 - [x] Build **124** archived, exported and uploaded locally (steps in the user's memory note "Local TestFlight upload" and `docs/TESTFLIGHT.md`). Any later fix needs build 125 or higher.
 - [ ] Play the TestFlight build on a real phone before submitting.
 
-### 3. App Store Connect (most of this needs the user)
-- [ ] Rename the app to "Tiny Trials". The name was free on the US App Store when checked, but only App Store Connect can confirm it. Google Play already has a "Tiny Trials", which matters only if Android ships.
-- [ ] Subtitle, promotional text, description and keywords: drafts are in `AppStore/LISTING.md`.
-- [ ] Support URL and privacy policy URL. Neither exists yet.
-- [ ] App Privacy answers ("no data collected"), age rating questionnaire, price and availability, copyright, review contact details.
-- [ ] Upload the screenshots from `AppStore/screenshots/` (six, captioned, 1320×2868) or `AppStore/raw/`.
-- [ ] Upload an app preview video (see below).
-- [ ] Attach build 124 to version 1.0, turn on Game Center for the version, and include the leaderboards' draft review submission.
-- [ ] Submit for review. Ask the user before this step.
+### 3. App Store Connect
+- [ ] **App Store name.** "Tiny Trials" is taken in App Store Connect (another account reserved it without releasing an app). The user needs to pick a variant, for example "Tiny Trials: Mini Games" (30 characters max). Only the store listing name changes; the home screen name stays "Tiny Trials". Set it on the appInfoLocalization (`PATCH /v1/appInfoLocalizations/{id}`, attribute `name`).
+- [x] Subtitle, promotional text, description and keywords.
+- [ ] Support URL and privacy policy URL. Being made in another session. The support URL goes on the version localization (`supportUrl`), the privacy policy URL on the appInfoLocalization (`privacyPolicyUrl`).
+- [ ] App Privacy ("Data Not Collected"). Not settable through the public API; answer it in App Store Connect → App Privacy.
+- [ ] Copyright (for example "2026 <owner name>"). Left blank so the user can enter the name they want shown.
+- [ ] App Review contact details (name, phone, email) and notes. Left for the user. A note telling the reviewer that Duel needs two Game Center players helps.
+- [x] Age rating (4+), price (free) and availability (all countries).
+- [x] Screenshots and preview video uploaded.
+- [x] Build 124 attached; Game Center on for the version.
+- [ ] Add the version to the draft review submission that holds the leaderboards, then submit for review. Ask the user before this step.
 
 ### 4. Preview video
 `AppStore/video/preview-draft.mp4` is a 23-second, 886×1920 cut with a silent audio track: Stacker built to a win, Road Crossing crossed to a win, Echo, a Baseball hit "down the middle", Grid Memory, an Island Golf shot in flight (cut before it lands short in the water), and Flash Count. Stacker, Road Crossing and Baseball were played by the debug `-autoplay` option; golf was tapped by hand.
