@@ -125,8 +125,14 @@ private struct PauseMenu: View {
                 .font(.system(size: 34, weight: .heavy, design: .rounded))
                 .padding(.bottom, 10)
             PressButton(title: "Resume", systemImage: "play.fill", onPress: onResume)
-            PressButton(title: "Restart", systemImage: "arrow.counterclockwise", tint: Theme.mutedInk, onPress: onRestart)
-            PressButton(title: "Home", systemImage: "house.fill", tint: Theme.mutedInk, onPress: onHome)
+            Button(action: onRestart) {
+                Label("Restart", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity, minHeight: 64)
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            Button(action: onHome) {
+                Label("Home", systemImage: "house.fill").frame(maxWidth: .infinity, minHeight: 64)
+            }
+            .buttonStyle(SecondaryButtonStyle())
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -141,9 +147,9 @@ struct ReadyBadge: View {
         HStack(spacing: 10) {
             Image(systemName: game.id.symbol)
                 .font(.title3.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.background)
                 .frame(width: 38, height: 38)
-                .background(Circle().fill(Theme.accent))
+                .background(Circle().fill(Theme.ink))
             VStack(alignment: .leading, spacing: 0) {
                 Text(game.title)
                     .font(.system(.headline, design: .rounded).weight(.heavy))
@@ -165,24 +171,21 @@ private struct TierUpCard: View {
     let tier: Tier
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "flame.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(Theme.warning)
-                .symbolEffect(.bounce, value: tier)
-            Text("Getting harder")
-                .font(.system(size: 34, weight: .heavy, design: .rounded))
+        VStack(spacing: 6) {
             Text("Tier \(tier.rawValue)")
-                .font(.title2.weight(.bold))
+                .font(.system(size: 76, weight: .heavy, design: .rounded))
+            Text("Getting harder")
+                .font(.system(.title2, design: .rounded).weight(.heavy))
                 .foregroundStyle(Theme.mutedInk)
-            HStack(spacing: 8) {
+            // The logo's bar, one segment per tier.
+            HStack(spacing: 6) {
                 ForEach(Tier.allCases) { step in
                     Capsule()
-                        .fill(step <= tier ? Theme.warning : Theme.surfaceStrong)
-                        .frame(width: 36, height: 8)
+                        .fill(step <= tier ? Theme.highlight : Theme.surfaceStrong)
+                        .frame(width: 36, height: 12)
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 8)
         }
     }
 }
@@ -274,7 +277,7 @@ struct ResultCard: View {
             Image(systemName: symbol)
         }
         .font(.system(.title3, design: .rounded).weight(.heavy))
-        .foregroundStyle(Theme.warning)
+        .foregroundStyle(Theme.highlight)
         .scaleEffect(appeared ? 1 : 0.6)
     }
 
@@ -283,8 +286,8 @@ struct ResultCard: View {
         HStack(spacing: 6) {
             ForEach(0..<streakEvery, id: \.self) { index in
                 Capsule()
-                    .fill(index < filled ? Theme.warning : Theme.surfaceStrong)
-                    .frame(width: streakEvery > 5 ? 16 : 22, height: 7)
+                    .fill(index < filled ? Theme.highlight : Theme.surfaceStrong)
+                    .frame(width: streakEvery > 5 ? 18 : 26, height: 10)
             }
         }
         .accessibilityLabel("\(filled) of \(streakEvery) in a row")

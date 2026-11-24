@@ -7,9 +7,11 @@ import UIKit
 struct PressButton: View {
     let title: String
     var systemImage: String?
-    var tint: Color = Theme.accent
+    var tint: Color = Theme.ink
     var isEnabled = true
     var fillsHeight = false
+    /// Shows only the symbol, larger. The title is still read out by VoiceOver.
+    var iconOnly = false
     let onPress: () -> Void
     var onRelease: (() -> Void)?
 
@@ -23,10 +25,10 @@ struct PressButton: View {
     var body: some View {
         HStack(spacing: 8) {
             if let systemImage { Image(systemName: systemImage) }
-            Text(title)
+            if !iconOnly { Text(title) }
         }
-        .font(.system(.title3, design: .rounded).weight(.heavy))
-        .foregroundStyle(.white)
+        .font(.system(iconOnly ? .title : .title3, design: .rounded).weight(.heavy))
+        .foregroundStyle(Theme.background)
         .frame(maxWidth: .infinity, minHeight: Self.minHeight, maxHeight: fillsHeight ? .infinity : nil)
         .background(
             RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)

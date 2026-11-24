@@ -40,16 +40,18 @@ import androidx.compose.ui.unit.dp
 /**
  * Large game button that fires on touch-down (not release), so timing games feel precise. `onRelease`
  * lets a button be held. A game with a single button sets `fillsHeight` and gives its board the space
- * it needs first, so the button grows into any spare height.
+ * it needs first, so the button grows into any spare height. `iconOnly` shows only the symbol, larger;
+ * the title is still the button's spoken label.
  */
 @Composable
 fun PressButton(
     title: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    tint: Color = Theme.accent,
+    tint: Color = Theme.ink,
     isEnabled: Boolean = true,
     fillsHeight: Boolean = false,
+    iconOnly: Boolean = false,
     onRelease: (() -> Unit)? = null,
     onPress: () -> Unit,
 ) {
@@ -103,8 +105,8 @@ fun PressButton(
         contentAlignment = Alignment.Center,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
-            if (title.isNotEmpty()) Text(title, style = AppFont.title3, fontWeight = AppFont.heavy, color = Color.White, maxLines = 1,
+            if (icon != null) Icon(icon, null, tint = Theme.background, modifier = Modifier.size(if (iconOnly) 30.dp else 22.dp))
+            if (title.isNotEmpty() && !iconOnly) Text(title, style = AppFont.title3, fontWeight = AppFont.heavy, color = Theme.background, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
     }

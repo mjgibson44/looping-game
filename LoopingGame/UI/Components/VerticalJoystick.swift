@@ -17,7 +17,7 @@ struct VerticalJoystick: View {
             Image(systemName: "chevron.up").offset(y: -height / 2 + 16).foregroundStyle(Theme.mutedInk)
             Image(systemName: "chevron.down").offset(y: height / 2 - 16).foregroundStyle(Theme.mutedInk)
             Circle()
-                .fill(Theme.accent)
+                .fill(Theme.ink)
                 .frame(width: width - 8, height: width - 8)
                 .offset(y: -value * travel)
         }
@@ -54,7 +54,7 @@ struct HorizontalJoystick: View {
             Image(systemName: "chevron.left").offset(x: -width / 2 + 16).foregroundStyle(Theme.mutedInk)
             Image(systemName: "chevron.right").offset(x: width / 2 - 16).foregroundStyle(Theme.mutedInk)
             Circle()
-                .fill(Theme.accent)
+                .fill(Theme.ink)
                 .frame(width: height - 8, height: height - 8)
                 .offset(x: value * travel)
         }

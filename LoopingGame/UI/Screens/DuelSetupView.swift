@@ -58,8 +58,7 @@ struct DuelSetupView: View {
                 .foregroundStyle(Theme.mutedInk)
                 .multilineTextAlignment(.center)
             Button("Cancel", action: cancel)
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                .buttonStyle(SecondaryButtonStyle())
         }
         .frame(maxWidth: .infinity)
     }

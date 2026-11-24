@@ -380,20 +380,20 @@ private struct DuelSummaryView: View {
                 if let status { Text(status).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.mutedInk) }
                 HStack(spacing: 12) {
                     Button(action: onHome) {
-                        Text("Home").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 36)
+                        Text("Home").frame(maxWidth: .infinity, minHeight: 56)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(SecondaryButtonStyle())
                     Button(action: onPlayAgain) {
-                        Text("Play again").font(.title3.weight(.bold)).frame(maxWidth: .infinity, minHeight: 36)
+                        Text("Play again").frame(maxWidth: .infinity, minHeight: 56)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(session.opponentLeft || session.wantsRematch)
                 }
                 .controlSize(.large)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(.ultraThinMaterial)
+            .background(Theme.background)
         }
     }
 

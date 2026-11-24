@@ -25,8 +25,8 @@ struct LedgesView: View {
                 .miniGamePlayArea()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 HStack(spacing: 10) {
-                    PressButton(title: "Down", systemImage: "arrow.down", isEnabled: isPlaying, fillsHeight: true) { move(-1) }
-                    PressButton(title: "Up", systemImage: "arrow.up", isEnabled: isPlaying, fillsHeight: true) { move(1) }
+                    PressButton(title: "Down", systemImage: "arrow.down", isEnabled: isPlaying, fillsHeight: true, iconOnly: true) { move(-1) }
+                    PressButton(title: "Up", systemImage: "arrow.up", isEnabled: isPlaying, fillsHeight: true, iconOnly: true) { move(1) }
                 }
                 .frame(height: PressButton.controlRowHeight)
             }

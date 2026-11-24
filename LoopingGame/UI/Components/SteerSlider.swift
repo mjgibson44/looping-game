@@ -7,8 +7,9 @@ struct SteerSlider: View {
     let value: Double
     /// SF Symbol drawn on the thumb.
     var symbol: String = "arrow.left.and.right"
-    /// The thumb's diameter.
-    var thumb: CGFloat = 48
+    /// The thumb's diameter: the same in every game that steers with a slider.
+    static let thumbSize: CGFloat = 68
+    private let thumb = SteerSlider.thumbSize
     let onSteer: (Double) -> Void
 
     /// Thumb centre minus the touch's start x, so grabbing the thumb off-centre doesn't jump it.
@@ -34,11 +35,11 @@ struct SteerSlider: View {
                 .padding(.horizontal, 4)
 
                 Circle()
-                    .fill(Theme.accent)
+                    .fill(Theme.ink)
                     .overlay(
                         Image(systemName: symbol)
                             .font(.system(size: thumb * 0.42, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.background)
                     )
                     .frame(width: thumb, height: thumb)
                     .position(x: thumbX, y: proxy.size.height / 2)

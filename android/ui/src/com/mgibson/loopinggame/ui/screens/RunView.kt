@@ -247,8 +247,8 @@ fun ReadyBadge(game: MiniGameInfo) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(38.dp).background(Theme.accent, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(game.id.symbol, null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(38.dp).background(Theme.ink, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(game.id.symbol, null, tint = Theme.background, modifier = Modifier.size(22.dp))
         }
         Column {
             Text(game.title, style = AppFont.headline, fontWeight = AppFont.heavy, color = Theme.ink)
@@ -260,13 +260,13 @@ fun ReadyBadge(game: MiniGameInfo) {
 /** Shown for a couple of seconds when the streak reaches a new tier. */
 @Composable
 private fun TierUpCard(tier: Tier) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Icon(Icons.Filled.LocalFireDepartment, null, tint = Theme.warning, modifier = Modifier.size(72.dp))
-        Text("Getting harder", fontSize = 34.sp, fontWeight = AppFont.heavy, color = Theme.ink)
-        Text("Tier ${tier.rawValue}", style = AppFont.title2, fontWeight = FontWeight.Bold, color = Theme.mutedInk)
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Tier ${tier.rawValue}", fontSize = 76.sp, fontWeight = AppFont.heavy, color = Theme.ink)
+        Text("Getting harder", style = AppFont.title2, fontWeight = AppFont.heavy, color = Theme.mutedInk)
+        // The logo's bar, one segment per tier.
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (step in Tier.entries) {
-                Box(Modifier.size(36.dp, 8.dp).background(if (step <= tier) Theme.warning else Theme.surfaceStrong, RoundedCornerShape(50)))
+                Box(Modifier.size(36.dp, 12.dp).background(if (step <= tier) Theme.highlight else Theme.surfaceStrong, RoundedCornerShape(50)))
             }
         }
     }
@@ -328,8 +328,8 @@ fun ResultCard(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val filled = winsInARow % streakEvery
                 for (index in 0 until streakEvery) {
-                    Box(Modifier.size(if (streakEvery > 5) 16.dp else 22.dp, 7.dp)
-                        .background(if (index < filled) Theme.warning else Theme.surfaceStrong, RoundedCornerShape(50)))
+                    Box(Modifier.size(if (streakEvery > 5) 18.dp else 26.dp, 10.dp)
+                        .background(if (index < filled) Theme.highlight else Theme.surfaceStrong, RoundedCornerShape(50)))
                 }
             }
         }
@@ -339,8 +339,8 @@ fun ResultCard(
 @Composable
 private fun BonusLine(title: String, icon: ImageVector, appear: Float) {
     Row(Modifier.scale(0.6f + 0.4f * appear), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(icon, null, tint = Theme.warning, modifier = Modifier.size(22.dp))
-        Text(title, style = AppFont.title3, fontWeight = AppFont.heavy, color = Theme.warning)
+        Icon(icon, null, tint = Theme.highlight, modifier = Modifier.size(22.dp))
+        Text(title, style = AppFont.title3, fontWeight = AppFont.heavy, color = Theme.highlight)
     }
 }
 
@@ -396,8 +396,11 @@ fun RunHUD(
             if (isSuddenDeath) {
                 SuddenDeathTag(fraction, Modifier.weight(1f))
             } else {
-                Box(Modifier.weight(1f).height(16.dp).clip(RoundedCornerShape(50)).background(Theme.surfaceStrong)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(if (isLow) Theme.failure else Theme.accent, RoundedCornerShape(50)))
+                // The logo's bar. When time is short the whole bar turns to the failure colour, track
+                // included, since the highlight and failure fills alone are too close to tell apart.
+                Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(50))
+                    .background(if (isLow) Theme.failure.copy(alpha = 0.18f) else Theme.surfaceStrong)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(if (isLow) Theme.failure else Theme.highlight, RoundedCornerShape(50)))
                 }
             }
             Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterEnd) {
@@ -412,12 +415,12 @@ fun RunHUD(
             }
         }
         Row(
-            Modifier.widthIn(min = 60.dp).background(Theme.warning, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp),
+            Modifier.widthIn(min = 60.dp).background(Theme.surface, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         ) {
-            Icon(Icons.Filled.LocalFireDepartment, null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Text("$score", style = AppFont.headline, fontWeight = AppFont.heavy, color = Color.White)
+            Icon(Icons.Filled.LocalFireDepartment, null, tint = Theme.highlight, modifier = Modifier.size(18.dp))
+            Text("$score", style = AppFont.headline, fontWeight = AppFont.heavy, color = Theme.ink)
         }
         if (onPause != null) {
             Box(

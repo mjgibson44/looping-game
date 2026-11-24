@@ -90,7 +90,7 @@ fun SkiView(ctx: MiniGameContext) {
                         .background(Theme.surface),
                 ) { drawCourse(game.model, ctx.rules.scored) }
             }
-            SteerSlider(game.model.targetFraction, symbol = Icons.Filled.DownhillSkiing, thumb = 64.dp) { value -> game.update { steer(value) } }
+            SteerSlider(game.model.targetFraction, symbol = Icons.Filled.DownhillSkiing) { value -> game.update { steer(value) } }
         }
     }
 }

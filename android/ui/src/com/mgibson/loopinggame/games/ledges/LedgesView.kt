@@ -102,8 +102,8 @@ fun LedgesView(ctx: MiniGameContext) {
                 ) { drawBoard(game.model) }
             }
             Row(Modifier.height(CONTROL_ROW_HEIGHT), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PressButton("Down", Modifier.weight(1f), icon = Icons.Filled.ArrowDownward, isEnabled = isPlaying, fillsHeight = true) { tryMove(-1) }
-                PressButton("Up", Modifier.weight(1f), icon = Icons.Filled.ArrowUpward, isEnabled = isPlaying, fillsHeight = true) { tryMove(1) }
+                PressButton("Down", Modifier.weight(1f), icon = Icons.Filled.ArrowDownward, isEnabled = isPlaying, fillsHeight = true, iconOnly = true) { tryMove(-1) }
+                PressButton("Up", Modifier.weight(1f), icon = Icons.Filled.ArrowUpward, isEnabled = isPlaying, fillsHeight = true, iconOnly = true) { tryMove(1) }
             }
         }
     }

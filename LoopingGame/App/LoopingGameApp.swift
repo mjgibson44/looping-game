@@ -30,6 +30,12 @@ struct RootView: View {
            let seconds = TimeInterval(arguments[index + 1]) {
             config.startingTime = seconds
         }
+        // A pretend score for screenshots. The run saves nothing, so it can't set a best score.
+        if let index = arguments.firstIndex(of: "-startingScore"), index + 1 < arguments.count,
+           let score = Int(arguments[index + 1]) {
+            config.startingScore = score
+            config.recordsStats = false
+        }
         #endif
         return config
     }
@@ -74,8 +80,19 @@ struct RootView: View {
         #endif
     }
 
-    @State private var screen = practiceLaunch == nil ? (duelBotLaunch == nil ? Screen.home : Screen.duel) : Screen.practice
-    @State private var mode = RunModeStore.last
+    /// Debug builds accept `-run` to open straight into a Classic Timed run (for store screenshots).
+    static var runLaunch: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-run")
+        #else
+        return false
+        #endif
+    }
+
+    @State private var screen = practiceLaunch != nil ? Screen.practice
+        : duelBotLaunch != nil ? Screen.duel
+        : runLaunch ? Screen.run : Screen.home
+    @State private var mode = runLaunch ? RunMode.standard : RunModeStore.last
     @State private var duel: (connection: DuelConnection, settings: DuelSettings)? = {
         #if DEBUG
         if let settings = duelBotLaunch { return (BotDuelConnection(), settings) }
@@ -104,6 +121,8 @@ struct RootView: View {
                              initialGame: Self.practiceLaunch?.id, initialRules: Self.practiceLaunch?.rules ?? .standard)
             }
         }
+        .foregroundStyle(Theme.ink)
+        .tint(Theme.accent)
         .background(AppBackground())
         .onAppear {
             Sound.prepare()

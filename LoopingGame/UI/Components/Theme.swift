@@ -1,19 +1,38 @@
 import SwiftUI
 import UIKit
 
-/// Minimal shared palette. Stick to these so the games feel like one app.
+/// The shared palette: warm paper, white cards, near-black ink, and one vermillion highlight. Stick
+/// to these roles so the games feel like one app. Every colour has a light and a dark value.
 enum Theme {
-    static let background = Color(.systemBackground)
-    static let surface = Color(.secondarySystemBackground)
-    static let surfaceStrong = Color(.tertiarySystemFill)
-    static let ink = Color.primary
-    static let mutedInk = Color.secondary
-    static let accent = Color.blue
-    static let success = Color.green
-    static let failure = Color.red
-    static let warning = Color.orange
+    /// The page behind everything: warm off-white.
+    static let background = dynamic(light: 0xF6F1E7, dark: 0x16140F)
+    /// Cards and play areas.
+    static let surface = dynamic(light: 0xFFFFFF, dark: 0x25221C)
+    /// Secondary areas inside a play area (a road, a lane, empty cells).
+    static let surfaceStrong = dynamic(light: 0xE7E0D0, dark: 0x3A362D)
+    static let ink = dynamic(light: 0x1D1B16, dark: 0xF6F1E7)
+    static let mutedInk = dynamic(light: 0x7A7466, dark: 0xA39C8C)
+    /// The thing the player controls.
+    static let accent = dynamic(light: 0x0072B2, dark: 0x2F8FD6)
+    static let success = dynamic(light: 0x2E9E5B, dark: 0x45BD78)
+    static let failure = dynamic(light: 0xD32F2F, dark: 0xF05A5A)
+    /// Bonus targets and the one extra highlight inside a game.
+    static let warning = dynamic(light: 0xE08E00, dark: 0xF0A51E)
+    /// The brand colour: the logo's time bar and the player's best score. Menus only; games use
+    /// `warning`, so a highlight is never mistaken for `failure`.
+    static let highlight = dynamic(light: 0xD55E00, dark: 0xF07A2A)
 
     static let cornerRadius: CGFloat = 14
+
+    /// Nonisolated, with a `@Sendable` provider: SwiftUI resolves colours on its render threads too, and
+    /// a main-actor closure called from there trips the isolation check and crashes.
+    private nonisolated static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        Color(UIColor { @Sendable traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
 }
 
 /// Generators are created once and kept prepared so a haptic never delays the input that triggered it.

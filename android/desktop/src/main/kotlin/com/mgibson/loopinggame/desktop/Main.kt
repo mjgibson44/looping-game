@@ -43,7 +43,7 @@ fun main(args: Array<String>) {
         return
     }
     application {
-        Window(onCloseRequest = ::exitApplication, title = "Looping", state = WindowState(size = DpSize(390.dp, 844.dp))) {
+        Window(onCloseRequest = ::exitApplication, title = "Tiny Trials", state = WindowState(size = DpSize(390.dp, 844.dp))) {
             LoopingApp(darkTheme = dark, options = options)
         }
     }

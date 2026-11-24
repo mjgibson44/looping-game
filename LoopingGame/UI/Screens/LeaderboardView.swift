@@ -41,7 +41,7 @@ struct LeaderboardView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
+                        CloseButton { dismiss() }
                     }
                     ToolbarItem(placement: .principal) {
                         Picker("Scope", selection: $scope) {
@@ -98,6 +98,8 @@ struct LeaderboardView: View {
                         ForEach(board.entries) { row($0) }
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .background(Theme.background)
             }
         }
     }
@@ -116,7 +118,7 @@ struct LeaderboardView: View {
                 .font(.system(.headline, design: .rounded).weight(.heavy).monospacedDigit())
                 .foregroundStyle(Theme.warning)
         }
-        .listRowBackground(entry.isLocalPlayer ? Theme.accent.opacity(0.12) : nil)
+        .listRowBackground(entry.isLocalPlayer ? Theme.highlight.opacity(0.14) : Theme.surface)
     }
 
     private func message(_ title: String, detail: String, symbol: String, retry: Bool) -> some View {
@@ -127,7 +129,7 @@ struct LeaderboardView: View {
         } actions: {
             if retry {
                 Button("Try again") { Task { await load() } }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(SecondaryButtonStyle())
             }
         }
     }

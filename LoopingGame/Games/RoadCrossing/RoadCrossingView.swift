@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct RoadCrossingView: View {
+    #if DEBUG
+    private static let autoplay = ProcessInfo.processInfo.arguments.contains("-autoplay")
+    #endif
+
     let ctx: MiniGameContext
     @State private var model: RoadCrossingModel
     @State private var reported = false
@@ -33,7 +37,16 @@ struct RoadCrossingView: View {
                 .frame(height: PressButton.controlRowHeight)
             }
         }
-        .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
+        .gameLoop(running: model.outcome == .playing) { dt in
+            model.step(dt: dt)
+            #if DEBUG
+            // `-autoplay` hops like the test bot, for recording the App Store preview.
+            if Self.autoplay, model.outcome == .playing,
+               RoadCrossingBot.shouldHop(model, reaction: RoadCrossingTuning.botReaction) {
+                model.move(.forward)
+            }
+            #endif
+        }
         .onChange(of: model.bonusCollected) { _, collected in
             if collected { ctx.bonus(RoadCrossingTuning.bonusSeconds) }
         }
@@ -46,6 +59,7 @@ struct RoadCrossingView: View {
             systemImage: symbol,
             isEnabled: model.outcome == .playing,
             fillsHeight: true,
+            iconOnly: true,
             onPress: { model.move(move) }
         )
         .accessibilityLabel(label)

@@ -76,7 +76,6 @@ struct GridMemoryView: View {
             }
         }
         .padding(padding)
-        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
         .overlay(
             // Raw UIKit touches, so a tile reacts the moment a finger lands.
             GridMemoryTouchSurface { point in
