@@ -177,7 +177,7 @@ private struct TierUpCard: View {
             Text("Getting harder")
                 .font(.system(.title2, design: .rounded).weight(.heavy))
                 .foregroundStyle(Theme.mutedInk)
-            // The logo's bar, one segment per tier.
+            // The brand bar, one segment per tier.
             HStack(spacing: 6) {
                 ForEach(Tier.allCases) { step in
                     Capsule()

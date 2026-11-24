@@ -18,7 +18,7 @@ enum Theme {
     static let failure = dynamic(light: 0xD32F2F, dark: 0xF05A5A)
     /// Bonus targets and the one extra highlight inside a game.
     static let warning = dynamic(light: 0xE08E00, dark: 0xF0A51E)
-    /// The brand colour: the logo's time bar and the player's best score. Menus only; games use
+    /// The brand colour: the logo's cuffs and sparks, the run's time bar and the player's best score. Menus only; games use
     /// `warning`, so a highlight is never mistaken for `failure`.
     static let highlight = dynamic(light: 0xD55E00, dark: 0xF07A2A)
 
