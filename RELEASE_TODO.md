@@ -2,11 +2,13 @@
 
 Written 2026-11-24 at the end of the rebrand session. Read this first when picking the release back up.
 
+**Short version of what's left:** pick an App Store name ("Tiny Trials" is taken), add the support and privacy URLs (being made in another session), answer App Privacy, add copyright and App Review contact details, play build 124 from TestFlight, merge the branch, then submit for review. Details below.
+
 ## Where things stand
 
-- **Branch:** `claude/home-page-layout-redesign-92219b`, committed and pushed (commit 2408e74, "Rebrand as Tiny Trials and prepare the 1.0 App Store release"). No PR yet, and not merged to `main`.
+- **Branch:** `claude/home-page-layout-redesign-92219b`, everything committed and pushed (main commit 2408e74, "Rebrand as Tiny Trials and prepare the 1.0 App Store release", plus notes commits). No PR yet, and not merged to `main`.
 - **Tests:** 559 of 560 pass. The one failure is the known Flutter tier 6 scripted-flapper test, which the user said not to block on.
-- **Build 124** (version 1.0, display name Tiny Trials) was uploaded to App Store Connect on 2026-11-24 (delivery be83e9cf-bab1-477e-9657-7635d7a01f67). Check it finished processing in TestFlight.
+- **Build 124** (version 1.0, display name Tiny Trials) was uploaded to App Store Connect on 2026-11-24 (build id be83e9cf-bab1-477e-9657-7635d7a01f67). It finished processing (VALID) and is attached to version 1.0. It's available in TestFlight.
 - **Android:** the user said to stop updating Android. `android/` has uncompiled changes from early in the session (rename, palette, home screen, ink controls) and none of the later ones. This Mac has no Java, so it was never built. Don't touch it unless asked, but know that committing this branch commits those unbuilt changes.
 - **App Store Connect** (app id 6823406347, bundle `com.mgibson.loopinggame`):
   - The App Store name is still "Looping Game" (locale en-CA): **"Tiny Trials" is reserved by another developer account**, so App Store Connect refused it. See the name item below.
@@ -37,9 +39,12 @@ Written 2026-11-24 at the end of the rebrand session. Read this first when picki
 - [ ] Copyright (for example "2026 <owner name>"). Left blank so the user can enter the name they want shown.
 - [ ] App Review contact details (name, phone, email) and notes. Left for the user. A note telling the reviewer that Duel needs two Game Center players helps.
 - [x] Age rating (4+), price (free) and availability (all countries).
-- [x] Screenshots and preview video uploaded.
+- [x] Screenshots and preview video uploaded. The preview video (id 1a000019-6b4e-8b0b-811d-2c6d07bfb177) was still processing at the end of the session; check it shows in App Store Connect without errors.
 - [x] Build 124 attached; Game Center on for the version.
-- [ ] Add the version to the draft review submission that holds the leaderboards, then submit for review. Ask the user before this step.
+- [ ] Add the version to the draft review submission that holds the leaderboards (`ec2f8d79-ae58-4ece-b0bb-b3ea458cff55`), then submit for review. Ask the user before this step.
+- [ ] After approval, release is set to "after approval" (automatic). Change `releaseType` on the version first if the user wants to release manually.
+
+API access: `~/claudeprojects/Cadence/tools/asc.py` (`ASC_ISSUER_ID` and key ID are in the user's memory note "Local TestFlight upload"). IDs: app 6823406347, version 1.0 `28457c2b-d25d-4742-b491-de61aaf78e32`, appInfo `0b2daa66-1878-475c-8f88-59ab35ef0c27`, version localization (en-CA) `026170d5-2a54-4ebd-abdf-a7bafb69e735`, 6.9-inch screenshot set `71869f30-c624-4493-970b-c319c494def1`.
 
 ### 4. Preview video
 `AppStore/video/preview-draft.mp4` is a 23-second, 886×1920 cut with a silent audio track: Stacker built to a win, Road Crossing crossed to a win, Echo, a Baseball hit "down the middle", Grid Memory, an Island Golf shot in flight (cut before it lands short in the water), and Flash Count. Stacker, Road Crossing and Baseball were played by the debug `-autoplay` option; golf was tapped by hand.
