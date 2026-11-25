@@ -2,7 +2,7 @@
 
 Written 2026-11-24 at the end of the rebrand session, and updated the same day when the game was renamed from Tiny Trials to Two Thumbs Up. Read this first when picking the release back up.
 
-**Short version of what's left:** update the store description and the screenshots that show the old home screen, add the support and privacy URLs (being made in another session), answer App Privacy, add copyright and App Review contact details, play build 125 from TestFlight, then submit for review. Details below.
+**Short version of what's left:** play build 125 from TestFlight, remove the old Tiny Trials home screenshot (7th in the 6.9" set), then submit for review. Details below.
 
 ## Where things stand
 
@@ -14,7 +14,7 @@ Written 2026-11-24 at the end of the rebrand session, and updated the same day w
 - **App Store Connect** (app id 6823406347, bundle `com.mgibson.loopinggame`):
   - The App Store name is **"Two Thumbs Up"** (locale en-CA), set through the API on 2026-11-24 and accepted. ("Tiny Trials" was refused because another developer account has reserved it. "Finger Fuse" was set for a while the same day and stopped being held when the name changed.)
   - Version **1.0** is in "Prepare for Submission", with build **125** attached and Game Center on.
-  - The description, and the screenshots that show the home screen, still say Tiny Trials (see the to-do list).
+  - Updated on 2026-11-24 (late): description from `AppStore/LISTING.md`, support/privacy URLs (https://www.mjgibson.com/two-thumbs-up/ and /privacy/), copyright "2026 Matt Gibson", App Review contact and notes, App Privacy published as Data Not Collected, and a new Two Thumbs Up home screenshot uploaded as #1. The old Tiny Trials home screenshot is still 7th of 7 and should be deleted. The new screenshot was not saved to `AppStore/raw/` or `AppStore/screenshots/`.
   - Filled in through the API on 2026-11-24: subtitle "Mini games against the clock", description, keywords and promotional text (from `AppStore/LISTING.md`), category Games (Casual, Puzzle), age rating 4+ (every content question answered None/No), free in all 175 countries and any new ones, six screenshots (6.9-inch set) and the preview video.
   - Four Game Center leaderboards exist and sit in an unsubmitted draft review submission (see `docs/TESTFLIGHT.md`).
 
@@ -38,14 +38,15 @@ Written 2026-11-24 at the end of the rebrand session, and updated the same day w
 ### 3. App Store Connect
 - [x] **App Store name:** "Two Thumbs Up", set on the appInfoLocalization (`PATCH /v1/appInfoLocalizations/9f3b2d0f-52d3-404d-8bf5-d5afbf6e335a`, attribute `name`).
 - [x] Subtitle, promotional text and keywords (none of them mention the name).
-- [ ] Description: the one on App Store Connect still opens "Tiny Trials is a rush of tiny games". `AppStore/LISTING.md` has the new text; set it on the version localization (`description`).
-- [ ] Support URL and privacy policy URL. Being made in another session. The support URL goes on the version localization (`supportUrl`), the privacy policy URL on the appInfoLocalization (`privacyPolicyUrl`).
-- [ ] App Privacy ("Data Not Collected"). Not settable through the public API; answer it in App Store Connect → App Privacy.
-- [ ] Copyright (for example "2026 <owner name>"). Left blank so the user can enter the name they want shown.
-- [ ] App Review contact details (name, phone, email) and notes. Left for the user. A note telling the reviewer that Duel needs two Game Center players helps.
+- [x] Description set from `AppStore/LISTING.md`.
+- [x] Support URL https://www.mjgibson.com/two-thumbs-up/ and privacy policy URL https://www.mjgibson.com/two-thumbs-up/privacy/ (the old /tiny-trials/ URLs redirect).
+- [x] App Privacy published as "Data Not Collected".
+- [x] Copyright "2026 Matt Gibson".
+- [x] App Review contact details and notes (Duel needs two Game Center players).
 - [x] Age rating (4+), price (free) and availability (all countries).
 - [x] Screenshots and preview video uploaded. The preview video (id 1a000019-6b4e-8b0b-811d-2c6d07bfb177) was still processing at the end of the session; check it shows in App Store Connect without errors.
-- [ ] Redo the store screenshots that show the home screen: the uploaded set was taken when it had the Tiny Trials wordmark (`AppStore/raw/`, `AppStore/screenshots/`). Check the captions for the old name too. The preview video shows gameplay only, so it should be fine.
+- [x] New home screenshot uploaded as #1 (only the first screenshot showed the home screen; no caption names the game).
+- [ ] Delete the old Tiny Trials home screenshot, now 7th of 7 in the 6.9" set.
 - [x] Build 125 attached; Game Center on for the version.
 - [ ] Add the version to the draft review submission that holds the leaderboards (`ec2f8d79-ae58-4ece-b0bb-b3ea458cff55`), then submit for review. Ask the user before this step.
 - [ ] After approval, release is set to "after approval" (automatic). Change `releaseType` on the version first if the user wants to release manually.
