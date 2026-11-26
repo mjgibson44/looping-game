@@ -94,8 +94,8 @@ struct NumberOrderView: View {
             }
             let center = CGPoint(x: field.minX + item.x * scale, y: field.minY + item.y * scale)
             let r = CGFloat(NumberOrderPuzzle.radius) * scale * CGFloat(1 + 0.3 * pop)
-            // Numbers to read are ink; a correct tap turns green as it fades, a wrong one red.
-            let fill: Color = item.id == model.wrongItem ? Theme.failure : item.tappedAt != nil ? Theme.success : Theme.ink
+            // Numbers to read are ink; a correct tap turns vermillion as it fades, a wrong one red.
+            let fill: Color = item.id == model.wrongItem ? Theme.failure : item.tappedAt != nil ? Theme.accent : Theme.ink
             var layer = context
             layer.opacity = 1 - pop
             layer.fill(Self.shapePath(item.shape, center: center, radius: r), with: .color(fill))

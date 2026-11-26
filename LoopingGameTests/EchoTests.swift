@@ -67,11 +67,10 @@ struct EchoTests {
         #expect(seen == Set(0..<4))
     }
 
-    @Test func padsHaveDistinctNotesAndColours() {
+    @Test func padsHaveDistinctNotes() {
         #expect(EchoPuzzle.padNotes.count == EchoPuzzle.padCount)
         #expect(Set(EchoPuzzle.padNotes).count == EchoPuzzle.padCount)
         #expect(EchoPuzzle.padNotes.allSatisfy { $0 < Sound.noteCount })
-        #expect(EchoPalette.colors.count == EchoPuzzle.padCount)
     }
 
     /// The reward covers the playback, a second to start, ~0.6s per tap and the win pause, at every tier.

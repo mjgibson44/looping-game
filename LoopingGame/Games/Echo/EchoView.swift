@@ -1,26 +1,9 @@
 import SwiftUI
-import UIKit
-
-/// Pad colours: the Okabe–Ito yellow, sky blue, vermillion and deep blue that Spot the Match uses.
-/// No red/green pair, and each sits at its own brightness, so they stay apart with any common
-/// colour blindness (and each pad also has its own place and note).
-enum EchoPalette {
-    static let colors: [Color] = [
-        Color(red: 0.94, green: 0.89, blue: 0.26),
-        Color(red: 0.34, green: 0.71, blue: 0.91),
-        Color(red: 0.84, green: 0.37, blue: 0.0),
-        Color(red: 0.0, green: 0.45, blue: 0.70),
-    ]
-
-    /// Icons on the two light pads are dark, on the two dark pads white.
-    static let iconColors: [Color] = [Color.black.opacity(0.7), Color.black.opacity(0.7), .white, .white]
-}
 
 struct EchoView: View {
     let ctx: MiniGameContext
     @State private var model: EchoModel
     @State private var reported = false
-    @Environment(\.colorScheme) private var colorScheme
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
@@ -119,19 +102,22 @@ struct EchoView: View {
         return .idle
     }
 
-    /// Dim until lit. A wrong tap turns its pad red with a cross; the pad that was due gets a tick.
+    /// Every pad is the same flat tile, told apart by its place and its note: plain until it lights
+    /// up in ink. A wrong tap turns its pad red with a cross; the pad that was due gets a tick.
     private func padView(_ pad: Int) -> some View {
         let mode = mode(for: pad)
-        let fill: Color = mode == .wrong ? Theme.failure : EchoPalette.colors[pad]
+        let fill: Color = switch mode {
+        case .idle: Theme.surfaceStrong
+        case .lit, .expected: Theme.ink
+        case .wrong: Theme.failure
+        }
         return ZStack {
             RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
                 .fill(fill)
-                // Dark mode needs a brighter dim state for the deep blue pad to read against the panel.
-                .opacity(mode == .idle ? (colorScheme == .dark ? 0.45 : 0.3) : 1)
             if mode == .wrong || mode == .expected {
                 Image(systemName: mode == .wrong ? "xmark" : "checkmark")
                     .font(.system(size: 40, weight: .heavy))
-                    .foregroundStyle(mode == .wrong ? Color.white : EchoPalette.iconColors[pad])
+                    .foregroundStyle(Theme.background)
             }
         }
         .animation(.easeOut(duration: 0.08), value: mode)
