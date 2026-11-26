@@ -139,11 +139,12 @@ struct BaseballView: View {
         // Down the middle: a faint bonus cone straight up centre field, with its "+N" by the fence.
         if bonuses {
             let cone = BaseballModel.middleConeAngle
+            // A slice of the fair wedge: its top follows the fence's arc.
             var middle = Path()
             middle.move(to: home)
-            for angle in [-Double.pi / 2 - cone, -Double.pi / 2 + cone] {
-                middle.addLine(to: CGPoint(x: home.x + cos(angle) * fence, y: home.y + sin(angle) * fence))
-            }
+            middle.addArc(center: home, radius: fence,
+                          startAngle: .radians(-Double.pi / 2 - cone), endAngle: .radians(-Double.pi / 2 + cone),
+                          clockwise: false)
             middle.closeSubpath()
             context.fill(middle, with: .color(Theme.warning.opacity(0.18)))
             if model.result == nil {
