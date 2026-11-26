@@ -13,17 +13,12 @@ struct FlashCountView: View {
 
     private var puzzle: FlashCountPuzzle { model.puzzle }
 
+    /// Always names the shape to count ("How many stars?").
     private var headline: String {
-        // Name the kind only when there's something else to ignore.
-        let named = puzzle.hasDistractors ? " \(puzzle.targetKind.plural)" : ""
-        switch model.phase {
-        case .leadIn, .showing:
-            return puzzle.hasDistractors ? "Count the\(named)" : "Count them"
-        case .input:
-            return "How many\(named)?"
-        case .reveal, .finished:
-            return model.outcome == .lost ? "It was \(puzzle.count)" : "How many\(named)?"
+        if (model.phase == .reveal || model.phase == .finished) && model.outcome == .lost {
+            return "It was \(puzzle.count)"
         }
+        return "How many \(puzzle.targetKind.plural)?"
     }
 
     var body: some View {

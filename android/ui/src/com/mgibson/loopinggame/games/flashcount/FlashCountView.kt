@@ -76,13 +76,12 @@ fun FlashCountView(ctx: MiniGameContext) {
         }
     }
 
-    // Name the kind only when there's something else to ignore.
-    val named = if (puzzle.hasDistractors) " ${puzzle.targetKind.plural}" else ""
-    val headline = when (model.phase) {
-        FlashCountModel.Phase.LEAD_IN, FlashCountModel.Phase.SHOWING -> if (puzzle.hasDistractors) "Count the$named" else "Count them"
-        FlashCountModel.Phase.INPUT -> "How many$named?"
-        FlashCountModel.Phase.REVEAL, FlashCountModel.Phase.FINISHED ->
-            if (model.outcome == FlashCountModel.Outcome.LOST) "It was ${puzzle.count}" else "How many$named?"
+    // Always names the shape to count ("How many stars?").
+    val finished = model.phase == FlashCountModel.Phase.REVEAL || model.phase == FlashCountModel.Phase.FINISHED
+    val headline = if (finished && model.outcome == FlashCountModel.Outcome.LOST) {
+        "It was ${puzzle.count}"
+    } else {
+        "How many ${puzzle.targetKind.plural}?"
     }
 
     MiniGameScaffold(headline) {

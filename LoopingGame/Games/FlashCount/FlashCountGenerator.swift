@@ -4,7 +4,7 @@ import Foundation
 enum FlashCountKind: Int, CaseIterable, Hashable {
     case star, circle, square, triangle, heart, diamond
 
-    /// Plural name for the headline ("Count the stars").
+    /// Plural name for the headline ("How many stars?").
     var plural: String {
         switch self {
         case .star: "stars"

@@ -85,11 +85,7 @@ fun GridMemoryView(ctx: MiniGameContext) {
         ctx.finish(if (outcome == Outcome.WON) MiniGameResult.SUCCESS else MiniGameResult.FAILURE)
     }
 
-    val headline = if (model.hasDecoys) {
-        if (isStudying) "Memorize the blue ones" else "Tap the blue ones"
-    } else {
-        if (isStudying) "Memorize the tiles" else "Tap them all"
-    }
+    val headline = if (isStudying) "Memorize the orange squares" else "Tap the orange squares"
 
     MiniGameScaffold(headline) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
