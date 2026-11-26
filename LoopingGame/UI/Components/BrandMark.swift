@@ -10,10 +10,10 @@ import SwiftUI
 /// again. Give it the full width of the screen so the hands start off screen.
 ///
 /// The run's result card uses it too (`thumbsDown`, `replays`): after every game the hands fly in, thumbs
-/// up for a win, or turned upside down, without sparks, for a loss.
+/// up for a win, or turned upside down for a loss.
 struct BrandMark: View {
     var animatesEntrance = false
-    /// Turns the hands upside down and leaves out the sparks.
+    /// Turns the hands upside down, sparks and all.
     var thumbsDown = false
     /// Plays the entrance every time the view appears, not just once per launch, quicker and with no thud.
     var replays = false
@@ -152,7 +152,7 @@ struct BrandMark: View {
                 hand.translateBy(x: -outward, y: 0)
                 hand.fill(Self.hand, with: .color(handColor))
                 hand.fill(Self.cuff, with: .color(cuffColor))
-                if pose.spark > 0, !thumbsDown {
+                if pose.spark > 0 {
                     hand.stroke(Self.sparks(length: pose.spark), with: .color(sparkColor),
                                 style: StrokeStyle(lineWidth: 5.2, lineCap: .round))
                 }

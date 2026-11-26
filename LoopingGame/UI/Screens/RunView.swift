@@ -214,6 +214,7 @@ struct ResultCard: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 120)
                 .allowsHitTesting(false)
+                .padding(.bottom, 56)
             if let lives {
                 if result == .failure {
                     Text("−1 life")
@@ -243,6 +244,9 @@ struct ResultCard: View {
                 streakPips(winsInARow % streakEvery)
             }
         }
+        // Sit in the upper part of the screen, with room to breathe below.
+        .frame(maxHeight: .infinity)
+        .padding(.bottom, 160)
         .onAppear {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { appeared = true }
         }
