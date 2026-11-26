@@ -20,8 +20,8 @@ struct LedgesView: View {
                     edgePips
                     // No card: the scene runs out to the screen's sides.
                     Canvas { context, size in draw(in: &context, size: size) }
-                        .miniGameEdgeToEdge()
                         .clipped()
+                        .miniGameEdgeToEdge()
                 }
                 .miniGamePlayArea()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

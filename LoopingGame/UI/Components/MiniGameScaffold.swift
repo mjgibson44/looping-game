@@ -66,7 +66,8 @@ extension View {
     }
 
     /// Lets a board reach the sides of the screen, through the scaffold's side gaps. Put it after
-    /// the board's `aspectRatio`, so the board scales up to the full width.
+    /// the board's `aspectRatio` (so the board scales up to the full width) and after any
+    /// `.clipped()` (a clip after it would cut the board back to the gaps).
     func miniGameEdgeToEdge() -> some View {
         padding(.horizontal, -MiniGameLayout.sideInset)
     }

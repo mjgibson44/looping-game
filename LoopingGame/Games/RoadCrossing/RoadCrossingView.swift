@@ -24,8 +24,8 @@ struct RoadCrossingView: View {
                     Canvas { context, size in draw(in: &context, size: size) }
                         // Out to the screen's sides, as tall as the space allows.
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .miniGameEdgeToEdge()
                         .clipped()
+                        .miniGameEdgeToEdge()
                 }
                 .miniGamePlayArea()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -109,15 +109,15 @@ struct RoadCrossingView: View {
         let margin = (size.height - CGFloat(shown) * s) / 2
         func rowTop(_ row: Double) -> CGFloat { size.height - margin - CGFloat(row - bottom + 1) * s }
 
-        // Ground: the play area shows through on safe rows, road lanes are a stronger fill.
-        for (index, lane) in puzzle.lanes.enumerated() {
-            let band = CGRect(x: 0, y: rowTop(Double(index)), width: size.width, height: s)
-            if index == puzzle.goalRow {
-                context.fill(Path(band), with: .color(Theme.success.opacity(0.18)))
-            } else if !lane.isSafe {
-                context.fill(Path(band), with: .color(Theme.surfaceStrong))
-            }
+        // No ground drawn: every row is the paper. A solid line marks each edge of a road, where a
+        // safe row meets a traffic lane (the flag marks the goal).
+        var edges = Path()
+        for index in 0..<(rows - 1) where puzzle.lanes[index].isSafe != puzzle.lanes[index + 1].isSafe {
+            let y = rowTop(Double(index))
+            edges.move(to: CGPoint(x: 0, y: y))
+            edges.addLine(to: CGPoint(x: size.width, y: y))
         }
+        context.stroke(edges, with: .color(Theme.mutedInk.opacity(0.6)), lineWidth: line)
 
         // Dashed line between neighbouring traffic lanes.
         var dashes = Path()

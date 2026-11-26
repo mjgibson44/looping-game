@@ -23,8 +23,8 @@ struct JumperView: View {
                     .aspectRatio(JumperTuning.viewWidth / JumperTuning.viewHeight, contentMode: .fit)
                     // Sized by the width, not by a share of the spare height.
                     .fixedSize(horizontal: false, vertical: true)
-                    .miniGameEdgeToEdge()
                     .clipped()
+                    .miniGameEdgeToEdge()
                 HStack(spacing: 12) {
                     PressButton(
                         title: "Duck",

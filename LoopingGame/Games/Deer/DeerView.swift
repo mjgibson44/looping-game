@@ -24,8 +24,8 @@ struct DeerView: View {
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(1.05, contentMode: .fit)
                     // No card: the sky is the paper, and the scene runs out to the screen's sides.
-                    .miniGameEdgeToEdge()
                     .clipped()
+                    .miniGameEdgeToEdge()
                     .miniGamePlayArea()
                     .frame(maxWidth: .infinity)
                     // The road takes what it needs first; the button fills the rest.

@@ -21,8 +21,8 @@ struct SpaceshipDefenseView: View {
                     // Straight on the paper, out to the screen's sides.
                     Canvas { context, size in draw(in: &context, size: size) }
                         .aspectRatio(1, contentMode: .fit)
-                        .miniGameEdgeToEdge()
                         .clipped()
+                        .miniGameEdgeToEdge()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 SpaceshipTurnSlider(aim: model.aim) { model.turn(by: $0) }

@@ -26,8 +26,8 @@ struct BaseballView: View {
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(BaseballFrame.aspect, contentMode: .fit)
                     // No card: the field runs out to the screen's sides.
-                    .miniGameEdgeToEdge()
                     .clipped()
+                    .miniGameEdgeToEdge()
                     .frame(maxWidth: .infinity)
                     // The field takes what it needs first; the button fills the rest.
                     .layoutPriority(1)

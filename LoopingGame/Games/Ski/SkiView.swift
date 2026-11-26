@@ -20,8 +20,8 @@ struct SkiView: View {
                 // middle of it.
                 Canvas { context, size in draw(in: &context, size: size) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .miniGameEdgeToEdge()
                     .clipped()
+                    .miniGameEdgeToEdge()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 SteerSlider(value: model.targetFraction, symbol: "figure.skiing.downhill") { model.steer(toFraction: $0) }
             }
