@@ -142,7 +142,6 @@ struct TetrisPlacementView: View {
         }
         .padding(.top, cell * 0.3)
         .frame(maxWidth: .infinity)
-        .card(cornerRadius: 10)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 

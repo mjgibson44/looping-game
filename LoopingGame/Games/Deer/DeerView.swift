@@ -23,7 +23,9 @@ struct DeerView: View {
             VStack(spacing: 12) {
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(1.05, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                    // No card: the sky is the paper, and the scene runs out to the screen's sides.
+                    .miniGameEdgeToEdge()
+                    .clipped()
                     .miniGamePlayArea()
                     .frame(maxWidth: .infinity)
                     // The road takes what it needs first; the button fills the rest.
@@ -79,7 +81,6 @@ struct DeerView: View {
         // The nearest ground in view, at the bottom edge.
         let nearZ = Double(focal) * Self.eyeHeight / Double(size.height - horizon)
 
-        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.surface))
         context.fill(Path(CGRect(x: 0, y: horizon, width: size.width, height: size.height - horizon)), with: .color(Self.grass))
 
         var road = Path()

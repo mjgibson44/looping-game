@@ -19,8 +19,10 @@ struct IslandGolfView: View {
         MiniGameScaffold(headline: "Hit the green") {
             VStack(spacing: 12) {
                 info
+                // The water runs out to the screen's sides.
                 Canvas { context, size in draw(in: &context, size: size) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .miniGameEdgeToEdge()
                 IslandGolfMeter(model: model)
                     .frame(height: 40)
                 controls
@@ -102,7 +104,7 @@ struct IslandGolfView: View {
         let line: CGFloat = 1.5
 
         // Play area, filled with flat water.
-        let field = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.cornerRadius)
+        let field = Path(CGRect(origin: .zero, size: size))
         context.clip(to: field)
         context.fill(field, with: .color(Theme.surface))
         context.fill(field, with: .color(Self.water))
