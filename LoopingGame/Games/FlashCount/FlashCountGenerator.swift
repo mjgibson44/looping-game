@@ -43,7 +43,7 @@ struct FlashCountPuzzle: Equatable {
     /// Field size in abstract units. The view scales it uniformly to fit.
     static let width = 1.0
     static let height = 0.8
-    static let colorCount = 7
+    static let colorCount = 2
     /// Clear space between any two shapes' bounding circles.
     static let minGap = 0.02
     /// Clear space between a shape's bounding circle and the field edge.
@@ -148,10 +148,9 @@ enum FlashCountGenerator {
         )
     }
 
-    /// A distractor colour that isn't the targets' colour or a neighbouring hue in the palette (red
-    /// beside orange or pink), so the targets stand out at a glance.
+    /// The distractors' colour: the one that isn't the targets'.
     private static func otherColor(than color: Int, rng: inout SeededRNG) -> Int {
-        (color + Int.random(in: 2...(FlashCountPuzzle.colorCount - 2), using: &rng)) % FlashCountPuzzle.colorCount
+        (color + 1) % FlashCountPuzzle.colorCount
     }
 
     // MARK: - Layout

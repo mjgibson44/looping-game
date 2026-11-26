@@ -33,7 +33,7 @@ struct SkiView: View {
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    /// One pip per gate: green once passed, red if missed.
+    /// One pip per gate: ink once passed, red if missed.
     private var gatePips: some View {
         HStack(spacing: 6) {
             ForEach(0..<model.puzzle.gates.count, id: \.self) { index in
@@ -66,25 +66,8 @@ struct SkiView: View {
 
     // MARK: Drawing
 
-    /// Snow: near-white in light mode, a dark blue-grey night slope in dark mode, so the gates, skier
-    /// and obstacles (which brighten in dark mode) stand out as much as they do by day.
-    private static let snow = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.19, green: 0.22, blue: 0.28, alpha: 1)
-            : UIColor(red: 0.95, green: 0.97, blue: 1.0, alpha: 1)
-    })
-    /// Shading on the snow: mounds and ski tracks.
-    private static let snowShade = Color(red: 0.55, green: 0.65, blue: 0.8).opacity(0.25)
-    /// Pines: dark green on white snow, a lighter green on the night slope.
-    private static let pine = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.32, green: 0.62, blue: 0.42, alpha: 1)
-            : UIColor(red: 0.13, green: 0.45, blue: 0.27, alpha: 1)
-    })
-    /// Rocks: mid grey by day, a lighter grey at night.
-    private static let rock = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0.66, alpha: 1) : UIColor(white: 0.55, alpha: 1)
-    })
+    /// Snow is the plain play surface; trees and rocks are ink, like every other hazard.
+    private static let snow = Theme.surface
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let tune = SkiTuning.self
@@ -100,26 +83,8 @@ struct SkiView: View {
             Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
         }
 
-        // Snow, with soft mounds and the skier's tracks pressed into it.
+        // Snow: flat, with nothing drawn on it but the course.
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Self.snow))
-        var mounds = Path()
-        for bump in model.puzzle.bumps where isVisible(bump.y) {
-            let c = screen(bump.x, bump.y)
-            let w = CGFloat(bump.size) * s
-            mounds.addEllipse(in: CGRect(x: c.x - w, y: c.y - w * 0.35, width: w * 2, height: w * 0.7))
-        }
-        context.fill(mounds, with: .color(Self.snowShade.opacity(0.6)))
-        let trail = model.trail + [SkiPoint(x: model.x, y: distance)]
-        if trail.count > 1 {
-            var tracks = Path()
-            for side in [-0.07, 0.07] {
-                for (index, point) in trail.enumerated() {
-                    let p = screen(point.x + side, point.y)
-                    if index == 0 { tracks.move(to: p) } else { tracks.addLine(to: p) }
-                }
-            }
-            context.stroke(tracks, with: .color(Self.snowShade), style: StrokeStyle(lineWidth: max(1, 0.035 * s), lineCap: .round))
-        }
 
         // Finish line.
         let finishY = screen(0, model.puzzle.finishY).y
@@ -151,10 +116,10 @@ struct SkiView: View {
 
         // Trees along the edges (scenery), then the obstacles, each inside its collision circle.
         for tree in model.puzzle.decor where isVisible(tree.y) {
-            drawObstacle(tree, at: screen(tree.x, tree.y), s: s, hit: false, in: &context)
+            drawObstacle(tree, at: screen(tree.x, tree.y), s: s, hit: false, scenery: true, in: &context)
         }
         for (index, obstacle) in model.puzzle.obstacles.enumerated() where isVisible(obstacle.y) {
-            drawObstacle(obstacle, at: screen(obstacle.x, obstacle.y), s: s, hit: model.hitObstacle == index, in: &context)
+            drawObstacle(obstacle, at: screen(obstacle.x, obstacle.y), s: s, hit: model.hitObstacle == index, scenery: false, in: &context)
         }
 
         // Bonus diamonds, until picked up.
@@ -174,23 +139,21 @@ struct SkiView: View {
         drawSkier(at: screen(model.x, distance), s: s, in: &context)
     }
 
-    /// A tree is a pine seen from above: a star of branches round a darker centre. A rock is a flat lump.
-    private func drawObstacle(_ obstacle: SkiObstacle, at c: CGPoint, s: CGFloat, hit: Bool, in context: inout GraphicsContext) {
+    /// A tree is a pine, one flat triangle; a rock is a flat lump in muted ink. Edge trees are faded,
+    /// since they're only scenery.
+    private func drawObstacle(_ obstacle: SkiObstacle, at c: CGPoint, s: CGFloat, hit: Bool, scenery: Bool,
+                              in context: inout GraphicsContext) {
         let r = CGFloat(obstacle.radius) * s
+        let base = obstacle.kind == .tree ? Theme.ink : Theme.mutedInk
+        let color = hit ? Theme.failure : scenery ? base.opacity(0.3) : base
         switch obstacle.kind {
         case .tree:
-            var star = Path()
-            let points = 8
-            for i in 0..<(points * 2) {
-                let a = Double(i) / Double(points * 2) * 2 * .pi
-                let length = i.isMultiple(of: 2) ? r : r * 0.62
-                let p = CGPoint(x: c.x + CGFloat(cos(a)) * length, y: c.y + CGFloat(sin(a)) * length)
-                if i == 0 { star.move(to: p) } else { star.addLine(to: p) }
-            }
-            star.closeSubpath()
-            context.fill(star, with: .color(hit ? Theme.failure : Self.pine))
-            context.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.3, y: c.y - r * 0.3, width: r * 0.6, height: r * 0.6)),
-                         with: .color(.black.opacity(0.25)))
+            var pine = Path()
+            pine.move(to: CGPoint(x: c.x, y: c.y - r * 1.15))
+            pine.addLine(to: CGPoint(x: c.x + r, y: c.y + r * 0.75))
+            pine.addLine(to: CGPoint(x: c.x - r, y: c.y + r * 0.75))
+            pine.closeSubpath()
+            context.fill(pine, with: .color(color))
         case .rock:
             var lump = Path()
             for (i, factor) in obstacle.shape.enumerated() {
@@ -199,7 +162,7 @@ struct SkiView: View {
                 if i == 0 { lump.move(to: p) } else { lump.addLine(to: p) }
             }
             lump.closeSubpath()
-            context.fill(lump, with: .color(hit ? Theme.failure : Self.rock))
+            context.fill(lump, with: .color(color))
         }
     }
 

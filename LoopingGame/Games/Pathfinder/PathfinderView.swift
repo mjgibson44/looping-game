@@ -94,7 +94,7 @@ struct PathfinderView: View {
                 } else if puzzle.isBlocked(cell) {
                     Theme.ink
                 } else if cell == puzzle.goal {
-                    Theme.success.opacity(0.3)
+                    Theme.accent
                 } else {
                     Theme.surfaceStrong
                 }
@@ -102,7 +102,7 @@ struct PathfinderView: View {
             }
         }
         var flag = context.resolve(Image(systemName: "flag.fill"))
-        flag.shading = .color(Theme.success)
+        flag.shading = .color(Theme.onAccent)
         context.draw(flag, in: rect(puzzle.goal, inset: s * 0.26))
 
         // Walking off the board: a red bar along the edge the player bumped into.
@@ -140,6 +140,6 @@ struct PathfinderView: View {
         arrow.addLine(to: point(angle + Double.pi, r * 0.15))
         arrow.addLine(to: point(angle - 2.4, r * 0.55))
         arrow.closeSubpath()
-        context.fill(arrow, with: .color(.white))
+        context.fill(arrow, with: .color(Theme.background))
     }
 }

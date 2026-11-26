@@ -48,7 +48,7 @@ struct GridMemoryView: View {
     }
 
     private var headline: String {
-        if model.hasDecoys { return isStudying ? "Memorize the blue ones" : "Tap the blue ones" }
+        if model.hasDecoys { return isStudying ? "Memorize the orange ones" : "Tap the orange ones" }
         return isStudying ? "Memorize the tiles" : "Tap them all"
     }
 
@@ -203,7 +203,7 @@ private struct GridMemoryTile: View {
                 if let symbol {
                     Image(systemName: symbol)
                         .font(.system(size: side * 0.36, weight: .heavy))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(Theme.background)
                 }
             }
             .frame(width: side, height: side)

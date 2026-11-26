@@ -123,7 +123,7 @@ private struct GridMathTile: View {
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .foregroundStyle(isSelected || isWrong ? Color.white : Theme.ink)
+            .foregroundStyle(isSelected || isWrong ? Theme.background : Theme.ink)
             .frame(width: size, height: size)
             .background(
                 RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)

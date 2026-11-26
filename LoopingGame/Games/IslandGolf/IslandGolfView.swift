@@ -82,17 +82,9 @@ struct IslandGolfView: View {
 
     // MARK: Drawing
 
-    private static let water = Color.cyan.opacity(0.35)
-    /// Brighter in dark mode so the bank reads against the dark water as well as it does in light.
-    private static let sand = Color(uiColor: UIColor { traits in
-        UIColor.systemYellow.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.6 : 0.35)
-    })
-    private static let rough = Theme.success.opacity(0.5)
-    /// Ripple marks, as fractions of the canvas, fixed so they don't shift between rounds.
-    private static let ripplePositions: [(CGFloat, CGFloat)] = [
-        (0.12, 0.10), (0.78, 0.07), (0.30, 0.24), (0.88, 0.30), (0.08, 0.42), (0.62, 0.47),
-        (0.86, 0.60), (0.20, 0.64), (0.48, 0.74), (0.90, 0.84), (0.10, 0.88), (0.70, 0.93),
-    ]
+    /// Water is a deep warm grey; land is the white card colour, so the island stands out and the hole is paper and ink.
+    private static let water = Theme.mutedInk.opacity(0.45)
+    private static let land = Theme.surface
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let puzzle = model.puzzle
@@ -109,27 +101,18 @@ struct IslandGolfView: View {
         }
         let line: CGFloat = 1.5
 
-        // Play area, filled with water, with a few flat ripples scattered across it.
+        // Play area, filled with flat water.
         let field = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.cornerRadius)
         context.clip(to: field)
         context.fill(field, with: .color(Theme.surface))
         context.fill(field, with: .color(Self.water))
-        var ripples = Path()
-        for (fx, fy) in Self.ripplePositions {
-            let c = CGPoint(x: fx * size.width, y: fy * size.height)
-            ripples.move(to: CGPoint(x: c.x - 9, y: c.y))
-            ripples.addQuadCurve(to: CGPoint(x: c.x, y: c.y), control: CGPoint(x: c.x - 4.5, y: c.y - 4))
-            ripples.addQuadCurve(to: CGPoint(x: c.x + 9, y: c.y), control: CGPoint(x: c.x + 4.5, y: c.y - 4))
-        }
-        context.stroke(ripples, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: line, lineCap: .round))
 
-        // Tee: a small grassy island with the tee box on it.
+        // Tee: a small island with the tee box on it.
         let tee = point(.init(x: 0, y: 0))
         let island = CGRect(x: tee.x - 11 * scale, y: tee.y - 6 * scale, width: 22 * scale, height: 12 * scale)
-        context.fill(Path(ellipseIn: island), with: .color(Self.sand))
-        context.fill(Path(ellipseIn: island.insetBy(dx: 1.2 * scale, dy: 1.2 * scale)), with: .color(Self.rough))
+        context.fill(Path(ellipseIn: island), with: .color(Self.land))
         let teeRect = CGRect(x: tee.x - 4 * scale, y: tee.y - 2.5 * scale, width: 8 * scale, height: 5 * scale)
-        context.fill(Path(roundedRect: teeRect, cornerRadius: 1.5 * scale), with: .color(Theme.success))
+        context.fill(Path(roundedRect: teeRect, cornerRadius: 1.5 * scale), with: .color(Theme.mutedInk.opacity(0.35)))
 
         // The island green: exactly the outline the model lands on.
         var green = Path()
@@ -141,18 +124,16 @@ struct IslandGolfView: View {
             if i == 0 { green.move(to: p) } else { green.addLine(to: p) }
         }
         green.closeSubpath()
-        // A sandy bank just outside the green's edge, so it reads as an island.
-        context.stroke(green, with: .color(Self.sand), lineWidth: 5)
-        context.fill(green, with: .color(Theme.success))
+        context.fill(green, with: .color(Self.land))
+        context.stroke(green, with: .color(Theme.ink), lineWidth: line)
 
-        // The bonus bullseye around the pin, under the flag: bonus-colour rings split and edged
-        // with white, so the orange never sits straight on the green.
+        // The bonus bullseye around the pin, under the flag: bonus-colour rings split by white.
         if bonuses {
             let bullseye = point(puzzle.pin)
             let ringRadius = CGFloat(puzzle.bullseyeRadius) * scale
-            context.fill(disc(bullseye, ringRadius + 1.5), with: .color(.white))
+            context.fill(disc(bullseye, ringRadius + 1.5), with: .color(Self.land))
             context.fill(disc(bullseye, ringRadius), with: .color(Theme.warning))
-            context.fill(disc(bullseye, ringRadius * 0.64), with: .color(.white))
+            context.fill(disc(bullseye, ringRadius * 0.64), with: .color(Self.land))
             context.fill(disc(bullseye, ringRadius * 0.3), with: .color(Theme.warning))
         }
 
@@ -195,7 +176,7 @@ struct IslandGolfView: View {
             let progress = CGFloat(min(model.phaseTime / IslandGolfModel.resultPause, 1))
             let r = 6 + 14 * progress
             context.stroke(Path(ellipseIn: CGRect(x: ground.x - r, y: ground.y - r * 0.6, width: r * 2, height: r * 1.2)),
-                           with: .color(Color.white.opacity(Double(1 - progress))), lineWidth: line * 1.5)
+                           with: .color(Theme.ink.opacity(Double(1 - progress) * 0.6)), lineWidth: line * 1.5)
         } else {
             let lift = CGFloat(ball.height) * scale * 0.7
             if lift > 1 {

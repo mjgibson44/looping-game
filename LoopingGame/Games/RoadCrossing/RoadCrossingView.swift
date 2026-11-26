@@ -170,7 +170,7 @@ struct RoadCrossingView: View {
                 context.fill(diamond, with: .color(Theme.warning))
                 context.draw(Text("+\(Int(RoadCrossingTuning.bonusSeconds))")
                                 .font(.system(size: s * 0.26, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white), at: c)
+                                .foregroundStyle(Theme.background), at: c)
             }
         }
 

@@ -77,7 +77,7 @@ struct RunHUD: View {
                 let isFull = index < lives
                 Image(systemName: isFull ? "heart.fill" : "heart")
                     .font(.title3.weight(.bold))
-                    .foregroundStyle(isFull ? Theme.failure : Theme.mutedInk.opacity(0.5))
+                    .foregroundStyle(isFull ? Theme.ink : Theme.mutedInk.opacity(0.5))
                     .symbolEffect(.bounce, value: isFull)
             }
         }
@@ -123,7 +123,7 @@ struct RunHUD: View {
                 suddenDeathLabel.foregroundStyle(Theme.failure)
                 ZStack {
                     Capsule().fill(Theme.failure)
-                    suddenDeathLabel.foregroundStyle(.white)
+                    suddenDeathLabel.foregroundStyle(Theme.background)
                 }
                 .mask(alignment: .leading) {
                     Capsule().frame(width: proxy.size.width * fraction)

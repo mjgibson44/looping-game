@@ -85,7 +85,7 @@ struct BricksView: View {
             context.fill(Path(roundedRect: box, cornerRadius: s * 0.1), with: .color(Theme.warning))
             let label = Text("+\(t.bonusSeconds)")
                 .font(.system(size: box.height * 0.62, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.background)
             context.draw(label, at: CGPoint(x: box.midX, y: box.midY))
         }
 

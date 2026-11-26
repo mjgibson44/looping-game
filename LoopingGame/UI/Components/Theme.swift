@@ -12,15 +12,20 @@ enum Theme {
     static let surfaceStrong = dynamic(light: 0xE7E0D0, dark: 0x3A362D)
     static let ink = dynamic(light: 0x1D1B16, dark: 0xF6F1E7)
     static let mutedInk = dynamic(light: 0x7A7466, dark: 0xA39C8C)
-    /// The thing the player controls.
-    static let accent = dynamic(light: 0x0072B2, dark: 0x2F8FD6)
-    static let success = dynamic(light: 0x2E9E5B, dark: 0x45BD78)
-    static let failure = dynamic(light: 0xD32F2F, dark: 0xF05A5A)
-    /// Bonus targets and the one extra highlight inside a game.
-    static let warning = dynamic(light: 0xE08E00, dark: 0xF0A51E)
+    /// The thing the player controls: the brand vermillion, so you are always the one orange-red thing.
+    static let accent = dynamic(light: 0xD55E00, dark: 0xF07A2A)
+    /// Goals, targets and correct feedback: ink, so a game is paper, ink and one vermillion.
+    static let success = dynamic(light: 0x1D1B16, dark: 0xF6F1E7)
+    /// What went wrong: a deep red, darker than the accent so a hit still reads.
+    static let failure = dynamic(light: 0x9E1B14, dark: 0xE5483C)
+    /// Bonus targets and the one extra highlight inside a game: a warm ochre.
+    static let warning = dynamic(light: 0xC98A00, dark: 0xE8B030)
     /// The brand colour: the logo's cuffs and sparks, the run's time bar and the player's best score. Menus only; games use
     /// `warning`, so a highlight is never mistaken for `failure`.
     static let highlight = dynamic(light: 0xD55E00, dark: 0xF07A2A)
+
+    /// Near-black in both modes: a mark drawn on an accent fill (Pathfinder's goal flag).
+    static let onAccent = dynamic(light: 0x1D1B16, dark: 0x16140F)
 
     static let cornerRadius: CGFloat = 14
 

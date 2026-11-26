@@ -239,7 +239,7 @@ private struct DuelIntro: View {
                     ForEach(Array(session.roundGames.enumerated()), id: \.offset) { _, game in
                         Image(systemName: game.symbol)
                             .font(.title3.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.background)
                             .frame(width: 52, height: 52)
                             .background(Circle().fill(Theme.accent))
                     }
@@ -253,7 +253,7 @@ private struct DuelIntro: View {
             } else {
                 Image(systemName: DuelFormat.tugOfWar.symbol)
                     .font(.system(size: 44, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.background)
                     .frame(width: 96, height: 96)
                     .background(Circle().fill(Theme.accent))
                 Text("Tug of War")
@@ -485,7 +485,7 @@ private struct PointsCard: View {
                     .frame(width: 104, height: 104)
                 Image(systemName: result == .success ? "checkmark" : "xmark")
                     .font(.system(size: 50, weight: .heavy))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.background)
                     .scaleEffect(appeared ? 1 : 0.3)
             }
             Text("+\(points)")

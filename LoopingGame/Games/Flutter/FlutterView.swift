@@ -153,7 +153,7 @@ struct FlutterView: View {
             context.fill(diamond, with: .color(Theme.warning))
             let label = Text("+\(t.bonusSeconds)")
                 .font(.system(size: r * 0.8, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.background)
             context.draw(label, at: c)
         }
 

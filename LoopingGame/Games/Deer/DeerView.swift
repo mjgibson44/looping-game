@@ -55,19 +55,10 @@ struct DeerView: View {
 
     // MARK: Drawing
 
-    /// Verge grass: a soft green by day, a dark green at night, so the road and the deer stand out.
-    private static let grass = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.16, green: 0.27, blue: 0.18, alpha: 1)
-            : UIColor(red: 0.72, green: 0.84, blue: 0.66, alpha: 1)
-    })
-    /// Tarmac: mid grey by day, a darker grey at night.
-    private static let road = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0.3, alpha: 1) : UIColor(white: 0.55, alpha: 1)
-    })
-    private static let marking = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0.75, alpha: 1) : UIColor(white: 0.97, alpha: 1)
-    })
+    /// The verge is the strong surface and the road the plain one, so the ink deer reads on both.
+    private static let grass = Theme.surfaceStrong
+    private static let road = Theme.surface
+    private static let marking = Theme.mutedInk.opacity(0.5)
 
     /// Driver's eye height, in metres.
     private static let eyeHeight = 1.2

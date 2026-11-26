@@ -8,8 +8,15 @@ import SwiftUI
 /// The logo is drawn centred in whatever frame it is given. With `animatesEntrance`, the hands fly in
 /// from the sides of that frame, slam together and throw the sparks, once per launch; a tap plays it
 /// again. Give it the full width of the screen so the hands start off screen.
+///
+/// The run's result card uses it too (`thumbsDown`, `replays`): after every game the hands fly in, thumbs
+/// up for a win, or turned upside down for a loss.
 struct BrandMark: View {
     var animatesEntrance = false
+    /// Turns the hands upside down, sparks and all.
+    var thumbsDown = false
+    /// Plays the entrance every time the view appears, not just once per launch, quicker and with no thud.
+    var replays = false
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var entrance: Entrance
@@ -46,9 +53,14 @@ struct BrandMark: View {
     private static let lead = 0.3, flight = 0.4, settle = 0.6
     private static let impact = lead + flight
 
-    init(animatesEntrance: Bool = false) {
+    /// The result card's entrance runs much faster: the fists meet about 0.15s in and settle by 0.35s.
+    private var speed: Double { replays ? 2.8 : 1 }
+
+    init(animatesEntrance: Bool = false, thumbsDown: Bool = false, replays: Bool = false) {
         self.animatesEntrance = animatesEntrance
-        let plays = animatesEntrance && !Self.hasPlayedEntrance && !UIAccessibility.isReduceMotionEnabled
+        self.thumbsDown = thumbsDown
+        self.replays = replays
+        let plays = animatesEntrance && (replays || !Self.hasPlayedEntrance) && !UIAccessibility.isReduceMotionEnabled
         _entrance = State(initialValue: plays ? .waiting : .done)
     }
 
@@ -59,7 +71,7 @@ struct BrandMark: View {
                 drawing(Pose(away: 1, nudge: 0, spark: 0))
             case .running(let start):
                 TimelineView(.animation) { timeline in
-                    drawing(Self.pose(at: timeline.date.timeIntervalSince(start)))
+                    drawing(Self.pose(at: timeline.date.timeIntervalSince(start) * speed))
                 }
             case .done:
                 drawing(.rest)
@@ -71,20 +83,25 @@ struct BrandMark: View {
         }
         .onAppear {
             if entrance == .waiting {
-                Self.hasPlayedEntrance = true
-                entrance = .running(since: .now)
+                if replays {
+                    // Skip most of the wait before the hands set off: the card is only up for a moment.
+                    entrance = .running(since: .now.addingTimeInterval(-Self.lead / speed))
+                } else {
+                    Self.hasPlayedEntrance = true
+                    entrance = .running(since: .now)
+                }
             }
         }
         .task(id: entrance) {
             guard case .running(let start) = entrance else { return }
-            try? await Task.sleep(for: .seconds(Self.impact))
+            try? await Task.sleep(for: .seconds(max(0, Self.impact / speed - Date.now.timeIntervalSince(start))))
             guard !Task.isCancelled else { return }
-            Haptics.thud()
-            try? await Task.sleep(for: .seconds(Self.settle))
+            if !replays { Haptics.thud() }
+            try? await Task.sleep(for: .seconds(Self.settle / speed))
             if !Task.isCancelled, entrance == .running(since: start) { entrance = .done }
         }
         .accessibilityElement()
-        .accessibilityLabel("Two Thumbs Up")
+        .accessibilityLabel(thumbsDown ? "Two Thumbs Down" : "Two Thumbs Up")
         .accessibilityAddTraits([.isHeader, .isImage])
     }
 
@@ -120,6 +137,11 @@ struct BrandMark: View {
             context.translateBy(x: (size.width - Self.designSize.width * scale) / 2,
                                 y: (size.height - Self.designSize.height * scale) / 2)
             context.scaleBy(x: scale, y: scale)
+            if thumbsDown {
+                // Flip about the middle of the design frame, so the fists still sit in the same place.
+                context.translateBy(x: 0, y: Self.designSize.height)
+                context.scaleBy(x: 1, y: -1)
+            }
             context.translateBy(x: 0, y: Self.sparkRoom)
             for mirrored in [false, true] {
                 var hand = context

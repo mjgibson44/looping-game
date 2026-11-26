@@ -89,10 +89,11 @@ struct IceColdBeerView: View {
             context.draw(label, at: point(bonus.x, bonus.y))
         }
 
-        // The lit hole: a filled target with one concentric ring.
+        // The lit hole: a target, two concentric rings round a dot, so it stands apart from the solid holes.
         let target = model.puzzle.target
-        context.stroke(disc(target.x, target.y, holeR * 1.45), with: .color(Theme.success.opacity(0.6)), lineWidth: line)
-        context.fill(disc(target.x, target.y, holeR), with: .color(Theme.success))
+        context.stroke(disc(target.x, target.y, holeR * 1.45), with: .color(Theme.success), lineWidth: line * 1.5)
+        context.stroke(disc(target.x, target.y, holeR * 0.85), with: .color(Theme.success), lineWidth: line * 1.5)
+        context.fill(disc(target.x, target.y, holeR * 0.35), with: .color(Theme.success))
 
         // Fire rising from the bottom: a flat band with a row of flame tips reaching `fireY`.
         if model.hasFire {

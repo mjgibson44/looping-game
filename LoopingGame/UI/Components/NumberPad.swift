@@ -108,7 +108,7 @@ struct NumberPad: View {
                 Button(action: { Haptics.tap(); onConfirm() }) {
                     Image(systemName: "checkmark")
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.background)
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
                 }
@@ -182,7 +182,7 @@ private struct PadKeyStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
         let fill: Color = switch role {
         case .plain: pressed ? Theme.surfaceStrong : Theme.surface
-        case .confirm: Theme.success.opacity(pressed ? 0.75 : 1)
+        case .confirm: Theme.accent.opacity(pressed ? 0.75 : 1)
         }
         return configuration.label
             .background(shape.fill(fill))

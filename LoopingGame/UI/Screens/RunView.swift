@@ -209,19 +209,12 @@ struct ResultCard: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(color.opacity(0.18))
-                    .frame(width: 150, height: 150)
-                    .scaleEffect(appeared ? 1 : 0.5)
-                Circle()
-                    .fill(color)
-                    .frame(width: 104, height: 104)
-                Image(systemName: result == .success ? "checkmark" : "xmark")
-                    .font(.system(size: 50, weight: .heavy))
-                    .foregroundStyle(.white)
-                    .scaleEffect(appeared ? 1 : 0.3)
-            }
+            // The logo's hands fly in: thumbs up for a win, thumbs down for a loss.
+            BrandMark(animatesEntrance: true, thumbsDown: result == .failure, replays: true)
+                .frame(maxWidth: .infinity)
+                .frame(height: 120)
+                .allowsHitTesting(false)
+                .padding(.bottom, 56)
             if let lives {
                 if result == .failure {
                     Text("−1 life")
@@ -251,6 +244,9 @@ struct ResultCard: View {
                 streakPips(winsInARow % streakEvery)
             }
         }
+        // Sit in the upper part of the screen, with room to breathe below.
+        .frame(maxHeight: .infinity)
+        .padding(.bottom, 160)
         .onAppear {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { appeared = true }
         }
@@ -262,7 +258,7 @@ struct ResultCard: View {
         HStack(spacing: 10) {
             ForEach(0..<maxLives, id: \.self) { index in
                 Image(systemName: index < lives ? "heart.fill" : "heart")
-                    .foregroundStyle(index < lives ? Theme.failure : Theme.mutedInk.opacity(0.5))
+                    .foregroundStyle(index < lives ? Theme.ink : Theme.mutedInk.opacity(0.5))
             }
         }
         .font(.system(size: 34, weight: .bold))

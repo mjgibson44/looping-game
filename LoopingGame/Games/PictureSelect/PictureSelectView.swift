@@ -119,7 +119,7 @@ private struct PictureSelectBadge<Content: View>: View {
 
     var body: some View {
         content
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Theme.background)
             .frame(width: 28, height: 28)
             .background(Circle().fill(Theme.success))
             .padding(6)

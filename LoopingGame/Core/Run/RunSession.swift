@@ -8,7 +8,8 @@ struct RunConfig {
     /// The bank never holds more than this, so a strong start can't bank a cushion that lasts for
     /// ages. The HUD bar is full at this many seconds.
     var maxBank: TimeInterval = 90
-    var interstitialDuration: TimeInterval = 0.6
+    /// Long enough for the result card's thumbs to fly in and settle.
+    var interstitialDuration: TimeInterval = 0.9
     /// The next game is shown frozen for this long before it starts. The clock is paused.
     var readyDuration: TimeInterval = 0.8
     /// "Getting harder" splash shown when the tier goes up. The clock is paused.

@@ -62,23 +62,23 @@ Each game lives in `LoopingGame/Games/<Name>/` and is three layers:
 Minimal and flat. A game shows only what you need to play it, drawn with a few flat shapes. When in doubt, leave it out.
 - **Flat fills only.** No gradients, shadows, blur, glow, glossy highlights, bevels or textures (stripes, tufts, grit, stars, clouds, crowds, wood grain). No decoration scattered for atmosphere.
 - **Dark mode:** every game must read as clearly in dark mode as in light mode. Check both (`xcrun simctl ui <UDID> appearance dark`). A custom scene colour (snow, water, grass) must be a dynamic `UIColor { traits in ... }` and the things drawn on it must keep the same contrast against it in both modes.
-- **Theme colours only.** No `Color(red:green:blue:)` palettes. Use the roles below so every game reads the same way. Light and dark mode come for free because the Theme colours adapt. The palette is warm paper (`Theme.background`), white cards, near-black ink and a deep blue accent, not iOS system colours; Android's `Theme.kt` holds the same values.
+- **Theme colours only.** No `Color(red:green:blue:)` palettes. Use the roles below so every game reads the same way. Light and dark mode come for free because the Theme colours adapt. The palette is warm paper (`Theme.background`), white cards, near-black ink and the brand vermillion as the accent, not iOS system colours; Android's `Theme.kt` holds the same values.
   - `Theme.surface`: the play area. A rounded rect (`Theme.cornerRadius`) with no border and no shadow.
   - `Theme.surfaceStrong`: secondary areas inside the play area (a road, a wall, a lane, empty cells, water).
-  - `Theme.accent`: the thing you control (the player, your cursor, your ball, your selection).
+  - `Theme.accent`: the brand vermillion. The thing you control (the player, your cursor, your ball, your selection) and the controls you press.
   - `Theme.ink`: obstacles and hazards, and neutral objects you must read (shapes to count, numbers).
-  - `Theme.success`: goals and targets you aim for, and correct feedback.
+  - `Theme.success`: ink. Goals and targets you aim for, and correct feedback; tell them from hazards by shape (a flag, rings), not colour.
   - `Theme.failure`: what went wrong (a hit, a wrong answer, a lost state).
   - `Theme.warning`: at most one extra highlight, used sparingly.
   - `Theme.mutedInk`: guides, outlines and hints (dashed lines, aim lines, lane markings), often at reduced opacity.
   - `Theme.highlight`: the brand vermillion (the logo's cuffs and sparks, the run's time bar, the player's best score). Menus only; inside a game use `Theme.warning`, so a highlight is never mistaken for `Theme.failure`.
   - Opacity variants of these are fine. A game that needs several distinct colours to play (Piano keys, Picture Select, Sandwich) may use plain SwiftUI system colours (`.red`, `.blue`, …) as flat fills.
   - When colour is the puzzle, it must work for colour-blind players: no red/green pairs, and each colour at its own brightness. Spot the Match uses ink plus four Okabe–Ito colours (yellow, sky blue, vermillion, deep blue); reuse that set.
-  - A scene may use a few flat, naturally coloured fills where they make it read instantly: water (Island Golf), snow and pine trees (Slalom). Keep it to flat shapes, with no gradients or shadows.
+  - Scenes stay in the Theme palette too: Island Golf's water is muted ink round white islands, Slalom's snow is the plain surface with ink pines, Oh Deer's verge is `surfaceStrong`.
 - **Shapes:** circles, rounded rects, capsules, straight lines and simple polygons. An object is one shape, plus at most one small detail when you need it to read direction or state. A car is a rounded rect. A target is concentric circles.
 - **People** should read as people: a side-on stick figure (round head, line limbs, as in Jumper), or from above a head, shoulders and arms (Baseball's batter, Slalom's skier on two skis). Draw them in `Theme.accent`, inside the model's hitbox.
 - **Strokes:** one hairline weight (about 1.5pt, or `max(1.5, s * 0.04)` in a scaled canvas) for outlines and guides. Prefer fills over outlines.
 - **Motion:** keep the motion that shows gameplay (a hop, a swing, a fall). No particles, confetti, sparkles, trails or idle wobble.
-- **Controls:** `PressButton`, `NumberPad` and `VerticalJoystick` are flat. Do not restyle them per game. Buttons and slider knobs are `Theme.ink` with `Theme.background` labels (the look of the home screen's Play button), not the accent. Menus use `PrimaryButtonStyle` (ink) and `SecondaryButtonStyle` (a card) rather than iOS's bordered styles, and `CloseButton` rather than a toolbar "Close". The run's time bar is `BrandBar`.
+- **Controls:** `PressButton`, `NumberPad` and `VerticalJoystick` are flat. Do not restyle them per game. In games, buttons, joystick and slider knobs and the NumberPad's Confirm are `Theme.accent` (the brand vermillion) with `Theme.background` labels: the core action is orange, like the thing you control. A second button that isn't the main action (Jumper's Duck, Island Golf's aim arrows) is `Theme.ink` or `Theme.mutedInk`. Menus use `PrimaryButtonStyle` (ink) and `SecondaryButtonStyle` (a card) rather than iOS's bordered styles, and `CloseButton` rather than a toolbar "Close". The run's time bar is `BrandBar`.
 - Text uses the system rounded font, as `MiniGameScaffold` does.
 - To check a game visually, launch a Debug build with `-practice <MiniGameID rawValue>` (optionally `-tier 1...6`): the app opens straight into that game in Practice. Then take a screenshot with `xcrun simctl io <UDID> screenshot <file>.png`.

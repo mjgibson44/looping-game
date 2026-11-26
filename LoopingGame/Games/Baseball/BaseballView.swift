@@ -122,7 +122,7 @@ struct BaseballView: View {
             fair.addLine(to: CGPoint(x: home.x + cos(angle) * fence, y: home.y + sin(angle) * fence))
         }
         fair.closeSubpath()
-        context.fill(fair, with: .color(Theme.success.opacity(0.12)))
+        context.fill(fair, with: .color(Theme.surfaceStrong.opacity(0.6)))
         context.stroke(fair, with: .color(Theme.mutedInk.opacity(0.5)), lineWidth: hairline)
 
         // Scored: a dashed guide straight up the middle, where perfect contact sends the ball and
@@ -229,7 +229,7 @@ struct BaseballView: View {
         let barrelEnd = batPoint(0.95, 0)
         let capRadius = 0.013 * unit
         bat.addEllipse(in: CGRect(x: barrelEnd.x - capRadius, y: barrelEnd.y - capRadius, width: capRadius * 2, height: capRadius * 2))
-        context.fill(bat, with: .color(Color.brown))
+        context.fill(bat, with: .color(Theme.ink))
 
         // Ball: held by the pitcher during the windup, then pitched, then batted.
         let ballRadius = unit * 0.018

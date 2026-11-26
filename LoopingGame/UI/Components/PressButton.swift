@@ -7,7 +7,7 @@ import UIKit
 struct PressButton: View {
     let title: String
     var systemImage: String?
-    var tint: Color = Theme.ink
+    var tint: Color = Theme.accent
     var isEnabled = true
     var fillsHeight = false
     /// Shows only the symbol, larger. The title is still read out by VoiceOver.
