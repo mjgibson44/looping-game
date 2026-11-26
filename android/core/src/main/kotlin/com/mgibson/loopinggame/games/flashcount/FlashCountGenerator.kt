@@ -39,8 +39,6 @@ data class FlashCountItem(
 data class FlashCountPuzzle(
     val items: List<FlashCountItem>,
     val targetKind: FlashCountKind,
-    /** The colour every target shares, or null when targets come in mixed colours. */
-    val targetColor: Int?,
     /** Seconds the shapes are on screen. */
     val flashDuration: Double,
 ) {
@@ -52,7 +50,13 @@ data class FlashCountPuzzle(
         /** Field size in abstract units. The view scales it uniformly to fit. */
         const val WIDTH = 1.0
         const val HEIGHT = 0.8
-        const val COLOR_COUNT = 7
+        const val COLOR_COUNT = 2
+        /**
+         * Every target is the accent (orange) and every distractor ink (black or white), so the shapes
+         * to count always stand out.
+         */
+        const val TARGET_COLOR = 1
+        const val DISTRACTOR_COLOR = 0
         /** Clear space between any two shapes' bounding circles. */
         const val MIN_GAP = 0.02
         /** Clear space between a shape's bounding circle and the field edge. */
@@ -61,14 +65,6 @@ data class FlashCountPuzzle(
 }
 
 object FlashCountGenerator {
-    /** How distractor colours relate to the targets' colour. */
-    enum class ColorRule {
-        /** No distractors: every shape gets any colour. */
-        MIXED,
-        /** Targets share one colour and no distractor uses it. */
-        TARGET_COLOR_RESERVED,
-    }
-
     data class Parameters(
         val targets: IntRange,
         val distractors: IntRange,
@@ -77,7 +73,6 @@ object FlashCountGenerator {
         val flashDuration: Double,
         /** Bounding radius range in field units (the field is 1 wide). */
         val radius: ClosedFloatingPointRange<Double>,
-        val colorRule: ColorRule,
     )
 
     /** Largest tilt either way, in radians (about 17°). */
@@ -86,29 +81,27 @@ object FlashCountGenerator {
     /*
      * Tier table (tune here)
      *
-     * | Tier | Targets | Distractors      | Flash | Radius      | Colours                      |
-     * |------|---------|------------------|-------|-------------|------------------------------|
-     * | 1    | 4–8     | none             | 1.3s  | 0.075–0.105 | mixed                        |
-     * | 2    | 6–10    | none             | 1.0s  | 0.065–0.095 | mixed                        |
-     * | 3    | 6–10    | 3–5 of 2 kinds   | 0.9s  | 0.055–0.085 | targets one colour, reserved |
-     * | 4    | 7–11    | 4–6 of 3 kinds   | 0.8s  | 0.050–0.075 | targets one colour, reserved |
-     * | 5    | 7–11    | 5–7 of 3 kinds   | 0.75s | 0.050–0.070 | targets one colour, reserved |
-     * | 6    | 7–11    | 6–8 of 4 kinds   | 0.7s  | 0.050–0.065 | targets one colour, reserved |
+     * | Tier | Targets | Distractors      | Flash | Radius      |
+     * |------|---------|------------------|-------|-------------|
+     * | 1    | 4–8     | none             | 1.3s  | 0.075–0.105 |
+     * | 2    | 6–10    | none             | 1.0s  | 0.065–0.095 |
+     * | 3    | 6–10    | 3–5 of 2 kinds   | 0.9s  | 0.055–0.085 |
+     * | 4    | 7–11    | 4–6 of 3 kinds   | 0.8s  | 0.050–0.075 |
+     * | 5    | 7–11    | 5–7 of 3 kinds   | 0.75s | 0.050–0.070 |
+     * | 6    | 7–11    | 6–8 of 4 kinds   | 0.7s  | 0.050–0.065 |
      *
      * Tiers 5 and 6 keep tier 4's target count (more than 11 can't be counted in a flash) and get harder
-     * through more distractors, smaller shapes and a shorter flash. Distractors never wear the targets'
-     * colour: telling small shapes apart by outline alone in a 0.7s flash was too hard.
+     * through more distractors, smaller shapes and a shorter flash. Targets are always orange and
+     * distractors ink: telling small shapes apart by outline alone in a 0.7s flash was too hard.
      */
     fun parameters(difficulty: Double): Parameters {
         val tier = Tier.of(difficulty)
-        val reserved = ColorRule.TARGET_COLOR_RESERVED
         return Parameters(
             targets = tier.pick(4..8, 6..10, 6..10, 7..11, 7..11, 7..11),
             distractors = tier.pick(0..0, 0..0, 3..5, 4..6, 5..7, 6..8),
             distractorKinds = tier.pick(0, 0, 2, 3, 3, 4),
             flashDuration = tier.pick(1.3, 1.0, 0.9, 0.8, 0.75, 0.7),
             radius = tier.pick(0.075..0.105, 0.065..0.095, 0.055..0.085, 0.05..0.075, 0.05..0.07, 0.05..0.065),
-            colorRule = tier.pick(ColorRule.MIXED, ColorRule.MIXED, reserved, reserved, reserved, reserved),
         )
     }
 
@@ -118,21 +111,11 @@ object FlashCountGenerator {
         val targetCount = rng.nextInt(params.targets)
         val distractorCount = rng.nextInt(params.distractors)
         val otherKinds = rng.shuffled(FlashCountKind.entries.filter { it != targetKind }).take(max(1, params.distractorKinds))
-        val targetColor = rng.nextInt(FlashCountPuzzle.COLOR_COUNT)
-
         val looks = mutableListOf<Pair<FlashCountKind, Int>>()
-        repeat(targetCount) {
-            val color = if (params.colorRule == ColorRule.MIXED) rng.nextInt(FlashCountPuzzle.COLOR_COUNT) else targetColor
-            looks.add(targetKind to color)
-        }
+        repeat(targetCount) { looks.add(targetKind to FlashCountPuzzle.TARGET_COLOR) }
         for (index in 0 until distractorCount) {
             // Cycle through the distractor kinds so each one shows up.
-            val kind = otherKinds[index % otherKinds.size]
-            val color = when (params.colorRule) {
-                ColorRule.MIXED -> rng.nextInt(FlashCountPuzzle.COLOR_COUNT)
-                ColorRule.TARGET_COLOR_RESERVED -> otherColor(targetColor, rng)
-            }
-            looks.add(kind to color)
+            looks.add(otherKinds[index % otherKinds.size] to FlashCountPuzzle.DISTRACTOR_COLOR)
         }
         rng.shuffle(looks)
 
@@ -144,17 +127,9 @@ object FlashCountGenerator {
         return FlashCountPuzzle(
             items = items,
             targetKind = targetKind,
-            targetColor = if (params.colorRule == ColorRule.MIXED) null else targetColor,
             flashDuration = params.flashDuration,
         )
     }
-
-    /**
-     * A distractor colour that isn't the targets' colour or a neighbouring hue in the palette (red beside
-     * orange or pink), so the targets stand out at a glance.
-     */
-    private fun otherColor(color: Int, rng: SeededRNG): Int =
-        (color + rng.nextInt(2..(FlashCountPuzzle.COLOR_COUNT - 2))) % FlashCountPuzzle.COLOR_COUNT
 
     // Layout
 

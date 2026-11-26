@@ -67,11 +67,9 @@ enum FlashCountShapes {
 
 enum FlashCountPalette {
     /// One flat colour per colour index (`FlashCountPuzzle.colorCount` of them): ink (black by day,
-    /// white at night) and the brand vermillion, far apart in brightness in both modes.
+    /// white at night) for distractors and the brand vermillion for targets, far apart in brightness
+    /// in both modes.
     static let colors: [Color] = [Theme.ink, Theme.accent]
-
-    /// Colour index used for the countdown glyph when targets come in mixed colours.
-    static let neutralIndex = 0
 
     static func color(_ index: Int) -> Color {
         let n = colors.count

@@ -177,7 +177,7 @@ private fun DrawScope.drawField(model: FlashCountModel, measurer: TextMeasurer) 
 private fun DrawScope.drawCountdown(model: FlashCountModel, scale: Float) {
     val puzzle = model.puzzle
     val center = Offset(size.width / 2, size.height / 2)
-    drawShape(puzzle.targetKind, puzzle.targetColor ?: FlashCountPalette.NEUTRAL_INDEX, center, 0.085f * scale, 0.0, 1.0)
+    drawShape(puzzle.targetKind, FlashCountPuzzle.TARGET_COLOR, center, 0.085f * scale, 0.0, 1.0)
 
     val beats = FlashCountModel.COUNTDOWN_BEATS
     val dotRadius = max(3 * density, 0.013f * scale)

@@ -165,8 +165,8 @@ struct GridMemoryView: View {
 
 /// A flat tile. Empty while hidden, accent while lit or found (with a tick once found), green when
 /// the board is cleared, red with a cross when tapped wrongly, and a faint accent when missed.
-/// A decoy is a warning-coloured circle: a different colour, brightness and shape from the lit
-/// tiles, so it reads apart from them with any colour vision.
+/// A decoy is an ink circle (black by day, white at night): a different colour, brightness and
+/// shape from the orange lit tiles, so it reads apart from them with any colour vision.
 private struct GridMemoryTile: View {
     let state: GridMemoryModel.TileState
     let celebrating: Bool
@@ -176,7 +176,7 @@ private struct GridMemoryTile: View {
         switch state {
         case .hidden: Theme.surfaceStrong
         case .lit: Theme.accent
-        case .decoy: Theme.warning
+        case .decoy: Theme.ink
         case .found: celebrating ? Theme.success : Theme.accent
         case .wrong: Theme.failure
         case .missed: Theme.accent.opacity(0.3)

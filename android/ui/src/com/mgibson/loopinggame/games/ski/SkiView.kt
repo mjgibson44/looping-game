@@ -164,10 +164,10 @@ private fun DrawScope.drawCourse(model: SkiModel, scored: Boolean) {
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(8 * density, 6 * density)),
     )
 
-    // Gates: two poles joined by a faint line. Passed gates fade; a missed gate turns red.
+    // Gates: two orange poles joined by a faint line. Passed gates fade; a missed gate turns red.
     for ((index, gate) in model.puzzle.gates.withIndex()) {
         if (!isVisible(gate.y)) continue
-        val color = if (model.missedGate == index) Theme.failure else Theme.success
+        val color = if (model.missedGate == index) Theme.failure else Theme.accent
         val opacity = if (index < model.nextGate) 0.35f else 1f
         val left = screen(gate.leftPole, gate.y)
         val right = screen(gate.rightPole, gate.y)

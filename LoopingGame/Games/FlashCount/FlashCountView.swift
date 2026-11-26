@@ -151,7 +151,7 @@ private struct FlashCountField: View {
     /// The kind to count in the middle, with one dot per countdown beat below it.
     private func drawCountdown(in context: inout GraphicsContext, size: CGSize, scale: CGFloat) {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        drawShape(puzzle.targetKind, color: puzzle.targetColor ?? FlashCountPalette.neutralIndex,
+        drawShape(puzzle.targetKind, color: FlashCountPuzzle.targetColor,
                   center: center, radius: 0.085 * scale, rotation: 0, opacity: 1, in: &context)
 
         let beats = FlashCountModel.countdownBeats
