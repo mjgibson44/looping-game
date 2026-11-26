@@ -108,7 +108,7 @@ struct NumberPad: View {
                 Button(action: { Haptics.tap(); onConfirm() }) {
                     Image(systemName: "checkmark")
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.background)
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
                 }

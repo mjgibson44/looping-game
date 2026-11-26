@@ -219,7 +219,7 @@ struct ResultCard: View {
                     .frame(width: 104, height: 104)
                 Image(systemName: result == .success ? "checkmark" : "xmark")
                     .font(.system(size: 50, weight: .heavy))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.background)
                     .scaleEffect(appeared ? 1 : 0.3)
             }
             if let lives {

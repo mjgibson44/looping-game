@@ -203,7 +203,7 @@ private struct GridMemoryTile: View {
                 if let symbol {
                     Image(systemName: symbol)
                         .font(.system(size: side * 0.36, weight: .heavy))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(Theme.background)
                 }
             }
             .frame(width: side, height: side)

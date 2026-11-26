@@ -38,7 +38,7 @@ struct HomeView: View {
                     .font(.system(.title, design: .rounded).weight(.heavy))
                     .foregroundStyle(Theme.background)
                     .frame(maxWidth: .infinity, minHeight: 68)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.ink))
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.accent))
             }
             .buttonStyle(.plain)
             .padding(.top, 4)

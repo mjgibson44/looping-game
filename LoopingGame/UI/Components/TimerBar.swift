@@ -123,7 +123,7 @@ struct RunHUD: View {
                 suddenDeathLabel.foregroundStyle(Theme.failure)
                 ZStack {
                     Capsule().fill(Theme.failure)
-                    suddenDeathLabel.foregroundStyle(.white)
+                    suddenDeathLabel.foregroundStyle(Theme.background)
                 }
                 .mask(alignment: .leading) {
                     Capsule().frame(width: proxy.size.width * fraction)

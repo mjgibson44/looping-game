@@ -24,6 +24,9 @@ enum Theme {
     /// `warning`, so a highlight is never mistaken for `failure`.
     static let highlight = dynamic(light: 0xD55E00, dark: 0xF07A2A)
 
+    /// Near-black in both modes: a mark drawn on an accent fill (Pathfinder's goal flag).
+    static let onAccent = dynamic(light: 0x1D1B16, dark: 0x16140F)
+
     static let cornerRadius: CGFloat = 14
 
     /// Nonisolated, with a `@Sendable` provider: SwiftUI resolves colours on its render threads too, and

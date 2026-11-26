@@ -56,7 +56,7 @@ struct NumberOrderView: View {
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Theme.background)
                     .padding(.horizontal, 2)
             }
         }

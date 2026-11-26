@@ -98,7 +98,7 @@ struct UnscrambleView: View {
         return Theme.accent
     }
 
-    private func tileView(_ tile: Int, side: CGFloat, fill: Color, label: Color = .white) -> some View {
+    private func tileView(_ tile: Int, side: CGFloat, fill: Color, label: Color = Theme.background) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
                 .fill(fill)
