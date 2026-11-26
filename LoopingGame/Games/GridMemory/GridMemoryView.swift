@@ -18,7 +18,7 @@ struct GridMemoryView: View {
     private var spacingFraction: CGFloat { size <= 4 ? 0.028 : 0.024 }
 
     var body: some View {
-        MiniGameScaffold(headline: headline) {
+        MiniGameScaffold(headline: headline, key: isStudying ? "study" : "recall") {
             GeometryReader { proxy in
                 // The study bar sits on top of the board, and the headline right above both. The bar,
                 // the tiles and the button below all line up along the same sides.
@@ -47,8 +47,10 @@ struct GridMemoryView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: model.found.count)
     }
 
-    private var headline: String {
-        isStudying ? "Memorize the orange squares" : "Tap the orange squares"
+    /// Shows the tile to look for, drawn in its orange ("Memorize the ■").
+    private var headline: Text {
+        let tile = Text(Image(systemName: "square.fill")).foregroundStyle(Theme.accent)
+        return isStudying ? Text("Memorize the \(tile)") : Text("Tap the \(tile)")
     }
 
     // MARK: - Board

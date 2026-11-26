@@ -13,16 +13,21 @@ struct FlashCountView: View {
 
     private var puzzle: FlashCountPuzzle { model.puzzle }
 
-    /// Always names the shape to count ("How many stars?").
-    private var headline: String {
+    /// Always shows the shape to count, drawn in its orange ("How many ★?").
+    private var headline: Text {
         if (model.phase == .reveal || model.phase == .finished) && model.outcome == .lost {
-            return "It was \(puzzle.count)"
+            return Text("It was \(puzzle.count)")
         }
-        return "How many \(puzzle.targetKind.plural)?"
+        let shape = Text(Image(systemName: puzzle.targetKind.symbol)).foregroundStyle(Theme.accent)
+        return Text("How many \(shape)?")
+    }
+
+    private var headlineKey: String {
+        (model.phase == .reveal || model.phase == .finished) && model.outcome == .lost ? "answer" : "ask"
     }
 
     var body: some View {
-        MiniGameScaffold(headline: headline) {
+        MiniGameScaffold(headline: headline, key: headlineKey) {
             VStack(spacing: 16) {
                 FlashCountField(model: model)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

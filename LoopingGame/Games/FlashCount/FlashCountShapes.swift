@@ -76,3 +76,17 @@ enum FlashCountPalette {
         return colors[((index % n) + n) % n]
     }
 }
+
+extension FlashCountKind {
+    /// The SF Symbol that draws this shape in the headline.
+    var symbol: String {
+        switch self {
+        case .star: "star.fill"
+        case .circle: "circle.fill"
+        case .square: "square.fill"
+        case .triangle: "triangle.fill"
+        case .heart: "heart.fill"
+        case .diamond: "diamond.fill"
+        }
+    }
+}
