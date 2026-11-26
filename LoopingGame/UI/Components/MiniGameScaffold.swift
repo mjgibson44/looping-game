@@ -30,7 +30,7 @@ struct MiniGameScaffold<Content: View>: View {
             }
             .allowsHitTesting(false)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, MiniGameLayout.sideInset)
         .padding(.bottom, 12)
     }
 
@@ -42,6 +42,11 @@ struct MiniGameScaffold<Content: View>: View {
             .contentTransition(.opacity)
             .animation(.default, value: headline)
     }
+}
+
+enum MiniGameLayout {
+    /// The scaffold's gap at each side of the screen.
+    static let sideInset: CGFloat = 16
 }
 
 private struct MiniGamePlayAreaKey: PreferenceKey {
@@ -58,5 +63,11 @@ extension View {
     /// the topmost part of the cluster the headline belongs to.
     func miniGamePlayArea() -> some View {
         anchorPreference(key: MiniGamePlayAreaKey.self, value: .bounds) { $0 }
+    }
+
+    /// Lets a board reach the sides of the screen, through the scaffold's side gaps. Put it after
+    /// the board's `aspectRatio`, so the board scales up to the full width.
+    func miniGameEdgeToEdge() -> some View {
+        padding(.horizontal, -MiniGameLayout.sideInset)
     }
 }

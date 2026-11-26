@@ -6,7 +6,7 @@ import Foundation
 enum JumperTuning {
     static let viewWidth = 9.0
     /// Canvas shows world y in `-groundDepth ... viewHeight - groundDepth`.
-    static let viewHeight = 4.0
+    static let viewHeight = 5.0
     static let groundDepth = 0.5
 
     /// Player centre x on screen (fixed).

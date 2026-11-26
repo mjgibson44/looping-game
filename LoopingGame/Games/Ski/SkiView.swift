@@ -16,9 +16,11 @@ struct SkiView: View {
         MiniGameScaffold(headline: "Ski through the gates") {
             VStack(spacing: 12) {
                 gatePips
+                // The canvas reaches the screen's sides, while the course keeps its old width inside it.
                 Canvas { context, size in draw(in: &context, size: size) }
+                    .miniGameEdgeToEdge()
                     .aspectRatio(SkiTuning.width / SkiTuning.viewHeight, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                    .clipped()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 SteerSlider(value: model.targetFraction, symbol: "figure.skiing.downhill") { model.steer(toFraction: $0) }
             }
@@ -69,10 +71,11 @@ struct SkiView: View {
     /// every other hazard.
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let tune = SkiTuning.self
-        let s = size.width / CGFloat(tune.width)
+        let inset = MiniGameLayout.sideInset
+        let s = (size.width - 2 * inset) / CGFloat(tune.width)
         let distance = model.distance
         func screen(_ x: Double, _ y: Double) -> CGPoint {
-            CGPoint(x: CGFloat(x) * s, y: CGFloat(tune.lookahead - (y - distance)) * s)
+            CGPoint(x: inset + CGFloat(x) * s, y: CGFloat(tune.lookahead - (y - distance)) * s)
         }
         func isVisible(_ y: Double) -> Bool {
             y > distance - tune.skierFromBottom - 1.5 && y < distance + tune.lookahead + 1.5

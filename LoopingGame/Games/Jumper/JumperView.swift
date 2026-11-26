@@ -14,33 +14,42 @@ struct JumperView: View {
 
     var body: some View {
         MiniGameScaffold(headline: "Don't get hit") {
+            // The bar, the course (straight on the paper, to the screen's sides) and the buttons sit
+            // together in the middle of the screen.
             VStack(spacing: 14) {
+                Spacer(minLength: 0)
                 progressBar
+                    .miniGamePlayArea()
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(JumperTuning.viewWidth / JumperTuning.viewHeight, contentMode: .fit)
-                    .background(Theme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-                Spacer(minLength: 0)
+                    .miniGameEdgeToEdge()
+                    .clipped()
                 HStack(spacing: 12) {
                     PressButton(
                         title: "Duck",
                         systemImage: "arrow.down",
                         tint: Theme.ink,
                         isEnabled: model.outcome == .playing,
+                        fillsHeight: true,
                         onPress: { model.duck() }
                     )
                     PressButton(
                         title: "Jump",
                         systemImage: "arrow.up",
                         isEnabled: model.outcome == .playing,
+                        fillsHeight: true,
                         onPress: { model.jump() }
                     )
                 }
+                .frame(height: Self.buttonHeight)
+                Spacer(minLength: 0)
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
+
+    private static let buttonHeight: CGFloat = 104
 
     /// How far through the level.
     private var progressBar: some View {

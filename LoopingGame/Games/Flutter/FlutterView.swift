@@ -23,7 +23,6 @@ struct FlutterView: View {
                     Canvas { context, size in draw(in: &context, size: size) }
                         .aspectRatio(FlutterTuning.viewWidth / (FlutterTuning.viewHeight + FlutterTuning.groundDepth),
                                      contentMode: .fit)
-                        .background(Theme.surface)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                         .contentShape(Rectangle())
                         // Tapping the board flaps too, on touch-down.

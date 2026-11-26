@@ -23,8 +23,8 @@ struct RoadCrossingView: View {
                     progressBar
                     Canvas { context, size in draw(in: &context, size: size) }
                         .aspectRatio(RoadCrossingTuning.width / shownRows, contentMode: .fit)
-                        .background(Theme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                        .miniGameEdgeToEdge()
+                        .clipped()
                 }
                 .miniGamePlayArea()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
