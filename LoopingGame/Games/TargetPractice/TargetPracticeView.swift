@@ -104,11 +104,6 @@ struct TargetPracticeView: View {
         }
         func screen(_ x: Double, _ y: Double) -> CGPoint { screen(TargetPracticePoint(x: x, y: y)) }
 
-        // Ground.
-        let groundDepth = 0.16 * s
-        context.fill(Path(CGRect(x: 0, y: size.height - groundDepth, width: size.width, height: groundDepth)),
-                     with: .color(Theme.surfaceStrong))
-
         // Target on a post: a tall board with the bullseye strip across its middle.
         let puzzle = model.puzzle
         var post = Path()

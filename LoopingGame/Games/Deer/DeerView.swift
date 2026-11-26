@@ -114,13 +114,6 @@ struct DeerView: View {
             drawDeer(in: &context, at: point(model.deerX, model.deerZ), scale: focal / CGFloat(model.deerZ))
         }
 
-        // The car's bonnet along the bottom edge.
-        let bonnetTop = size.height * 0.9
-        let bonnet = Path(roundedRect: CGRect(x: -size.width * 0.1, y: bonnetTop,
-                                              width: size.width * 1.2, height: size.height * 0.3),
-                          cornerRadius: size.width * 0.25)
-        context.fill(bonnet, with: .color(Theme.accent))
-
         if model.hit {
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.failure.opacity(0.3)))
         }

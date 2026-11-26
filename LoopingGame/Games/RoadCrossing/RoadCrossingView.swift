@@ -109,19 +109,10 @@ struct RoadCrossingView: View {
         let margin = (size.height - CGFloat(shown) * s) / 2
         func rowTop(_ row: Double) -> CGFloat { size.height - margin - CGFloat(row - bottom + 1) * s }
 
-        // No ground drawn: every row is the paper. A solid line marks each edge of a road, where a
-        // safe row meets a traffic lane (the flag marks the goal).
-        var edges = Path()
-        for index in 0..<(rows - 1) where puzzle.lanes[index].isSafe != puzzle.lanes[index + 1].isSafe {
-            let y = rowTop(Double(index))
-            edges.move(to: CGPoint(x: 0, y: y))
-            edges.addLine(to: CGPoint(x: size.width, y: y))
-        }
-        context.stroke(edges, with: .color(Theme.mutedInk.opacity(0.6)), lineWidth: line)
-
-        // Dashed line between neighbouring traffic lanes.
+        // No ground drawn: every row is the paper. A dashed line runs along each side of every
+        // traffic lane (the flag marks the goal).
         var dashes = Path()
-        for index in 0..<(rows - 1) where !puzzle.lanes[index].isSafe && !puzzle.lanes[index + 1].isSafe {
+        for index in 0..<(rows - 1) where !puzzle.lanes[index].isSafe || !puzzle.lanes[index + 1].isSafe {
             let y = rowTop(Double(index))
             dashes.move(to: CGPoint(x: 0, y: y))
             dashes.addLine(to: CGPoint(x: size.width, y: y))
