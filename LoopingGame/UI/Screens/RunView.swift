@@ -258,7 +258,7 @@ struct ResultCard: View {
         HStack(spacing: 10) {
             ForEach(0..<maxLives, id: \.self) { index in
                 Image(systemName: index < lives ? "heart.fill" : "heart")
-                    .foregroundStyle(index < lives ? Theme.failure : Theme.mutedInk.opacity(0.5))
+                    .foregroundStyle(index < lives ? Theme.ink : Theme.mutedInk.opacity(0.5))
             }
         }
         .font(.system(size: 34, weight: .bold))

@@ -124,6 +124,8 @@ struct RootView: View {
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
         .background(AppBackground())
+        // A game owns the whole screen: no clock or battery across the top.
+        .statusBarHidden()
         .onAppear {
             Sound.prepare()
             GameCenter.shared.authenticate()
