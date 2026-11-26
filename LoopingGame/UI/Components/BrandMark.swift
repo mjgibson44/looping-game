@@ -53,8 +53,8 @@ struct BrandMark: View {
     private static let lead = 0.3, flight = 0.4, settle = 0.6
     private static let impact = lead + flight
 
-    /// The result card's entrance runs faster: the fists meet about 0.3s in and settle by 0.65s.
-    private var speed: Double { replays ? 1.6 : 1 }
+    /// The result card's entrance runs much faster: the fists meet about 0.15s in and settle by 0.35s.
+    private var speed: Double { replays ? 2.8 : 1 }
 
     init(animatesEntrance: Bool = false, thumbsDown: Bool = false, replays: Bool = false) {
         self.animatesEntrance = animatesEntrance
@@ -85,7 +85,7 @@ struct BrandMark: View {
             if entrance == .waiting {
                 if replays {
                     // Skip most of the wait before the hands set off: the card is only up for a moment.
-                    entrance = .running(since: .now.addingTimeInterval(-(Self.lead - 0.05) / speed))
+                    entrance = .running(since: .now.addingTimeInterval(-Self.lead / speed))
                 } else {
                     Self.hasPlayedEntrance = true
                     entrance = .running(since: .now)

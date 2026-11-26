@@ -214,10 +214,6 @@ struct ResultCard: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 120)
                 .allowsHitTesting(false)
-            Text(result == .success ? "TWO THUMBS UP" : "TWO THUMBS DOWN")
-                .font(.system(size: 22, weight: .black, design: .rounded))
-                .foregroundStyle(result == .success ? Theme.highlight : Theme.failure)
-                .scaleEffect(appeared ? 1 : 0.6)
             if let lives {
                 if result == .failure {
                     Text("−1 life")
