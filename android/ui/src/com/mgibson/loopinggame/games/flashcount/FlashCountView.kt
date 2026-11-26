@@ -76,13 +76,12 @@ fun FlashCountView(ctx: MiniGameContext) {
         }
     }
 
-    // Name the kind only when there's something else to ignore.
-    val named = if (puzzle.hasDistractors) " ${puzzle.targetKind.plural}" else ""
-    val headline = when (model.phase) {
-        FlashCountModel.Phase.LEAD_IN, FlashCountModel.Phase.SHOWING -> if (puzzle.hasDistractors) "Count the$named" else "Count them"
-        FlashCountModel.Phase.INPUT -> "How many$named?"
-        FlashCountModel.Phase.REVEAL, FlashCountModel.Phase.FINISHED ->
-            if (model.outcome == FlashCountModel.Outcome.LOST) "It was ${puzzle.count}" else "How many$named?"
+    // Always names the shape to count ("How many stars?").
+    val finished = model.phase == FlashCountModel.Phase.REVEAL || model.phase == FlashCountModel.Phase.FINISHED
+    val headline = if (finished && model.outcome == FlashCountModel.Outcome.LOST) {
+        "It was ${puzzle.count}"
+    } else {
+        "How many ${puzzle.targetKind.plural}?"
     }
 
     MiniGameScaffold(headline) {
@@ -177,7 +176,7 @@ private fun DrawScope.drawField(model: FlashCountModel, measurer: TextMeasurer) 
 private fun DrawScope.drawCountdown(model: FlashCountModel, scale: Float) {
     val puzzle = model.puzzle
     val center = Offset(size.width / 2, size.height / 2)
-    drawShape(puzzle.targetKind, puzzle.targetColor ?: FlashCountPalette.NEUTRAL_INDEX, center, 0.085f * scale, 0.0, 1.0)
+    drawShape(puzzle.targetKind, FlashCountPuzzle.TARGET_COLOR, center, 0.085f * scale, 0.0, 1.0)
 
     val beats = FlashCountModel.COUNTDOWN_BEATS
     val dotRadius = max(3 * density, 0.013f * scale)

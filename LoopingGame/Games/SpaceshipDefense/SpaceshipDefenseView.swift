@@ -18,8 +18,11 @@ struct SpaceshipDefenseView: View {
                 VStack(spacing: 14) {
                     pips
                         .miniGamePlayArea()
+                    // Straight on the paper, out to the screen's sides.
                     Canvas { context, size in draw(in: &context, size: size) }
                         .aspectRatio(1, contentMode: .fit)
+                        .clipped()
+                        .miniGameEdgeToEdge()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 SpaceshipTurnSlider(aim: model.aim) { model.turn(by: $0) }
@@ -70,10 +73,7 @@ struct SpaceshipDefenseView: View {
         }
         let line = max(1.5, scale * 0.008)
 
-        // The play area is the disc the asteroids cross; they slide in from beyond its edge.
-        let field = disc(center, scale)
-        context.fill(field, with: .color(Theme.surface))
-        context.clip(to: field)
+        // No field drawn: the asteroids slide in from the sides of the screen.
 
         // Aim guide out to the bullet range.
         let heading = model.heading

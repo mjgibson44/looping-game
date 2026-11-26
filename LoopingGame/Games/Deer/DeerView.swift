@@ -23,7 +23,9 @@ struct DeerView: View {
             VStack(spacing: 12) {
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(1.05, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                    // No card: the sky is the paper, and the scene runs out to the screen's sides.
+                    .clipped()
+                    .miniGameEdgeToEdge()
                     .miniGamePlayArea()
                     .frame(maxWidth: .infinity)
                     // The road takes what it needs first; the button fills the rest.
@@ -79,7 +81,6 @@ struct DeerView: View {
         // The nearest ground in view, at the bottom edge.
         let nearZ = Double(focal) * Self.eyeHeight / Double(size.height - horizon)
 
-        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.surface))
         context.fill(Path(CGRect(x: 0, y: horizon, width: size.width, height: size.height - horizon)), with: .color(Self.grass))
 
         var road = Path()
@@ -112,13 +113,6 @@ struct DeerView: View {
         if model.deerVisible, !model.deerCleared {
             drawDeer(in: &context, at: point(model.deerX, model.deerZ), scale: focal / CGFloat(model.deerZ))
         }
-
-        // The car's bonnet along the bottom edge.
-        let bonnetTop = size.height * 0.9
-        let bonnet = Path(roundedRect: CGRect(x: -size.width * 0.1, y: bonnetTop,
-                                              width: size.width * 1.2, height: size.height * 0.3),
-                          cornerRadius: size.width * 0.25)
-        context.fill(bonnet, with: .color(Theme.accent))
 
         if model.hit {
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.failure.opacity(0.3)))

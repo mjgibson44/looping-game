@@ -19,8 +19,10 @@ struct IslandGolfView: View {
         MiniGameScaffold(headline: "Hit the green") {
             VStack(spacing: 12) {
                 info
+                // The water runs out to the screen's sides.
                 Canvas { context, size in draw(in: &context, size: size) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .miniGameEdgeToEdge()
                 IslandGolfMeter(model: model)
                     .frame(height: 40)
                 controls
@@ -82,9 +84,9 @@ struct IslandGolfView: View {
 
     // MARK: Drawing
 
-    /// Water is a deep warm grey; land is the white card colour, so the island stands out and the hole is paper and ink.
-    private static let water = Theme.mutedInk.opacity(0.45)
-    private static let land = Theme.surface
+    /// No water drawn: the paper is the water, and land is the strong surface with an ink edge on the
+    /// green, so the islands stand out in both modes.
+    private static let land = Theme.surfaceStrong
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let puzzle = model.puzzle
@@ -101,11 +103,7 @@ struct IslandGolfView: View {
         }
         let line: CGFloat = 1.5
 
-        // Play area, filled with flat water.
-        let field = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.cornerRadius)
-        context.clip(to: field)
-        context.fill(field, with: .color(Theme.surface))
-        context.fill(field, with: .color(Self.water))
+        context.clip(to: Path(CGRect(origin: .zero, size: size)))
 
         // Tee: a small island with the tee box on it.
         let tee = point(.init(x: 0, y: 0))

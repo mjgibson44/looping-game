@@ -18,25 +18,25 @@ struct GridMemoryView: View {
     private var spacingFraction: CGFloat { size <= 4 ? 0.028 : 0.024 }
 
     var body: some View {
-        MiniGameScaffold(headline: headline) {
-            VStack(spacing: 16) {
-                GeometryReader { proxy in
-                    // The study bar sits on top of the board, and the headline right above both.
-                    let barGap: CGFloat = 16
-                    let side = max(0, min(proxy.size.width, proxy.size.height - 6 - barGap))
-                    VStack(spacing: barGap) {
-                        studyBar
-                            .frame(width: side)
-                            .miniGamePlayArea()
-                        board(side: side)
-                            .frame(width: side, height: side)
+        MiniGameScaffold(headline: headline, key: isStudying ? "study" : "recall") {
+            GeometryReader { proxy in
+                // The study bar sits on top of the board, and the headline right above both. The bar,
+                // the tiles and the button below all line up along the same sides.
+                let gap: CGFloat = 16
+                let side = max(0, min(proxy.size.width, proxy.size.height - 6 - Self.controlsHeight - gap * 2))
+                VStack(spacing: gap) {
+                    studyBar
+                        .frame(width: side)
+                        .miniGamePlayArea()
+                    board(side: side)
+                        .frame(width: side, height: side)
+                    ZStack {
+                        progressPips
+                        startButton
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .frame(width: side, height: Self.controlsHeight)
                 }
-                ZStack {
-                    progressPips
-                    startButton
-                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
         .gameLoop(running: isStudying) { dt in model.step(dt: dt) }
@@ -47,15 +47,19 @@ struct GridMemoryView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: model.found.count)
     }
 
-    private var headline: String {
-        if model.hasDecoys { return isStudying ? "Memorize the orange ones" : "Tap the orange ones" }
-        return isStudying ? "Memorize the tiles" : "Tap them all"
+    /// Shows the tile to look for, drawn in its orange ("Memorize the ■").
+    private var headline: Text {
+        let tile = Text(Image(systemName: "square.fill")).foregroundStyle(Theme.accent)
+        return isStudying ? Text("Memorize the \(tile)") : Text("Tap the \(tile)")
     }
 
     // MARK: - Board
 
+    private static let controlsHeight: CGFloat = 40
+
     private func board(side: CGFloat) -> some View {
-        let padding = side * 0.035
+        // No margin round the tiles, so they line up with the bar and the button.
+        let padding: CGFloat = 0
         let inner = side - padding * 2
         let spacing = inner * spacingFraction
         let tile = (inner - spacing * CGFloat(size - 1)) / CGFloat(size)
@@ -165,8 +169,8 @@ struct GridMemoryView: View {
 
 /// A flat tile. Empty while hidden, accent while lit or found (with a tick once found), green when
 /// the board is cleared, red with a cross when tapped wrongly, and a faint accent when missed.
-/// A decoy is a warning-coloured circle: a different colour, brightness and shape from the lit
-/// tiles, so it reads apart from them with any colour vision.
+/// A decoy is an ink circle (black by day, white at night): a different colour, brightness and
+/// shape from the orange lit tiles, so it reads apart from them with any colour vision.
 private struct GridMemoryTile: View {
     let state: GridMemoryModel.TileState
     let celebrating: Bool
@@ -176,7 +180,7 @@ private struct GridMemoryTile: View {
         switch state {
         case .hidden: Theme.surfaceStrong
         case .lit: Theme.accent
-        case .decoy: Theme.warning
+        case .decoy: Theme.ink
         case .found: celebrating ? Theme.success : Theme.accent
         case .wrong: Theme.failure
         case .missed: Theme.accent.opacity(0.3)

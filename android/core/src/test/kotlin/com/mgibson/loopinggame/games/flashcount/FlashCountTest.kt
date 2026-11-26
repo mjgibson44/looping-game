@@ -13,8 +13,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FlashCountTest {
@@ -47,11 +45,6 @@ class FlashCountTest {
         assertEquals(listOf(0..0, 0..0, 3..5, 4..6, 5..7, 6..8), rows.map { it.distractors })
         assertEquals(listOf(0, 0, 2, 3, 3, 4), rows.map { it.distractorKinds })
         assertEquals(listOf(1.3, 1.0, 0.9, 0.8, 0.75, 0.7), rows.map { it.flashDuration })
-        val reserved = FlashCountGenerator.ColorRule.TARGET_COLOR_RESERVED
-        assertEquals(
-            listOf(FlashCountGenerator.ColorRule.MIXED, FlashCountGenerator.ColorRule.MIXED, reserved, reserved, reserved, reserved),
-            rows.map { it.colorRule },
-        )
         for (row in rows) {
             assertTrue(row.radius.start >= 0.05) // about 17pt on an iPhone SE
             assertTrue(row.distractorKinds < FlashCountKind.entries.size)
@@ -97,20 +90,9 @@ class FlashCountTest {
                     }
                 }
 
-                when (params.colorRule) {
-                    FlashCountGenerator.ColorRule.MIXED -> assertNull(p.targetColor)
-                    FlashCountGenerator.ColorRule.TARGET_COLOR_RESERVED -> {
-                        val targetColor = assertNotNull(p.targetColor)
-                        assertTrue(targets.all { it.color == targetColor })
-                        assertTrue(distractors.all { it.color != targetColor }, "seed $seed")
-                        // Nor a neighbouring hue (the palette runs round the colour wheel).
-                        val n = FlashCountPuzzle.COLOR_COUNT
-                        assertTrue(distractors.all { d ->
-                            val gap = abs(d.color - targetColor)
-                            min(gap, n - gap) >= 2
-                        }, "seed $seed")
-                    }
-                }
+                // Targets are always orange and distractors always ink.
+                assertTrue(targets.all { it.color == FlashCountPuzzle.TARGET_COLOR })
+                assertTrue(distractors.all { it.color == FlashCountPuzzle.DISTRACTOR_COLOR }, "seed $seed")
             }
         }
     }
@@ -137,14 +119,11 @@ class FlashCountTest {
 
     @Test fun varietyAcrossSeeds() {
         val targetKinds = mutableSetOf<FlashCountKind>()
-        var sawMixedColours = false
         for (seed in 0L until 300) {
             val easy = puzzle(seed, Tier.ONE.difficulty)
             targetKinds.add(easy.targetKind)
-            if (easy.items.map { it.color }.toSet().size > 1) sawMixedColours = true
         }
         assertEquals(FlashCountKind.entries.toSet(), targetKinds)
-        assertTrue(sawMixedColours)
     }
 
     @Test fun gridFallbackFitsTheLargestRound() {
@@ -170,7 +149,7 @@ class FlashCountTest {
                 0.08 + (i % 8) * 0.12, 0.1 + (i / 8) * 0.2, 0.04, 0.0,
             )
         }
-        return FlashCountModel(FlashCountPuzzle(items, FlashCountKind.STAR, null, flash))
+        return FlashCountModel(FlashCountPuzzle(items, FlashCountKind.STAR, flash))
     }
 
     /** Steps until the phase changes; returns the time that took. */

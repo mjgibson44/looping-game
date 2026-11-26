@@ -87,16 +87,17 @@ struct SpotDifferenceView: View {
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    /// The combo to find, on its own flat card.
+    /// The combo to find, on the same tile as the grid's combos.
     private var targetCard: some View {
         SpotDifferenceRings(combo: model.puzzle.target)
-            .frame(width: 64, height: 64)
+            .padding(80 * 0.08)
             .frame(width: 80, height: 80)
-            .padding(.horizontal, 24)
-            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
+            .background(RoundedRectangle(cornerRadius: Self.tileCorner, style: .continuous).fill(Theme.surfaceStrong))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Target")
     }
+
+    private static let tileCorner: CGFloat = 7
 
     private func cellView(_ index: Int, size: CGFloat) -> some View {
         let isTapped = model.tappedIndex == index
@@ -106,7 +107,7 @@ struct SpotDifferenceView: View {
         return SpotDifferenceRings(combo: model.puzzle.cells[index])
             .padding(size * 0.08)
             .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(fill))
+            .background(RoundedRectangle(cornerRadius: Self.tileCorner, style: .continuous).fill(fill))
             .contentShape(Rectangle())
             .onTapGesture {
                 Haptics.tap()

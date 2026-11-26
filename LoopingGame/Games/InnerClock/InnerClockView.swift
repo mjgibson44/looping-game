@@ -30,7 +30,6 @@ struct InnerClockView: View {
                 card
                     .frame(maxWidth: .infinity)
                     .frame(height: 240)
-                    .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
                     .miniGamePlayArea()
                     .layoutPriority(1)
                 PressButton(

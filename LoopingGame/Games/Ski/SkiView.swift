@@ -16,10 +16,12 @@ struct SkiView: View {
         MiniGameScaffold(headline: "Ski through the gates") {
             VStack(spacing: 12) {
                 gatePips
+                // The canvas fills the screen out to the sides; the course keeps its proportions in the
+                // middle of it.
                 Canvas { context, size in draw(in: &context, size: size) }
-                    .aspectRatio(SkiTuning.width / SkiTuning.viewHeight, contentMode: .fit)
-                    .background(Theme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .miniGameEdgeToEdge()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 SteerSlider(value: model.targetFraction, symbol: "figure.skiing.downhill") { model.steer(toFraction: $0) }
             }
@@ -66,15 +68,18 @@ struct SkiView: View {
 
     // MARK: Drawing
 
-    /// Snow is the plain play surface; trees and rocks are ink, like every other hazard.
-    private static let snow = Theme.surface
-
+    /// Snow is the screen's own paper, with no card behind the course; trees and rocks are ink, like
+    /// every other hazard.
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let tune = SkiTuning.self
-        let s = size.width / CGFloat(tune.width)
+        // The course is `width × viewHeight` units, as large as fits inside the side gaps, centred.
+        let s = min((size.width - 2 * MiniGameLayout.sideInset) / CGFloat(tune.width),
+                    size.height / CGFloat(tune.viewHeight))
+        let left = (size.width - CGFloat(tune.width) * s) / 2
+        let top = (size.height - CGFloat(tune.viewHeight) * s) / 2
         let distance = model.distance
         func screen(_ x: Double, _ y: Double) -> CGPoint {
-            CGPoint(x: CGFloat(x) * s, y: CGFloat(tune.lookahead - (y - distance)) * s)
+            CGPoint(x: left + CGFloat(x) * s, y: top + CGFloat(tune.lookahead - (y - distance)) * s)
         }
         func isVisible(_ y: Double) -> Bool {
             y > distance - tune.skierFromBottom - 1.5 && y < distance + tune.lookahead + 1.5
@@ -83,9 +88,6 @@ struct SkiView: View {
             Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
         }
 
-        // Snow: flat, with nothing drawn on it but the course.
-        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Self.snow))
-
         // Finish line.
         let finishY = screen(0, model.puzzle.finishY).y
         var finish = Path()
@@ -93,10 +95,10 @@ struct SkiView: View {
         finish.addLine(to: CGPoint(x: size.width, y: finishY))
         context.stroke(finish, with: .color(Theme.success), style: StrokeStyle(lineWidth: max(1.5, 0.04 * s), dash: [8, 6]))
 
-        // Gates: two poles joined by a faint line. Passed gates fade; a missed gate turns red.
+        // Gates: two orange poles joined by a faint line. Passed gates fade; a missed gate turns red.
         for (index, gate) in model.puzzle.gates.enumerated() where isVisible(gate.y) {
             let missed = model.missedGate == index
-            let color = missed ? Theme.failure : Theme.success
+            let color = missed ? Theme.failure : Theme.accent
             let opacity = index < model.nextGate ? 0.35 : 1
             let left = screen(gate.leftPole, gate.y)
             let right = screen(gate.rightPole, gate.y)

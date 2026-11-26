@@ -17,7 +17,6 @@ struct TargetPracticeView: View {
             VStack(spacing: 14) {
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(TargetPracticeTuning.fieldWidth / TargetPracticeTuning.fieldHeight, contentMode: .fit)
-                    .background(Theme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                     // The field takes what it needs first; the button fills the rest.
                     .layoutPriority(1)
@@ -104,11 +103,6 @@ struct TargetPracticeView: View {
             CGPoint(x: CGFloat(p.x) * s, y: size.height - CGFloat(p.y) * s)
         }
         func screen(_ x: Double, _ y: Double) -> CGPoint { screen(TargetPracticePoint(x: x, y: y)) }
-
-        // Ground.
-        let groundDepth = 0.16 * s
-        context.fill(Path(CGRect(x: 0, y: size.height - groundDepth, width: size.width, height: groundDepth)),
-                     with: .color(Theme.surfaceStrong))
 
         // Target on a post: a tall board with the bullseye strip across its middle.
         let puzzle = model.puzzle

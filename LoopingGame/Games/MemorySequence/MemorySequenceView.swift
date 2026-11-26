@@ -76,8 +76,6 @@ struct MemorySequenceView: View {
     /// The sequence while studying, then a hidden-eye symbol.
     private var sequencePanel: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .fill(Theme.surface)
             if isShowing {
                 HStack(spacing: 0) {
                     ForEach(Array(model.puzzle.tokens.enumerated()), id: \.offset) { _, token in

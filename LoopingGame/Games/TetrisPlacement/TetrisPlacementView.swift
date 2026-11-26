@@ -37,10 +37,12 @@ struct TetrisPlacementView: View {
                         }
                     }
                     .frame(width: proxy.size.width)
+                    // As wide as the board and queue above it.
                     PressButton(title: "Drop", isEnabled: model.outcome == .playing && model.phase == .aiming,
                                 fillsHeight: true) {
                         model.drop()
                     }
+                    .frame(width: cell * (CGFloat(TetrisPuzzle.width) + Self.queueColumns) + Self.queueSpacing)
                 }
             }
         }
@@ -82,10 +84,8 @@ struct TetrisPlacementView: View {
         }
         func block(_ r: CGRect) -> Path { Path(roundedRect: r, cornerRadius: r.width * 0.18) }
 
-        // Well (playable rows only); the spawn zone stays open.
+        // No well drawn: the blocks sit straight on the paper, below the danger line.
         let wellTop = CGFloat(height - TetrisPuzzle.dangerRow) * cell
-        let wellRect = CGRect(x: 0, y: wellTop, width: size.width, height: size.height - wellTop)
-        context.fill(Path(roundedRect: wellRect, cornerRadius: 6), with: .color(Theme.surface))
 
         // Locked blocks.
         var locked = Path()
@@ -142,7 +142,6 @@ struct TetrisPlacementView: View {
         }
         .padding(.top, cell * 0.3)
         .frame(maxWidth: .infinity)
-        .card(cornerRadius: 10)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 

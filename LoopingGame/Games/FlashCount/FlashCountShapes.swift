@@ -67,14 +67,26 @@ enum FlashCountShapes {
 
 enum FlashCountPalette {
     /// One flat colour per colour index (`FlashCountPuzzle.colorCount` of them): ink (black by day,
-    /// white at night) and the brand vermillion, far apart in brightness in both modes.
+    /// white at night) for distractors and the brand vermillion for targets, far apart in brightness
+    /// in both modes.
     static let colors: [Color] = [Theme.ink, Theme.accent]
-
-    /// Colour index used for the countdown glyph when targets come in mixed colours.
-    static let neutralIndex = 0
 
     static func color(_ index: Int) -> Color {
         let n = colors.count
         return colors[((index % n) + n) % n]
+    }
+}
+
+extension FlashCountKind {
+    /// The SF Symbol that draws this shape in the headline.
+    var symbol: String {
+        switch self {
+        case .star: "star.fill"
+        case .circle: "circle.fill"
+        case .square: "square.fill"
+        case .triangle: "triangle.fill"
+        case .heart: "heart.fill"
+        case .diamond: "diamond.fill"
+        }
     }
 }

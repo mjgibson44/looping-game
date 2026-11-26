@@ -79,7 +79,6 @@ struct PianoView: View {
         }
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
     }
 
     /// Listening: the pip for the sounding note lights up, and played ones dim. Playing back: each
@@ -140,7 +139,6 @@ private struct PianoKeyboard: View {
                 .frame(height: Self.laneHeight)
             keys
                 .padding(Self.inset)
-                .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
         }
     }
 

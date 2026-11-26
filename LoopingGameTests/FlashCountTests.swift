@@ -41,10 +41,6 @@ struct FlashCountTests {
         #expect(rows.map(\.distractors) == [0...0, 0...0, 3...5, 4...6, 5...7, 6...8])
         #expect(rows.map(\.distractorKinds) == [0, 0, 2, 3, 3, 4])
         #expect(rows.map(\.flashDuration) == [1.3, 1.0, 0.9, 0.8, 0.75, 0.7])
-        let rules: [FlashCountGenerator.ColorRule] = [
-            .mixed, .mixed, .targetColorReserved, .targetColorReserved, .targetColorReserved, .targetColorReserved,
-        ]
-        #expect(rows.map(\.colorRule) == rules)
         for row in rows {
             #expect(row.radius.lowerBound >= 0.05)  // about 17pt on an iPhone SE
             #expect(row.distractorKinds < FlashCountKind.allCases.count)
@@ -90,14 +86,9 @@ struct FlashCountTests {
             }
             #expect(clear, "seed \(seed) difficulty \(difficulty)")
 
-            switch params.colorRule {
-            case .mixed:
-                #expect(p.targetColor == nil)
-            case .targetColorReserved:
-                #expect(p.targetColor != nil)
-                #expect(targets.allSatisfy { $0.color == p.targetColor })
-                #expect(distractors.allSatisfy { $0.color != p.targetColor }, "seed \(seed)")
-            }
+            // Targets are always orange and distractors always ink.
+            #expect(targets.allSatisfy { $0.color == FlashCountPuzzle.targetColor })
+            #expect(distractors.allSatisfy { $0.color == FlashCountPuzzle.distractorColor }, "seed \(seed)")
         }
     }
 
@@ -122,14 +113,11 @@ struct FlashCountTests {
 
     @Test func varietyAcrossSeeds() {
         var targetKinds = Set<FlashCountKind>()
-        var sawMixedColours = false
         for seed in UInt64(0)..<300 {
             let easy = puzzle(seed: seed, difficulty: Tier.one.difficulty)
             targetKinds.insert(easy.targetKind)
-            if Set(easy.items.map(\.color)).count > 1 { sawMixedColours = true }
         }
         #expect(targetKinds == Set(FlashCountKind.allCases))
-        #expect(sawMixedColours)
     }
 
     @Test(arguments: difficulties)
@@ -161,7 +149,7 @@ struct FlashCountTests {
                 radius: 0.04, rotation: 0
             ))
         }
-        let puzzle = FlashCountPuzzle(items: items, targetKind: .star, targetColor: nil, flashDuration: flash)
+        let puzzle = FlashCountPuzzle(items: items, targetKind: .star, flashDuration: flash)
         return FlashCountModel(puzzle: puzzle)
     }
 

@@ -85,11 +85,7 @@ fun GridMemoryView(ctx: MiniGameContext) {
         ctx.finish(if (outcome == Outcome.WON) MiniGameResult.SUCCESS else MiniGameResult.FAILURE)
     }
 
-    val headline = if (model.hasDecoys) {
-        if (isStudying) "Memorize the blue ones" else "Tap the blue ones"
-    } else {
-        if (isStudying) "Memorize the tiles" else "Tap them all"
-    }
+    val headline = if (isStudying) "Memorize the orange squares" else "Tap the orange squares"
 
     MiniGameScaffold(headline) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -171,16 +167,16 @@ private fun Board(game: ModelState<GridMemoryModel>, side: Dp, onTap: (Int) -> U
 
 /**
  * A flat tile. Empty while hidden, accent while lit or found (with a tick once found), green when the
- * board is cleared, red with a cross when tapped wrongly, and a faint accent when missed. A decoy is a
- * warning-coloured circle: a different colour, brightness and shape from the lit tiles, so it reads
- * apart from them with any colour vision.
+ * board is cleared, red with a cross when tapped wrongly, and a faint accent when missed. A decoy is an
+ * ink circle (black by day, white at night): a different colour, brightness and shape from the
+ * orange lit tiles, so it reads apart from them with any colour vision.
  */
 @Composable
 private fun Tile(state: TileState, celebrating: Boolean, side: Dp) {
     val target = when (state) {
         TileState.HIDDEN -> Theme.surfaceStrong
         TileState.LIT -> Theme.accent
-        TileState.DECOY -> Theme.warning
+        TileState.DECOY -> Theme.ink
         TileState.FOUND -> if (celebrating) Theme.success else Theme.accent
         TileState.WRONG -> Theme.failure
         TileState.MISSED -> Theme.accent.copy(alpha = 0.3f)

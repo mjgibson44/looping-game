@@ -42,9 +42,11 @@ struct StackerView: View {
                         if showsHint { perfectHint }
                     }
                     .frame(width: proxy.size.width)
+                    // As wide as the grid above it.
                     PressButton(title: "Drop", isEnabled: model.outcome == .playing, fillsHeight: true) {
                         drop()
                     }
+                    .frame(width: cell * CGFloat(StackerPuzzle.columns))
                 }
             }
         }

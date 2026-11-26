@@ -63,7 +63,8 @@ Minimal and flat. A game shows only what you need to play it, drawn with a few f
 - **Flat fills only.** No gradients, shadows, blur, glow, glossy highlights, bevels or textures (stripes, tufts, grit, stars, clouds, crowds, wood grain). No decoration scattered for atmosphere.
 - **Dark mode:** every game must read as clearly in dark mode as in light mode. Check both (`xcrun simctl ui <UDID> appearance dark`). A custom scene colour (snow, water, grass) must be a dynamic `UIColor { traits in ... }` and the things drawn on it must keep the same contrast against it in both modes.
 - **Theme colours only.** No `Color(red:green:blue:)` palettes. Use the roles below so every game reads the same way. Light and dark mode come for free because the Theme colours adapt. The palette is warm paper (`Theme.background`), white cards, near-black ink and the brand vermillion as the accent, not iOS system colours; Android's `Theme.kt` holds the same values.
-  - `Theme.surface`: the play area. A rounded rect (`Theme.cornerRadius`) with no border and no shadow.
+  - **No background cards.** A game sits straight on the paper (`Theme.background`), with no white card behind the board, panel or numbers. Everything lines up along the scaffold's 16pt side padding; a game with animation (a scrolling course, a scene) may run out to the screen's sides with `.miniGameEdgeToEdge()` (after its `aspectRatio`, if any). A single main button is as wide as the board above it.
+  - `Theme.surface`: white. Only for small details drawn on top of something else (a car window), never as a card behind a game.
   - `Theme.surfaceStrong`: secondary areas inside the play area (a road, a wall, a lane, empty cells, water).
   - `Theme.accent`: the brand vermillion. The thing you control (the player, your cursor, your ball, your selection) and the controls you press.
   - `Theme.ink`: obstacles and hazards, and neutral objects you must read (shapes to count, numbers).
@@ -74,7 +75,7 @@ Minimal and flat. A game shows only what you need to play it, drawn with a few f
   - `Theme.highlight`: the brand vermillion (the logo's cuffs and sparks, the run's time bar, the player's best score). Menus only; inside a game use `Theme.warning`, so a highlight is never mistaken for `Theme.failure`.
   - Opacity variants of these are fine. A game that needs several distinct colours to play (Piano keys, Picture Select, Sandwich) may use plain SwiftUI system colours (`.red`, `.blue`, …) as flat fills.
   - When colour is the puzzle, it must work for colour-blind players: no red/green pairs, and each colour at its own brightness. Spot the Match uses ink plus four Okabe–Ito colours (yellow, sky blue, vermillion, deep blue); reuse that set.
-  - Scenes stay in the Theme palette too: Island Golf's water is muted ink round white islands, Slalom's snow is the plain surface with ink pines, Oh Deer's verge is `surfaceStrong`.
+  - Scenes stay in the Theme palette too: Island Golf's water is the paper round `surfaceStrong` islands, Slalom's snow is the paper with ink pines, Oh Deer's verge is `surfaceStrong`.
 - **Shapes:** circles, rounded rects, capsules, straight lines and simple polygons. An object is one shape, plus at most one small detail when you need it to read direction or state. A car is a rounded rect. A target is concentric circles.
 - **People** should read as people: a side-on stick figure (round head, line limbs, as in Jumper), or from above a head, shoulders and arms (Baseball's batter, Slalom's skier on two skis). Draw them in `Theme.accent`, inside the model's hitbox.
 - **Strokes:** one hairline weight (about 1.5pt, or `max(1.5, s * 0.04)` in a scaled canvas) for outlines and guides. Prefer fills over outlines.

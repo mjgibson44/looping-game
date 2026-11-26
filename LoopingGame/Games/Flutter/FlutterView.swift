@@ -23,8 +23,9 @@ struct FlutterView: View {
                     Canvas { context, size in draw(in: &context, size: size) }
                         .aspectRatio(FlutterTuning.viewWidth / (FlutterTuning.viewHeight + FlutterTuning.groundDepth),
                                      contentMode: .fit)
-                        .background(Theme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                        // Out to the screen's sides.
+                        .clipped()
+                        .miniGameEdgeToEdge()
                         .contentShape(Rectangle())
                         // Tapping the board flaps too, on touch-down.
                         .gesture(
@@ -136,9 +137,7 @@ struct FlutterView: View {
             }
         }
 
-        // Ground below the floor.
-        context.fill(Path(CGRect(x: 0, y: floorY, width: size.width, height: size.height - floorY)),
-                     with: .color(Theme.surfaceStrong))
+        // No ground drawn: the floor pipes stand on the paper.
 
         // The bonus diamond, tucked against a pipe's lip.
         if !model.bonusEarned, let bonus = model.puzzle.bonusPosition(at: time), bonus.x - scroll < t.viewWidth + 0.5 {

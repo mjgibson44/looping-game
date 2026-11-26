@@ -5,8 +5,9 @@ import Foundation
 /// (which can build up during a round).
 enum JumperTuning {
     static let viewWidth = 9.0
-    /// Canvas shows world y in `-groundDepth ... viewHeight - groundDepth`.
-    static let viewHeight = 4.0
+    /// The least world height the canvas shows (`-groundDepth ... viewHeight - groundDepth`); a taller
+    /// canvas shows more sky.
+    static let viewHeight = 5.0
     static let groundDepth = 0.5
 
     /// Player centre x on screen (fixed).

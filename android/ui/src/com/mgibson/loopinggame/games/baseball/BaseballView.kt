@@ -187,10 +187,14 @@ private fun DrawScope.drawField(model: BaseballModel, bonuses: Boolean, measurer
     if (bonuses) {
         val cone = BaseballModel.MIDDLE_CONE_ANGLE
         val middle = Path().apply {
+            // A slice of the fair wedge: its top follows the fence's arc.
             moveTo(home.x, home.y)
-            for (angle in listOf(-PI / 2 - cone, -PI / 2 + cone)) {
+            var angle = -PI / 2 - cone
+            while (angle < -PI / 2 + cone) {
                 lineTo(home.x + cos(angle).toFloat() * fence, home.y + sin(angle).toFloat() * fence)
+                angle += PI / 180
             }
+            lineTo(home.x + cos(-PI / 2 + cone).toFloat() * fence, home.y + sin(-PI / 2 + cone).toFloat() * fence)
             close()
         }
         drawPath(middle, Theme.warning.copy(alpha = 0.18f))

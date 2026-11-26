@@ -66,7 +66,6 @@ struct SandwichView: View {
                                  context: &layerContext)
             }
         }
-        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.surface))
     }
 
     private var studyControls: some View {

@@ -3,7 +3,7 @@ package com.mgibson.loopinggame.games.flashcount
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import com.mgibson.loopinggame.ui.components.SystemColors
+import com.mgibson.loopinggame.ui.components.Theme
 import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.cos
@@ -121,13 +121,12 @@ internal object FlashCountShapes {
 }
 
 internal object FlashCountPalette {
-    /** One flat colour per colour index (`FlashCountPuzzle.COLOR_COUNT` of them). */
+    /**
+     * One flat colour per colour index (`FlashCountPuzzle.COLOR_COUNT` of them): ink (black by day, white
+     * at night) for distractors and the brand vermillion for targets, far apart in brightness in both modes.
+     */
     val colors: List<Color>
-        get() = listOf(SystemColors.red, SystemColors.orange, SystemColors.yellow, SystemColors.green,
-            SystemColors.blue, SystemColors.purple, SystemColors.pink)
-
-    /** Colour index used for the countdown glyph when targets come in mixed colours. */
-    const val NEUTRAL_INDEX = 4
+        get() = listOf(Theme.ink, Theme.accent)
 
     fun color(index: Int): Color {
         val all = colors

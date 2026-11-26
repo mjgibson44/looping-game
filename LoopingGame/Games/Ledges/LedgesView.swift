@@ -18,9 +18,10 @@ struct LedgesView: View {
             VStack(spacing: 12) {
                 VStack(spacing: 12) {
                     edgePips
+                    // No card: the scene runs out to the screen's sides.
                     Canvas { context, size in draw(in: &context, size: size) }
-                        .background(Theme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                        .clipped()
+                        .miniGameEdgeToEdge()
                 }
                 .miniGamePlayArea()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -124,7 +125,7 @@ struct LedgesView: View {
         let cabin = CGRect(x: back + length * 0.24, y: groundY - h, width: length * 0.5, height: h * 0.45)
         context.fill(Path(roundedRect: cabin, cornerRadius: h * 0.18), with: .color(colour))
         let window = cabin.insetBy(dx: h * 0.08, dy: h * 0.08).offsetBy(dx: 0, dy: h * 0.02)
-        context.fill(Path(roundedRect: window, cornerRadius: h * 0.1), with: .color(Theme.surface))
+        context.fill(Path(roundedRect: window, cornerRadius: h * 0.1), with: .color(Theme.background))
 
         // Wheels, with one spoke so you can see them turn.
         let spin = model.outcome == .playing ? model.time * 18 : 0
@@ -135,7 +136,7 @@ struct LedgesView: View {
             var spoke = Path()
             spoke.move(to: CGPoint(x: centre.x - cos(spin) * wheel * 0.6, y: centre.y - sin(spin) * wheel * 0.6))
             spoke.addLine(to: CGPoint(x: centre.x + cos(spin) * wheel * 0.6, y: centre.y + sin(spin) * wheel * 0.6))
-            context.stroke(spoke, with: .color(Theme.surface), style: StrokeStyle(lineWidth: max(1.5, wheel * 0.25), lineCap: .round))
+            context.stroke(spoke, with: .color(Theme.background), style: StrokeStyle(lineWidth: max(1.5, wheel * 0.25), lineCap: .round))
         }
     }
 }

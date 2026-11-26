@@ -13,21 +13,21 @@ struct FlashCountView: View {
 
     private var puzzle: FlashCountPuzzle { model.puzzle }
 
-    private var headline: String {
-        // Name the kind only when there's something else to ignore.
-        let named = puzzle.hasDistractors ? " \(puzzle.targetKind.plural)" : ""
-        switch model.phase {
-        case .leadIn, .showing:
-            return puzzle.hasDistractors ? "Count the\(named)" : "Count them"
-        case .input:
-            return "How many\(named)?"
-        case .reveal, .finished:
-            return model.outcome == .lost ? "It was \(puzzle.count)" : "How many\(named)?"
+    /// Always shows the shape to count, drawn in its orange ("How many ★?").
+    private var headline: Text {
+        if (model.phase == .reveal || model.phase == .finished) && model.outcome == .lost {
+            return Text("It was \(puzzle.count)")
         }
+        let shape = Text(Image(systemName: puzzle.targetKind.symbol)).foregroundStyle(Theme.accent)
+        return Text("How many \(shape)?")
+    }
+
+    private var headlineKey: String {
+        (model.phase == .reveal || model.phase == .finished) && model.outcome == .lost ? "answer" : "ask"
     }
 
     var body: some View {
-        MiniGameScaffold(headline: headline) {
+        MiniGameScaffold(headline: headline, key: headlineKey) {
             VStack(spacing: 16) {
                 FlashCountField(model: model)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -85,8 +85,8 @@ private struct FlashCountField: View {
 
     var body: some View {
         let card = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+        // No card: the shapes flash straight on the paper.
         ZStack {
-            card.fill(Theme.surface)
             Canvas { context, size in
                 draw(in: &context, size: size)
             }
@@ -151,7 +151,7 @@ private struct FlashCountField: View {
     /// The kind to count in the middle, with one dot per countdown beat below it.
     private func drawCountdown(in context: inout GraphicsContext, size: CGSize, scale: CGFloat) {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        drawShape(puzzle.targetKind, color: puzzle.targetColor ?? FlashCountPalette.neutralIndex,
+        drawShape(puzzle.targetKind, color: FlashCountPuzzle.targetColor,
                   center: center, radius: 0.085 * scale, rotation: 0, opacity: 1, in: &context)
 
         let beats = FlashCountModel.countdownBeats

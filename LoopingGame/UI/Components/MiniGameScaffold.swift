@@ -6,8 +6,23 @@ import SwiftUI
 /// using `.miniGamePlayArea()` and that part is lower down (a grid centred in a tall space), the
 /// headline moves down to sit just above it, so the instruction is next to the action.
 struct MiniGameScaffold<Content: View>: View {
-    let headline: String
-    @ViewBuilder var content: Content
+    let headline: Text
+    /// Identifies the headline's wording, so a change can fade between them.
+    let headlineKey: String
+    var content: Content
+
+    init(headline: String, @ViewBuilder content: () -> Content) {
+        self.headline = Text(headline)
+        self.headlineKey = headline
+        self.content = content()
+    }
+
+    /// A headline built from `Text`, so it can draw a symbol inline (Flash Count's orange star).
+    init(headline: Text, key: String, @ViewBuilder content: () -> Content) {
+        self.headline = headline
+        self.headlineKey = key
+        self.content = content()
+    }
 
     @State private var headlineHeight: CGFloat = 0
     private static var gap: CGFloat { 12 }
@@ -30,18 +45,23 @@ struct MiniGameScaffold<Content: View>: View {
             }
             .allowsHitTesting(false)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, MiniGameLayout.sideInset)
         .padding(.bottom, 12)
     }
 
     private var title: some View {
-        Text(headline)
+        headline
             .font(.system(.title2, design: .rounded).weight(.heavy))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .contentTransition(.opacity)
-            .animation(.default, value: headline)
+            .animation(.default, value: headlineKey)
     }
+}
+
+enum MiniGameLayout {
+    /// The scaffold's gap at each side of the screen.
+    static let sideInset: CGFloat = 16
 }
 
 private struct MiniGamePlayAreaKey: PreferenceKey {
@@ -58,5 +78,12 @@ extension View {
     /// the topmost part of the cluster the headline belongs to.
     func miniGamePlayArea() -> some View {
         anchorPreference(key: MiniGamePlayAreaKey.self, value: .bounds) { $0 }
+    }
+
+    /// Lets a board reach the sides of the screen, through the scaffold's side gaps. Put it after
+    /// the board's `aspectRatio` (so the board scales up to the full width) and after any
+    /// `.clipped()` (a clip after it would cut the board back to the gaps).
+    func miniGameEdgeToEdge() -> some View {
+        padding(.horizontal, -MiniGameLayout.sideInset)
     }
 }

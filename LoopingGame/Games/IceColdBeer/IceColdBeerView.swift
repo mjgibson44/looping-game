@@ -70,9 +70,8 @@ struct IceColdBeerView: View {
         }
         let line = max(1.5, sx * 0.006)
 
-        let field = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.cornerRadius)
-        context.fill(field, with: .color(Theme.surface))
-        context.clip(to: field)
+        // No field drawn: the board sits straight on the paper.
+        context.clip(to: Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.cornerRadius))
 
         // Holes to avoid.
         let holeR = IceColdBeerPuzzle.holeRadius

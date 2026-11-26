@@ -4,7 +4,7 @@ import Foundation
 enum FlashCountKind: Int, CaseIterable, Hashable {
     case star, circle, square, triangle, heart, diamond
 
-    /// Plural name for the headline ("Count the stars").
+    /// Plural name for the headline ("How many stars?").
     var plural: String {
         switch self {
         case .star: "stars"
@@ -35,8 +35,6 @@ struct FlashCountItem: Equatable {
 struct FlashCountPuzzle: Equatable {
     let items: [FlashCountItem]
     let targetKind: FlashCountKind
-    /// The colour every target shares, or nil when targets come in mixed colours.
-    let targetColor: Int?
     /// Seconds the shapes are on screen.
     let flashDuration: Double
 
@@ -44,6 +42,10 @@ struct FlashCountPuzzle: Equatable {
     static let width = 1.0
     static let height = 0.8
     static let colorCount = 2
+    /// Every target is the accent (orange) and every distractor ink (black or white), so the shapes
+    /// to count always stand out.
+    static let targetColor = 1
+    static let distractorColor = 0
     /// Clear space between any two shapes' bounding circles.
     static let minGap = 0.02
     /// Clear space between a shape's bounding circle and the field edge.
@@ -55,14 +57,6 @@ struct FlashCountPuzzle: Equatable {
 }
 
 enum FlashCountGenerator {
-    /// How distractor colours relate to the targets' colour.
-    enum ColorRule: Equatable {
-        /// No distractors: every shape gets any colour.
-        case mixed
-        /// Targets share one colour and no distractor uses it.
-        case targetColorReserved
-    }
-
     struct Parameters: Equatable {
         let targets: ClosedRange<Int>
         let distractors: ClosedRange<Int>
@@ -71,7 +65,6 @@ enum FlashCountGenerator {
         let flashDuration: Double
         /// Bounding radius range in field units (the field is 1 wide).
         let radius: ClosedRange<Double>
-        let colorRule: ColorRule
     }
 
     /// Largest tilt either way, in radians (about 17°).
@@ -79,18 +72,18 @@ enum FlashCountGenerator {
 
     // MARK: - Tier table (tune here)
     //
-    // | Tier | Targets | Distractors      | Flash | Radius      | Colours                     |
-    // |------|---------|------------------|-------|-------------|-----------------------------|
-    // | 1    | 4–8     | none             | 1.3s  | 0.075–0.105 | mixed                       |
-    // | 2    | 6–10    | none             | 1.0s  | 0.065–0.095 | mixed                       |
-    // | 3    | 6–10    | 3–5 of 2 kinds   | 0.9s  | 0.055–0.085 | targets one colour, reserved |
-    // | 4    | 7–11    | 4–6 of 3 kinds   | 0.8s  | 0.050–0.075 | targets one colour, reserved |
-    // | 5    | 7–11    | 5–7 of 3 kinds   | 0.75s | 0.050–0.070 | targets one colour, reserved |
-    // | 6    | 7–11    | 6–8 of 4 kinds   | 0.7s  | 0.050–0.065 | targets one colour, reserved |
+    // | Tier | Targets | Distractors      | Flash | Radius      |
+    // |------|---------|------------------|-------|-------------|
+    // | 1    | 4–8     | none             | 1.3s  | 0.075–0.105 |
+    // | 2    | 6–10    | none             | 1.0s  | 0.065–0.095 |
+    // | 3    | 6–10    | 3–5 of 2 kinds   | 0.9s  | 0.055–0.085 |
+    // | 4    | 7–11    | 4–6 of 3 kinds   | 0.8s  | 0.050–0.075 |
+    // | 5    | 7–11    | 5–7 of 3 kinds   | 0.75s | 0.050–0.070 |
+    // | 6    | 7–11    | 6–8 of 4 kinds   | 0.7s  | 0.050–0.065 |
     //
     // Tiers 5 and 6 keep tier 4's target count (more than 11 can't be counted in a flash) and get
-    // harder through more distractors, smaller shapes and a shorter flash. Distractors never wear the
-    // targets' colour: telling small shapes apart by outline alone in a 0.7s flash was too hard.
+    // harder through more distractors, smaller shapes and a shorter flash. Targets are always orange and
+    // distractors ink: telling small shapes apart by outline alone in a 0.7s flash was too hard.
     static func parameters(difficulty: Double) -> Parameters {
         let tier = Tier(difficulty: difficulty)
         return Parameters(
@@ -98,8 +91,7 @@ enum FlashCountGenerator {
             distractors: tier.pick(0...0, 0...0, 3...5, 4...6, 5...7, 6...8),
             distractorKinds: tier.pick(0, 0, 2, 3, 3, 4),
             flashDuration: tier.pick(1.3, 1.0, 0.9, 0.8, 0.75, 0.7),
-            radius: tier.pick(0.075...0.105, 0.065...0.095, 0.055...0.085, 0.05...0.075, 0.05...0.07, 0.05...0.065),
-            colorRule: tier.pick(.mixed, .mixed, .targetColorReserved, .targetColorReserved, .targetColorReserved, .targetColorReserved)
+            radius: tier.pick(0.075...0.105, 0.065...0.095, 0.055...0.085, 0.05...0.075, 0.05...0.07, 0.05...0.065)
         )
     }
 
@@ -111,24 +103,13 @@ enum FlashCountGenerator {
         let otherKinds = Array(
             FlashCountKind.allCases.filter { $0 != targetKind }.shuffled(using: &rng).prefix(max(1, params.distractorKinds))
         )
-        let targetColor = Int.random(in: 0..<FlashCountPuzzle.colorCount, using: &rng)
-
         var looks: [(kind: FlashCountKind, color: Int)] = []
         for _ in 0..<targetCount {
-            let color = params.colorRule == .mixed ? Int.random(in: 0..<FlashCountPuzzle.colorCount, using: &rng) : targetColor
-            looks.append((kind: targetKind, color: color))
+            looks.append((kind: targetKind, color: FlashCountPuzzle.targetColor))
         }
         for index in 0..<distractorCount {
             // Cycle through the distractor kinds so each one shows up.
-            let kind = otherKinds[index % otherKinds.count]
-            let color: Int
-            switch params.colorRule {
-            case .mixed:
-                color = Int.random(in: 0..<FlashCountPuzzle.colorCount, using: &rng)
-            case .targetColorReserved:
-                color = otherColor(than: targetColor, rng: &rng)
-            }
-            looks.append((kind: kind, color: color))
+            looks.append((kind: otherKinds[index % otherKinds.count], color: FlashCountPuzzle.distractorColor))
         }
         looks.shuffle(using: &rng)
 
@@ -143,14 +124,8 @@ enum FlashCountGenerator {
         return FlashCountPuzzle(
             items: items,
             targetKind: targetKind,
-            targetColor: params.colorRule == .mixed ? nil : targetColor,
             flashDuration: params.flashDuration
         )
-    }
-
-    /// The distractors' colour: the one that isn't the targets'.
-    private static func otherColor(than color: Int, rng: inout SeededRNG) -> Int {
-        (color + 1) % FlashCountPuzzle.colorCount
     }
 
     // MARK: - Layout

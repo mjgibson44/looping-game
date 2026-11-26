@@ -14,28 +14,33 @@ struct JumperView: View {
 
     var body: some View {
         MiniGameScaffold(headline: "Don't get hit") {
+            // The course (straight on the paper, to the screen's sides) and the buttons split the height
+            // evenly. The course is scaled by its width, so a taller one shows more sky.
             VStack(spacing: 14) {
                 progressBar
+                    .miniGamePlayArea()
                 Canvas { context, size in draw(in: &context, size: size) }
-                    .aspectRatio(JumperTuning.viewWidth / JumperTuning.viewHeight, contentMode: .fit)
-                    .background(Theme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-                Spacer(minLength: 0)
+                    .frame(maxHeight: .infinity)
+                    .clipped()
+                    .miniGameEdgeToEdge()
                 HStack(spacing: 12) {
                     PressButton(
                         title: "Duck",
                         systemImage: "arrow.down",
                         tint: Theme.ink,
                         isEnabled: model.outcome == .playing,
+                        fillsHeight: true,
                         onPress: { model.duck() }
                     )
                     PressButton(
                         title: "Jump",
                         systemImage: "arrow.up",
                         isEnabled: model.outcome == .playing,
+                        fillsHeight: true,
                         onPress: { model.jump() }
                     )
                 }
+                .frame(maxHeight: .infinity)
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
@@ -77,6 +82,8 @@ struct JumperView: View {
             CGPoint(x: CGFloat(x) * s, y: groundY - CGFloat(y) * s)
         }
         let scroll = model.scroll
+        // World height at the top of the canvas: hanging blocks hang from here.
+        let top = Double(groundY / s)
 
         // A pillar is a platform standing between pits: it reaches down through the pit.
         let obstacles = model.puzzle.obstacles
@@ -130,7 +137,7 @@ struct JumperView: View {
         if finishX < t.viewWidth + 0.5 {
             var finish = Path()
             finish.move(to: screen(finishX, 0))
-            finish.addLine(to: screen(finishX, t.viewHeight))
+            finish.addLine(to: screen(finishX, top))
             context.stroke(finish, with: .color(Theme.success), style: StrokeStyle(lineWidth: line * 1.5, dash: [s * 0.2, s * 0.15]))
             var flag = context.resolve(Image(systemName: "flag.fill"))
             flag.shading = .color(Theme.success)
@@ -139,7 +146,6 @@ struct JumperView: View {
 
         // Platforms are ground you can stand on (a pillar between pits reaches down through the pit);
         // walls (to jump) and hanging blocks (to duck under, or not to jump into) are hazards.
-        let top = t.viewHeight - t.groundDepth
         var floors = Path()
         var blocks = Path()
         var hit = Path()
