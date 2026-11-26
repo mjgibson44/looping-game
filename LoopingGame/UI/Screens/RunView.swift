@@ -212,7 +212,7 @@ struct ResultCard: View {
             // The logo's hands fly in: thumbs up for a win, thumbs down for a loss.
             BrandMark(animatesEntrance: true, thumbsDown: result == .failure, replays: true)
                 .frame(maxWidth: .infinity)
-                .frame(height: 120)
+                .frame(height: 180)
                 .allowsHitTesting(false)
                 .padding(.bottom, 56)
             if let lives {
