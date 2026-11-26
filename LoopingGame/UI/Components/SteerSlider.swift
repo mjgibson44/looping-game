@@ -35,7 +35,7 @@ struct SteerSlider: View {
                 .padding(.horizontal, 4)
 
                 Circle()
-                    .fill(Theme.ink)
+                    .fill(Theme.accent)
                     .overlay(
                         Image(systemName: symbol)
                             .font(.system(size: thumb * 0.42, weight: .bold))

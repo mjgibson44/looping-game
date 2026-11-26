@@ -182,7 +182,7 @@ private struct SpaceshipTurnSlider: View {
                 .offset(y: thumb / 2 + 12)
 
                 Circle()
-                    .fill(Theme.ink)
+                    .fill(Theme.accent)
                     .overlay(
                         Image(systemName: "location.north.fill")
                             .font(.system(size: 24, weight: .bold))
