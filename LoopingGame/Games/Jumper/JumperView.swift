@@ -22,6 +22,8 @@ struct JumperView: View {
                     .miniGamePlayArea()
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(JumperTuning.viewWidth / JumperTuning.viewHeight, contentMode: .fit)
+                    // Sized by the width, not by a share of the spare height.
+                    .fixedSize(horizontal: false, vertical: true)
                     .miniGameEdgeToEdge()
                     .clipped()
                 HStack(spacing: 12) {

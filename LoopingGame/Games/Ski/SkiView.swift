@@ -16,10 +16,11 @@ struct SkiView: View {
         MiniGameScaffold(headline: "Ski through the gates") {
             VStack(spacing: 12) {
                 gatePips
-                // The canvas reaches the screen's sides, while the course keeps its old width inside it.
+                // The canvas fills the screen out to the sides; the course keeps its proportions in the
+                // middle of it.
                 Canvas { context, size in draw(in: &context, size: size) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .miniGameEdgeToEdge()
-                    .aspectRatio(SkiTuning.width / SkiTuning.viewHeight, contentMode: .fit)
                     .clipped()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 SteerSlider(value: model.targetFraction, symbol: "figure.skiing.downhill") { model.steer(toFraction: $0) }
@@ -71,11 +72,14 @@ struct SkiView: View {
     /// every other hazard.
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let tune = SkiTuning.self
-        let inset = MiniGameLayout.sideInset
-        let s = (size.width - 2 * inset) / CGFloat(tune.width)
+        // The course is `width × viewHeight` units, as large as fits inside the side gaps, centred.
+        let s = min((size.width - 2 * MiniGameLayout.sideInset) / CGFloat(tune.width),
+                    size.height / CGFloat(tune.viewHeight))
+        let left = (size.width - CGFloat(tune.width) * s) / 2
+        let top = (size.height - CGFloat(tune.viewHeight) * s) / 2
         let distance = model.distance
         func screen(_ x: Double, _ y: Double) -> CGPoint {
-            CGPoint(x: inset + CGFloat(x) * s, y: CGFloat(tune.lookahead - (y - distance)) * s)
+            CGPoint(x: left + CGFloat(x) * s, y: top + CGFloat(tune.lookahead - (y - distance)) * s)
         }
         func isVisible(_ y: Double) -> Bool {
             y > distance - tune.skierFromBottom - 1.5 && y < distance + tune.lookahead + 1.5
