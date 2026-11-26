@@ -209,19 +209,15 @@ struct ResultCard: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(color.opacity(0.18))
-                    .frame(width: 150, height: 150)
-                    .scaleEffect(appeared ? 1 : 0.5)
-                Circle()
-                    .fill(color)
-                    .frame(width: 104, height: 104)
-                Image(systemName: result == .success ? "checkmark" : "xmark")
-                    .font(.system(size: 50, weight: .heavy))
-                    .foregroundStyle(Theme.background)
-                    .scaleEffect(appeared ? 1 : 0.3)
-            }
+            // The logo's hands fly in: thumbs up for a win, thumbs down for a loss.
+            BrandMark(animatesEntrance: true, thumbsDown: result == .failure, replays: true)
+                .frame(maxWidth: .infinity)
+                .frame(height: 120)
+                .allowsHitTesting(false)
+            Text(result == .success ? "TWO THUMBS UP" : "TWO THUMBS DOWN")
+                .font(.system(size: 22, weight: .black, design: .rounded))
+                .foregroundStyle(result == .success ? Theme.highlight : Theme.failure)
+                .scaleEffect(appeared ? 1 : 0.6)
             if let lives {
                 if result == .failure {
                     Text("−1 life")

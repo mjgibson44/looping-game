@@ -8,8 +8,15 @@ import SwiftUI
 /// The logo is drawn centred in whatever frame it is given. With `animatesEntrance`, the hands fly in
 /// from the sides of that frame, slam together and throw the sparks, once per launch; a tap plays it
 /// again. Give it the full width of the screen so the hands start off screen.
+///
+/// The run's result card uses it too (`thumbsDown`, `replays`): after every game the hands fly in, thumbs
+/// up for a win, or turned upside down, without sparks, for a loss.
 struct BrandMark: View {
     var animatesEntrance = false
+    /// Turns the hands upside down and leaves out the sparks.
+    var thumbsDown = false
+    /// Plays the entrance every time the view appears, not just once per launch, quicker and with no thud.
+    var replays = false
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var entrance: Entrance
@@ -46,9 +53,11 @@ struct BrandMark: View {
     private static let lead = 0.3, flight = 0.4, settle = 0.6
     private static let impact = lead + flight
 
-    init(animatesEntrance: Bool = false) {
+    init(animatesEntrance: Bool = false, thumbsDown: Bool = false, replays: Bool = false) {
         self.animatesEntrance = animatesEntrance
-        let plays = animatesEntrance && !Self.hasPlayedEntrance && !UIAccessibility.isReduceMotionEnabled
+        self.thumbsDown = thumbsDown
+        self.replays = replays
+        let plays = animatesEntrance && (replays || !Self.hasPlayedEntrance) && !UIAccessibility.isReduceMotionEnabled
         _entrance = State(initialValue: plays ? .waiting : .done)
     }
 
@@ -71,20 +80,25 @@ struct BrandMark: View {
         }
         .onAppear {
             if entrance == .waiting {
-                Self.hasPlayedEntrance = true
-                entrance = .running(since: .now)
+                if replays {
+                    // Skip most of the wait before the hands set off: the card is only up for a moment.
+                    entrance = .running(since: .now.addingTimeInterval(-(Self.lead - 0.05)))
+                } else {
+                    Self.hasPlayedEntrance = true
+                    entrance = .running(since: .now)
+                }
             }
         }
         .task(id: entrance) {
             guard case .running(let start) = entrance else { return }
-            try? await Task.sleep(for: .seconds(Self.impact))
+            try? await Task.sleep(for: .seconds(max(0, Self.impact - Date.now.timeIntervalSince(start))))
             guard !Task.isCancelled else { return }
-            Haptics.thud()
+            if !replays { Haptics.thud() }
             try? await Task.sleep(for: .seconds(Self.settle))
             if !Task.isCancelled, entrance == .running(since: start) { entrance = .done }
         }
         .accessibilityElement()
-        .accessibilityLabel("Two Thumbs Up")
+        .accessibilityLabel(thumbsDown ? "Two Thumbs Down" : "Two Thumbs Up")
         .accessibilityAddTraits([.isHeader, .isImage])
     }
 
@@ -120,6 +134,11 @@ struct BrandMark: View {
             context.translateBy(x: (size.width - Self.designSize.width * scale) / 2,
                                 y: (size.height - Self.designSize.height * scale) / 2)
             context.scaleBy(x: scale, y: scale)
+            if thumbsDown {
+                // Flip about the middle of the design frame, so the fists still sit in the same place.
+                context.translateBy(x: 0, y: Self.designSize.height)
+                context.scaleBy(x: 1, y: -1)
+            }
             context.translateBy(x: 0, y: Self.sparkRoom)
             for mirrored in [false, true] {
                 var hand = context
@@ -130,7 +149,7 @@ struct BrandMark: View {
                 hand.translateBy(x: -outward, y: 0)
                 hand.fill(Self.hand, with: .color(handColor))
                 hand.fill(Self.cuff, with: .color(cuffColor))
-                if pose.spark > 0 {
+                if pose.spark > 0, !thumbsDown {
                     hand.stroke(Self.sparks(length: pose.spark), with: .color(sparkColor),
                                 style: StrokeStyle(lineWidth: 5.2, lineCap: .round))
                 }
