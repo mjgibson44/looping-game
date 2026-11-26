@@ -53,6 +53,9 @@ struct BrandMark: View {
     private static let lead = 0.3, flight = 0.4, settle = 0.6
     private static let impact = lead + flight
 
+    /// The result card's entrance runs faster: the fists meet about 0.3s in and settle by 0.65s.
+    private var speed: Double { replays ? 1.6 : 1 }
+
     init(animatesEntrance: Bool = false, thumbsDown: Bool = false, replays: Bool = false) {
         self.animatesEntrance = animatesEntrance
         self.thumbsDown = thumbsDown
@@ -68,7 +71,7 @@ struct BrandMark: View {
                 drawing(Pose(away: 1, nudge: 0, spark: 0))
             case .running(let start):
                 TimelineView(.animation) { timeline in
-                    drawing(Self.pose(at: timeline.date.timeIntervalSince(start)))
+                    drawing(Self.pose(at: timeline.date.timeIntervalSince(start) * speed))
                 }
             case .done:
                 drawing(.rest)
@@ -82,7 +85,7 @@ struct BrandMark: View {
             if entrance == .waiting {
                 if replays {
                     // Skip most of the wait before the hands set off: the card is only up for a moment.
-                    entrance = .running(since: .now.addingTimeInterval(-(Self.lead - 0.05)))
+                    entrance = .running(since: .now.addingTimeInterval(-(Self.lead - 0.05) / speed))
                 } else {
                     Self.hasPlayedEntrance = true
                     entrance = .running(since: .now)
@@ -91,10 +94,10 @@ struct BrandMark: View {
         }
         .task(id: entrance) {
             guard case .running(let start) = entrance else { return }
-            try? await Task.sleep(for: .seconds(max(0, Self.impact - Date.now.timeIntervalSince(start))))
+            try? await Task.sleep(for: .seconds(max(0, Self.impact / speed - Date.now.timeIntervalSince(start))))
             guard !Task.isCancelled else { return }
             if !replays { Haptics.thud() }
-            try? await Task.sleep(for: .seconds(Self.settle))
+            try? await Task.sleep(for: .seconds(Self.settle / speed))
             if !Task.isCancelled, entrance == .running(since: start) { entrance = .done }
         }
         .accessibilityElement()
