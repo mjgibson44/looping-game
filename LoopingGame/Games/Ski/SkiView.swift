@@ -139,14 +139,21 @@ struct SkiView: View {
         drawSkier(at: screen(model.x, distance), s: s, in: &context)
     }
 
-    /// A tree is a disc; a rock is a flat lump. Both are ink; edge trees are faded, since they're only scenery.
+    /// A tree is a pine, one flat triangle; a rock is a flat lump in muted ink. Edge trees are faded,
+    /// since they're only scenery.
     private func drawObstacle(_ obstacle: SkiObstacle, at c: CGPoint, s: CGFloat, hit: Bool, scenery: Bool,
                               in context: inout GraphicsContext) {
         let r = CGFloat(obstacle.radius) * s
-        let color = hit ? Theme.failure : scenery ? Theme.mutedInk.opacity(0.35) : Theme.ink
+        let base = obstacle.kind == .tree ? Theme.ink : Theme.mutedInk
+        let color = hit ? Theme.failure : scenery ? base.opacity(0.3) : base
         switch obstacle.kind {
         case .tree:
-            context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(color))
+            var pine = Path()
+            pine.move(to: CGPoint(x: c.x, y: c.y - r * 1.15))
+            pine.addLine(to: CGPoint(x: c.x + r, y: c.y + r * 0.75))
+            pine.addLine(to: CGPoint(x: c.x - r, y: c.y + r * 0.75))
+            pine.closeSubpath()
+            context.fill(pine, with: .color(color))
         case .rock:
             var lump = Path()
             for (i, factor) in obstacle.shape.enumerated() {

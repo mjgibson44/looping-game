@@ -82,8 +82,8 @@ struct IslandGolfView: View {
 
     // MARK: Drawing
 
-    /// Water is the strong surface; land is the white card colour, so the hole is paper and ink.
-    private static let water = Theme.surfaceStrong
+    /// Water is a deep warm grey; land is the white card colour, so the island stands out and the hole is paper and ink.
+    private static let water = Theme.mutedInk.opacity(0.45)
     private static let land = Theme.surface
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
@@ -104,6 +104,7 @@ struct IslandGolfView: View {
         // Play area, filled with flat water.
         let field = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.cornerRadius)
         context.clip(to: field)
+        context.fill(field, with: .color(Theme.surface))
         context.fill(field, with: .color(Self.water))
 
         // Tee: a small island with the tee box on it.

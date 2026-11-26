@@ -48,7 +48,7 @@ struct GridMemoryView: View {
     }
 
     private var headline: String {
-        if model.hasDecoys { return isStudying ? "Memorize the blue ones" : "Tap the blue ones" }
+        if model.hasDecoys { return isStudying ? "Memorize the orange ones" : "Tap the orange ones" }
         return isStudying ? "Memorize the tiles" : "Tap them all"
     }
 
