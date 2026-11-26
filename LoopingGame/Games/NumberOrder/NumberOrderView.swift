@@ -17,17 +17,18 @@ struct NumberOrderView: View {
             VStack(spacing: 12) {
                 progress
                     .miniGamePlayArea()
+                // No card: the numbers spread over all the space left, out to the screen's sides and
+                // down to the bottom.
                 GeometryReader { proxy in
-                    let field = fieldRect(in: proxy.size)
+                    let field = Field(size: proxy.size)
                     Canvas { context, _ in draw(in: &context, field: field) }
                         .contentShape(Rectangle())
                         .onTapGesture(coordinateSpace: .local) { location in
-                            let scale = field.width / NumberOrderPuzzle.width
                             Haptics.tap()
-                            model.tap(atX: (location.x - field.minX) / scale, y: (location.y - field.minY) / scale)
+                            model.tap(atX: location.x / field.scaleX, y: location.y / field.scaleY)
                         }
                 }
-                .aspectRatio(NumberOrderPuzzle.width / NumberOrderPuzzle.height, contentMode: .fit)
+                .miniGameEdgeToEdge()
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }
@@ -62,10 +63,18 @@ struct NumberOrderView: View {
         }
     }
 
-    private func fieldRect(in size: CGSize) -> CGRect {
-        let scale = min(size.width / NumberOrderPuzzle.width, size.height / NumberOrderPuzzle.height)
-        let w = NumberOrderPuzzle.width * scale, h = NumberOrderPuzzle.height * scale
-        return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
+    /// The puzzle's field stretched over the whole space: positions scale on each axis separately,
+    /// so the numbers spread out to fill it, while the shapes keep the smaller scale and stay round.
+    /// Items sit at least a radius from the field's edges, so no shape is ever cut off.
+    struct Field {
+        let scaleX: CGFloat
+        let scaleY: CGFloat
+        var shapeScale: CGFloat { min(scaleX, scaleY) }
+
+        init(size: CGSize) {
+            scaleX = size.width / NumberOrderPuzzle.width
+            scaleY = size.height / NumberOrderPuzzle.height
+        }
     }
 
     private func report(_ outcome: NumberOrderModel.Outcome) {
@@ -80,11 +89,8 @@ struct NumberOrderView: View {
 
     // MARK: Drawing
 
-    private func draw(in context: inout GraphicsContext, field: CGRect) {
-        guard field.width > 0, field.height > 0 else { return }
-        let scale = field.width / NumberOrderPuzzle.width
-        context.fill(Path(roundedRect: field, cornerRadius: Theme.cornerRadius, style: .continuous),
-                     with: .color(Theme.surface))
+    private func draw(in context: inout GraphicsContext, field: Field) {
+        guard field.scaleX > 0, field.scaleY > 0 else { return }
 
         for item in model.items {
             var pop = 0.0
@@ -92,8 +98,8 @@ struct NumberOrderView: View {
                 pop = (model.time - tappedAt) / NumberOrderModel.popDuration
                 if pop >= 1 { continue }
             }
-            let center = CGPoint(x: field.minX + item.x * scale, y: field.minY + item.y * scale)
-            let r = CGFloat(NumberOrderPuzzle.radius) * scale * CGFloat(1 + 0.3 * pop)
+            let center = CGPoint(x: item.x * field.scaleX, y: item.y * field.scaleY)
+            let r = CGFloat(NumberOrderPuzzle.radius) * field.shapeScale * CGFloat(1 + 0.3 * pop)
             // Numbers to read are ink; a correct tap turns vermillion as it fades, a wrong one red.
             let fill: Color = item.id == model.wrongItem ? Theme.failure : item.tappedAt != nil ? Theme.accent : Theme.ink
             var layer = context

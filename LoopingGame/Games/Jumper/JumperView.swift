@@ -14,10 +14,9 @@ struct JumperView: View {
 
     var body: some View {
         MiniGameScaffold(headline: "Don't get hit") {
-            // The bar, the course (straight on the paper, to the screen's sides) and the buttons sit
-            // together in the middle of the screen.
+            // The bar and the course (straight on the paper, to the screen's sides) on top; the buttons
+            // fill the rest of the screen below.
             VStack(spacing: 14) {
-                Spacer(minLength: 0)
                 progressBar
                     .miniGamePlayArea()
                 Canvas { context, size in draw(in: &context, size: size) }
@@ -43,8 +42,7 @@ struct JumperView: View {
                         onPress: { model.jump() }
                     )
                 }
-                .frame(height: Self.buttonHeight)
-                Spacer(minLength: 0)
+                .frame(minHeight: Self.buttonHeight, maxHeight: .infinity)
             }
         }
         .gameLoop(running: model.outcome == .playing) { dt in model.step(dt: dt) }

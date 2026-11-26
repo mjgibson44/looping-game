@@ -87,22 +87,21 @@ struct SpotDifferenceView: View {
         .onChange(of: model.outcome) { _, outcome in report(outcome) }
     }
 
-    /// The combo to find, on its own flat card.
+    /// The combo to find.
     private var targetCard: some View {
         SpotDifferenceRings(combo: model.puzzle.target)
             .frame(width: 64, height: 64)
             .frame(width: 80, height: 80)
-            .padding(.horizontal, 24)
-            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Target")
     }
 
     private func cellView(_ index: Int, size: CGFloat) -> some View {
         let isTapped = model.tappedIndex == index
+        // No tile behind each combo; only the tapped one gets a backing, to show right or wrong.
         let fill: Color = isTapped
             ? (model.outcome == .won ? Theme.success : Theme.failure).opacity(0.4)
-            : Theme.surfaceStrong
+            : .clear
         return SpotDifferenceRings(combo: model.puzzle.cells[index])
             .padding(size * 0.08)
             .frame(width: size, height: size)

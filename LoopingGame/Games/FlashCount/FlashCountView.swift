@@ -85,8 +85,8 @@ private struct FlashCountField: View {
 
     var body: some View {
         let card = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+        // No card: the shapes flash straight on the paper.
         ZStack {
-            card.fill(Theme.surface)
             Canvas { context, size in
                 draw(in: &context, size: size)
             }

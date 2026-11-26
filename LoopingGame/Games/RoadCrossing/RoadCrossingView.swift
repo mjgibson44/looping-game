@@ -22,7 +22,8 @@ struct RoadCrossingView: View {
                 VStack(spacing: 10) {
                     progressBar
                     Canvas { context, size in draw(in: &context, size: size) }
-                        .aspectRatio(RoadCrossingTuning.width / shownRows, contentMode: .fit)
+                        // Out to the screen's sides, as tall as the space allows.
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .miniGameEdgeToEdge()
                         .clipped()
                 }
@@ -93,9 +94,8 @@ struct RoadCrossingView: View {
 
     // MARK: Drawing
 
-    /// Rows on screen at once. Longer roads scroll, keeping the player near the middle.
-    private static let visibleRows = 10
-    private var shownRows: Double { Double(min(model.puzzle.rowCount, Self.visibleRows)) }
+    // The road spans the full width; as many rows show as fit the height. Longer roads scroll,
+    // keeping the player near the middle, and shorter ones sit in the middle of the space.
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let tune = RoadCrossingTuning.self
@@ -104,9 +104,10 @@ struct RoadCrossingView: View {
         let rows = puzzle.rowCount
         let line = max(1.5, s * 0.04)
         // The lowest row on screen follows the player (smoothly, mid-hop), stopping at either end.
-        let shown = shownRows
+        let shown = min(Double(rows), Double(size.height / s))
         let bottom = min(max(model.visualRow - (shown - 1) / 2, 0), Double(rows) - shown)
-        func rowTop(_ row: Double) -> CGFloat { CGFloat(bottom + shown - 1 - row) * s }
+        let margin = (size.height - CGFloat(shown) * s) / 2
+        func rowTop(_ row: Double) -> CGFloat { size.height - margin - CGFloat(row - bottom + 1) * s }
 
         // Ground: the play area shows through on safe rows, road lanes are a stronger fill.
         for (index, lane) in puzzle.lanes.enumerated() {

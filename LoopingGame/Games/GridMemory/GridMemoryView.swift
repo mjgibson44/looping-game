@@ -19,24 +19,24 @@ struct GridMemoryView: View {
 
     var body: some View {
         MiniGameScaffold(headline: headline) {
-            VStack(spacing: 16) {
-                GeometryReader { proxy in
-                    // The study bar sits on top of the board, and the headline right above both.
-                    let barGap: CGFloat = 16
-                    let side = max(0, min(proxy.size.width, proxy.size.height - 6 - barGap))
-                    VStack(spacing: barGap) {
-                        studyBar
-                            .frame(width: side)
-                            .miniGamePlayArea()
-                        board(side: side)
-                            .frame(width: side, height: side)
+            GeometryReader { proxy in
+                // The study bar sits on top of the board, and the headline right above both. The bar,
+                // the tiles and the button below all line up along the same sides.
+                let gap: CGFloat = 16
+                let side = max(0, min(proxy.size.width, proxy.size.height - 6 - Self.controlsHeight - gap * 2))
+                VStack(spacing: gap) {
+                    studyBar
+                        .frame(width: side)
+                        .miniGamePlayArea()
+                    board(side: side)
+                        .frame(width: side, height: side)
+                    ZStack {
+                        progressPips
+                        startButton
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .frame(width: side, height: Self.controlsHeight)
                 }
-                ZStack {
-                    progressPips
-                    startButton
-                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
         .gameLoop(running: isStudying) { dt in model.step(dt: dt) }
@@ -54,8 +54,11 @@ struct GridMemoryView: View {
 
     // MARK: - Board
 
+    private static let controlsHeight: CGFloat = 40
+
     private func board(side: CGFloat) -> some View {
-        let padding = side * 0.035
+        // No margin round the tiles, so they line up with the bar and the button.
+        let padding: CGFloat = 0
         let inner = side - padding * 2
         let spacing = inner * spacingFraction
         let tile = (inner - spacing * CGFloat(size - 1)) / CGFloat(size)

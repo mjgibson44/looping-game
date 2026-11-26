@@ -46,7 +46,6 @@ struct GridMathView: View {
         .padding(.horizontal, 28)
         .frame(minWidth: 170)
         .frame(height: 84)
-        .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Target \(model.puzzle.target)")
     }

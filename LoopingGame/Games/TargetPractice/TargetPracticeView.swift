@@ -17,7 +17,6 @@ struct TargetPracticeView: View {
             VStack(spacing: 14) {
                 Canvas { context, size in draw(in: &context, size: size) }
                     .aspectRatio(TargetPracticeTuning.fieldWidth / TargetPracticeTuning.fieldHeight, contentMode: .fit)
-                    .background(Theme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                     // The field takes what it needs first; the button fills the rest.
                     .layoutPriority(1)
