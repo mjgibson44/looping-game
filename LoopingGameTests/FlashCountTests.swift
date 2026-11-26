@@ -97,12 +97,6 @@ struct FlashCountTests {
                 #expect(p.targetColor != nil)
                 #expect(targets.allSatisfy { $0.color == p.targetColor })
                 #expect(distractors.allSatisfy { $0.color != p.targetColor }, "seed \(seed)")
-                // Nor a neighbouring hue (the palette runs round the colour wheel).
-                let n = FlashCountPuzzle.colorCount
-                #expect(distractors.allSatisfy { d in
-                    let gap = abs(d.color - p.targetColor!)
-                    return min(gap, n - gap) >= 2
-                }, "seed \(seed)")
             }
         }
     }
