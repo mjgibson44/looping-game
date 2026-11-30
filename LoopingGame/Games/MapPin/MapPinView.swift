@@ -104,7 +104,7 @@ struct MapPinView: View {
         func path(_ rings: [[CGPoint]]) -> Path {
             var path = Path()
             for ring in rings where ring.count > 2 {
-                path.addLines(ring.map(at))
+                path.addLines(ring.map { at($0) })
                 path.closeSubpath()
             }
             return path
@@ -138,7 +138,7 @@ struct MapPinView: View {
         guard let pin = model.pin else { return }
         // How far the pin reaches: anything inside the ring wins.
         var ring = Path()
-        ring.addLines(continent.circle(around: pin, radiusKm: puzzle.toleranceKm).map(at))
+        ring.addLines(continent.circle(around: pin, radiusKm: puzzle.toleranceKm).map { at($0) })
         ring.closeSubpath()
         let ringColor = revealing && !model.isHit ? Theme.failure : Theme.accent
         context.fill(ring, with: .color(ringColor.opacity(0.12)))

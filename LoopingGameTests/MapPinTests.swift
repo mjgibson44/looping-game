@@ -72,7 +72,7 @@ struct MapPinTests {
     }
 
     @Test func tiersStartWithCountriesThenCitiesThatTighten() {
-        let settings = Tier.allCases.map(MapPinGenerator.settings(for:))
+        let settings = Tier.allCases.map { MapPinGenerator.settings(for: $0) }
         #expect(settings.map(\.band) == [1, 2, 3, 4, 5, 6])
         // Countries are measured from the border, so they get less room; cities tighten from tier 3.
         let cities = settings.dropFirst(2).map(\.toleranceShare)

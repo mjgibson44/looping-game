@@ -53,7 +53,7 @@ struct MapPinContinent: Identifiable {
 
     func places(inBand band: Int) -> [MapPinPlace] { places.filter { $0.band == band } }
 
-    static let all: [MapPinContinent] = MapPinAtlas.continents.map(MapPinContinent.init(data:))
+    static let all: [MapPinContinent] = MapPinAtlas.continents.map { MapPinContinent(data: $0) }
 
     init(data: MapPinContinentData) {
         id = data.id
@@ -62,7 +62,7 @@ struct MapPinContinent: Identifiable {
         centerLat = data.centerLat
         widthKm = data.widthKm
         heightKm = data.heightKm
-        land = data.land.map(Self.unpack)
+        land = data.land.map { Self.unpack($0) }
         places = data.places
             .flatMap { $0.split(separator: "\n", omittingEmptySubsequences: true) }
             .compactMap { line in
