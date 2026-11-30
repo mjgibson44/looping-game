@@ -13,6 +13,7 @@ import com.mgibson.loopinggame.games.gridmath.GridMathView
 import com.mgibson.loopinggame.games.gridmemory.GridMemoryView
 import com.mgibson.loopinggame.games.icecoldbeer.IceColdBeerView
 import com.mgibson.loopinggame.games.innerclock.InnerClockView
+import com.mgibson.loopinggame.games.mappin.MapPinView
 import com.mgibson.loopinggame.games.islandgolf.IslandGolfView
 import com.mgibson.loopinggame.games.jumper.JumperView
 import com.mgibson.loopinggame.games.ledges.LedgesView
@@ -66,5 +67,6 @@ fun MiniGameView(id: MiniGameID, ctx: MiniGameContext) {
         MiniGameID.LEDGES -> LedgesView(ctx)
         MiniGameID.DEER -> DeerView(ctx)
         MiniGameID.INNER_CLOCK -> InnerClockView(ctx)
+        MiniGameID.MAP_PIN -> MapPinView(ctx)
     }
 }

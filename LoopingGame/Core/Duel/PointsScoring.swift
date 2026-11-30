@@ -22,7 +22,7 @@ enum PointsScoring {
         case .cubeCount, .echo, .gridMath, .gridMemory, .memorySequence, .numberOrder, .piano,
              .pictureSelect, .sandwich, .spotDifference, .unscramble, .iceColdBeer, .roadCrossing:
             .speed
-        case .pathfinder:
+        case .pathfinder, .mapPin:
             .speedAndOwn
         case .baseball, .beatTap, .bricks, .tetrisPlacement, .flutter, .ski, .islandGolf, .spaceshipDefense,
              .stacker, .targetPractice, .deer, .innerClock:
