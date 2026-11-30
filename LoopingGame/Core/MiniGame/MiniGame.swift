@@ -30,6 +30,7 @@ enum MiniGameID: String, CaseIterable, Identifiable, Hashable, Codable {
     case ledges
     case deer
     case innerClock
+    case mapPin
 
     var id: String { rawValue }
 }

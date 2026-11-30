@@ -34,6 +34,7 @@ object MiniGameRegistry {
         MiniGameInfo(LEDGES, "Ledges", 10.0),
         MiniGameInfo(DEER, "Oh Deer", 8.0),
         MiniGameInfo(INNER_CLOCK, "Inner Clock", 10.0),
+        MiniGameInfo(MAP_PIN, "Map Pin", 10.0),
     )
 
     fun info(id: MiniGameID): MiniGameInfo =
