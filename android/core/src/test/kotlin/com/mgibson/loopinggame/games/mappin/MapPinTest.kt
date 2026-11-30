@@ -77,9 +77,7 @@ class MapPinTest {
     @Test fun tiersStartWithCountriesThenCitiesThatTighten() {
         val settings = Tier.entries.map(MapPinGenerator::settings)
         assertEquals(listOf(1, 2, 3, 4, 5, 6), settings.map { it.band })
-        val cities = settings.drop(2).map { it.toleranceShare }
-        assertTrue(cities.zipWithNext().all { (a, b) -> a > b })
-        assertTrue(settings[0].toleranceShare > settings[1].toleranceShare)
+        assertTrue(settings.map { it.toleranceShare }.zipWithNext().all { (a, b) -> a > b })
     }
 
     @Test fun generatorIsDeterministicAndVaried() {

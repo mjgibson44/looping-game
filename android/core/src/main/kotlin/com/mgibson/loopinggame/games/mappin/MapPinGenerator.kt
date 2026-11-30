@@ -25,11 +25,11 @@ object MapPinGenerator {
      *
      * | Tier | Find                          | Within        |
      * |------|-------------------------------|---------------|
-     * | 1    | well-known countries, regions | 5% of the map |
-     * | 2    | the other countries, regions  | 4%            |
-     * | 3    | the best-known cities         | 8%            |
-     * | 4    | big cities                    | 6.5%          |
-     * | 5    | smaller cities                | 5%            |
+     * | 1    | well-known countries, regions | 8% of the map |
+     * | 2    | the other countries, regions  | 7%            |
+     * | 3    | the best-known cities         | 6%            |
+     * | 4    | big cities                    | 5%            |
+     * | 5    | smaller cities                | 4.5%          |
      * | 6    | obscure cities                | 3.5%          |
      */
     data class Settings(
@@ -40,7 +40,7 @@ object MapPinGenerator {
 
     fun settings(tier: Tier): Settings = Settings(
         band = tier.pick(1, 2, 3, 4, 5, 6),
-        toleranceShare = tier.pick(0.05, 0.04, 0.08, 0.065, 0.05, 0.035),
+        toleranceShare = tier.pick(0.08, 0.07, 0.06, 0.05, 0.045, 0.035),
     )
 
     /** A distance in km rounded to read well: to 10 km, or 50 km from 300 km up. */

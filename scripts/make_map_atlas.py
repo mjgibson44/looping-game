@@ -114,6 +114,7 @@ DISPLAY_NAMES = {
     "United Arab Emirates": "UAE",
     "Newfoundland and Labrador": "Newfoundland",
     "Québec": "Quebec",
+    "Washington": "Washington State",
     "The Bahamas": "Bahamas",
     "The Gambia": "Gambia",
     "Hong Kong S.A.R.": "China",
