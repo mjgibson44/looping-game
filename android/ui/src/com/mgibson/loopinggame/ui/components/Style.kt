@@ -49,6 +49,7 @@ val MiniGameID.symbol: ImageVector
         LEDGES -> Icons.Filled.Stairs
         DEER -> Icons.Filled.DirectionsCarFilled
         INNER_CLOCK -> Icons.Filled.Timer
+        SHARPSHOOTER -> Icons.Filled.CenterFocusStrong
     }
 
 /** A hairline separator between rows. */

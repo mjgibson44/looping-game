@@ -29,7 +29,8 @@ enum class MiniGameID(val rawValue: String) {
     BEAT_TAP("beatTap"),
     LEDGES("ledges"),
     DEER("deer"),
-    INNER_CLOCK("innerClock");
+    INNER_CLOCK("innerClock"),
+    SHARPSHOOTER("sharpshooter");
 
     companion object {
         fun fromRaw(raw: String): MiniGameID? = entries.firstOrNull { it.rawValue == raw }
