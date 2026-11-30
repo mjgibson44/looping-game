@@ -31,6 +31,7 @@ how well it was played, so fixed-length games still separate players. Code: `Poi
 | Flutter | Average closeness to each gap's centre (a dot marks it) | Gates passed |
 | Inner Clock | 1 dead on, 0 at the edge of the window | 0 |
 | Island Golf | Distance to the pin, 1 when holed, 0 at the green's edge | 0 |
+| Perfect Circle | Roundness: 0 at the tier's threshold, 1 at 95% | 0 |
 | Pathfinder | Half speed, half moves: 1 at par, 0 at the move limit | 0 |
 | Slalom | Average closeness to each gate's centre (a dot marks it) | Gates passed |
 | Spaceship Defense | Average closeness of each asteroid to the ship when destroyed: closer scores more (`SpaceshipDefenseModel.closerScoresMore` flips it) | Asteroids destroyed |
