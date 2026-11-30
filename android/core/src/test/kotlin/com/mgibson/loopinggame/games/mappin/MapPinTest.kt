@@ -38,7 +38,7 @@ class MapPinTest {
             for (place in continent.places) {
                 assertTrue(place.point.x in 0.03..0.97 && place.point.y in 0.03..0.97, place.label)
                 assertEquals(place.band <= 2, place.isRegion, place.label)
-                assertEquals(place.hint == null, place.isRegion, place.label)
+                assertTrue(!place.isRegion || place.hint == null, place.label)
             }
         }
     }

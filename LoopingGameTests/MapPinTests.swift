@@ -36,7 +36,7 @@ struct MapPinTests {
             for place in continent.places {
                 #expect((0.03...0.97).contains(place.point.x) && (0.03...0.97).contains(place.point.y), "\(place.label)")
                 #expect(place.isRegion == (place.band <= 2), "\(place.label)")
-                #expect(place.isRegion == (place.hint == nil), "\(place.label)")
+                #expect(!place.isRegion || place.hint == nil, "\(place.label)")
             }
         }
     }

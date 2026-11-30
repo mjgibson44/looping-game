@@ -271,13 +271,13 @@ def main(folder):
                 continue
             weight = p["pop_max"] * (3 if p["featurecla"].startswith("Admin-0 capital") else 1)
             weight /= (1 + 0.25 * p["scalerank"])
-            if a3 in BY_STATE:
-                hint = p["adm1name"] or p["adm0name"]
-            else:
-                hint = p["adm0name"]
-            hint = DISPLAY_NAMES.get(hint, hint)
+            country = DISPLAY_NAMES.get(p["adm0name"], p["adm0name"])
+            state = p["adm1name"] if a3 in BY_STATE else None
+            # A state named like its city ("Volgograd, Volgograd") says nothing: name the country.
+            hint = state if state and state != p["name"] else country
             if hint == p["name"]:
-                hint = ""
+                # A city state (Singapore).
+                hint = country if country != p["name"] else ""
             cities.append((weight, p["name"], hint, p["latitude"], p["longitude"]))
         cities.sort(key=lambda c: -c[0])
         seen = set()
