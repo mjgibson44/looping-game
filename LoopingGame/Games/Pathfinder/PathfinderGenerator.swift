@@ -69,12 +69,15 @@ enum PathfinderGenerator {
         let rows: Int
         /// Share of cells that are rocks.
         let rockDensity: Double
-        /// Spare moves on top of the shortest route.
+        /// Spare moves on top of the shortest route. Keep it even: every route to the flag has the
+        /// same odd-or-even length (each move steps one cell, like a bishop's colour on a chessboard),
+        /// so an odd slack hides a move that can never be used.
         let slack: Int
         /// The shortest route found turns at least this many times.
         let minTurns: Int
-        /// Which way the player can start facing. Anything but up swaps how left and right feel
-        /// from the first move.
+        /// Which way the player can start facing. Sideways swaps how left and right feel from the
+        /// first move. Never down: on the bottom row that faces the edge, and getting back up means
+        /// doubling back, which reads as a trap.
         let startHeadings: [PathfinderHeading]
     }
 
@@ -87,11 +90,11 @@ enum PathfinderGenerator {
         //               grid   rocks  slack  turns  start facing
         tier.pick(
             /* tier 1 */ Settings(columns: 5, rows: 6, rockDensity: 0.18, slack: 4, minTurns: 2, startHeadings: [.up]),
-            /* tier 2 */ Settings(columns: 6, rows: 7, rockDensity: 0.22, slack: 3, minTurns: 3, startHeadings: [.up]),
-            /* tier 3 */ Settings(columns: 6, rows: 8, rockDensity: 0.25, slack: 2, minTurns: 4, startHeadings: [.left, .right, .down]),
-            /* tier 4 */ Settings(columns: 7, rows: 8, rockDensity: 0.28, slack: 2, minTurns: 5, startHeadings: [.left, .right, .down]),
-            /* tier 5 */ Settings(columns: 7, rows: 9, rockDensity: 0.3, slack: 1, minTurns: 6, startHeadings: [.left, .right, .down]),
-            /* tier 6 */ Settings(columns: 8, rows: 9, rockDensity: 0.32, slack: 1, minTurns: 7, startHeadings: [.left, .right, .down])
+            /* tier 2 */ Settings(columns: 6, rows: 7, rockDensity: 0.22, slack: 2, minTurns: 3, startHeadings: [.up]),
+            /* tier 3 */ Settings(columns: 6, rows: 8, rockDensity: 0.25, slack: 2, minTurns: 4, startHeadings: [.left, .right]),
+            /* tier 4 */ Settings(columns: 7, rows: 8, rockDensity: 0.28, slack: 2, minTurns: 5, startHeadings: [.left, .right]),
+            /* tier 5 */ Settings(columns: 7, rows: 9, rockDensity: 0.3, slack: 2, minTurns: 6, startHeadings: [.left, .right]),
+            /* tier 6 */ Settings(columns: 8, rows: 9, rockDensity: 0.32, slack: 2, minTurns: 7, startHeadings: [.left, .right])
         )
     }
 
@@ -113,7 +116,10 @@ enum PathfinderGenerator {
                 columns: columns, rows: rows, blocked: blocked, start: start, startHeading: heading, goal: goal,
                 shortest: 0, moveLimit: 0
             )
-            guard let route = solve(candidate), turns(in: route) >= settings.minTurns else { continue }
+            // Keep only grids the solver can finish, with enough turns, and whose shortest route never
+            // heads back down: a route that doubles back makes the start look like a dead end.
+            guard let route = solve(candidate), turns(in: route) >= settings.minTurns,
+                  !headsDown(route, from: heading) else { continue }
             return PathfinderPuzzle(
                 columns: columns, rows: rows, blocked: blocked, start: start, startHeading: heading, goal: goal,
                 shortest: route.count, moveLimit: route.count + settings.slack
@@ -170,6 +176,16 @@ enum PathfinderGenerator {
             }
         }
         return nil
+    }
+
+    /// Whether following `moves` from `heading` ever steps down the board, away from the flag's row.
+    static func headsDown(_ moves: [PathfinderMove], from heading: PathfinderHeading) -> Bool {
+        var heading = heading
+        for move in moves {
+            heading = heading.applying(move)
+            if heading == .down { return true }
+        }
+        return false
     }
 
     static func turns(in moves: [PathfinderMove]) -> Int {
