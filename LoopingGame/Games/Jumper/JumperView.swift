@@ -181,56 +181,69 @@ struct JumperView: View {
         context.fill(blocks, with: .color(Theme.ink))
         context.fill(hit, with: .color(Theme.failure))
 
-        // Player: a stick figure filling its hitbox. It runs, tucks its legs in the air and crouches to duck.
+        // Player: the logo's thumbs-up hand on two legs, filling its hitbox. It runs, tucks its legs in
+        // the air and squashes down to duck.
         let height = model.playerVisualHeight
         let origin = screen(t.playerX - t.playerWidth / 2, model.playerBottom + height)
         let box = CGRect(x: origin.x, y: origin.y, width: CGFloat(t.playerWidth) * s, height: CGFloat(height) * s)
         let color: Color = model.outcome == .lost ? Theme.failure : Theme.accent
-        drawStickFigure(in: &context, box: box, color: color, s: s)
+        drawThumb(in: &context, box: box, color: color, s: s)
     }
 
-    private func drawStickFigure(in context: inout GraphicsContext, box: CGRect, color: Color, s: CGFloat) {
+    /// The hand's outline, without the logo's cuff.
+    private static let hand = BrandMark.hand
+    private static let handBounds = BrandMark.hand.boundingRect
+
+    private func drawThumb(in context: inout GraphicsContext, box: CGRect, color: Color, s: CGFloat) {
         let w = box.width, h = box.height
         func p(_ fx: CGFloat, _ fy: CGFloat) -> CGPoint { CGPoint(x: box.minX + fx * w, y: box.minY + fy * h) }
-        var limbs = Path()
-        func line(_ points: CGPoint...) {
-            limbs.move(to: points[0])
-            for point in points.dropFirst() { limbs.addLine(to: point) }
-        }
-        let head: CGPoint
-        let r: CGFloat
-        if model.isDucking {
-            // Crouched low, leaning forward.
-            r = h * 0.2
-            head = p(0.74, 0.22)
-            let hip = p(0.3, 0.55)
-            line(p(0.6, 0.38), hip)
-            line(hip, p(0.5, 0.75), p(0.38, 1))
-            line(hip, p(0.2, 0.8), p(0.1, 1))
-            line(p(0.55, 0.42), p(0.9, 0.6))
-        } else {
-            r = min(w * 0.24, h * 0.13)
-            head = p(0.55, 0.13)
-            let neck = p(0.5, 0.26)
-            let hip = p(0.46, 0.6)
-            line(neck, hip)
-            if model.isAirborne {
-                // In the air: knees up, arms raised.
-                line(hip, p(0.85, 0.7), p(0.5, 0.92))
-                line(hip, p(0.7, 0.8), p(0.3, 0.95))
-                line(p(0.5, 0.32), p(0.95, 0.12))
-                line(p(0.5, 0.32), p(0.1, 0.18))
+        // The legs take the bottom of the box (shorter when crouched) and the hand sits on them. Ducking
+        // squashes the hand flatter rather than shrinking it, so it stays as wide.
+        let legShare: CGFloat = model.isDucking ? 0.18 : 0.26
+        let handHeight = h * (1 - legShare)
+        let bounds = Self.handBounds
+        let sx = w / bounds.width
+        let sy = model.isDucking ? handHeight / bounds.height : min(sx, handHeight / bounds.height)
+        let handWidth = bounds.width * sx
+        let handBottom = box.minY + handHeight
+        var hand = context
+        hand.translateBy(x: box.midX - handWidth / 2, y: handBottom - bounds.height * sy)
+        hand.scaleBy(x: sx, y: sy)
+        hand.translateBy(x: -bounds.minX, y: -bounds.minY)
+        hand.fill(Self.hand, with: .color(color))
+
+        // Two short legs from under the fist, each ending in a foot that points the way it runs.
+        let hipY = (handBottom - box.minY) / h - 0.02
+        let hips = [p(0.42, hipY), p(0.68, hipY)]
+        let toe = 0.16 * w
+        var legs = Path()
+        for (i, hip) in hips.enumerated() {
+            let foot: CGPoint
+            if model.isDucking {
+                // Knees bent out front.
+                let knee = CGPoint(x: hip.x + 0.12 * w, y: hip.y + (box.maxY - hip.y) * 0.5)
+                foot = CGPoint(x: hip.x - 0.02 * w, y: box.maxY)
+                legs.move(to: hip)
+                legs.addLine(to: knee)
+                legs.addLine(to: foot)
+            } else if model.isAirborne {
+                // Knees up, feet tucked back.
+                let knee = CGPoint(x: hip.x + 0.14 * w, y: hip.y + (box.maxY - hip.y) * 0.45)
+                foot = CGPoint(x: hip.x - (i == 0 ? 0.08 : 0.02) * w, y: box.maxY - (i == 0 ? 0.0 : 0.06) * h)
+                legs.move(to: hip)
+                legs.addLine(to: knee)
+                legs.addLine(to: foot)
             } else {
-                // Running: legs and arms swing in opposite phase.
-                let swing = CGFloat(sin(model.time * 2 * .pi * 3))
-                line(hip, p(0.5 + 0.3 * swing, 0.8), p(0.46 + 0.42 * swing, 1))
-                line(hip, p(0.5 - 0.3 * swing, 0.8), p(0.46 - 0.42 * swing, 1))
-                line(p(0.5, 0.33), p(0.5 - 0.35 * swing, 0.5))
-                line(p(0.5, 0.33), p(0.5 + 0.35 * swing, 0.5))
+                // Running: the legs swing in opposite phase, the foot off the ground on the way forward.
+                let swing = CGFloat(sin(model.time * 2 * .pi * 3 + (i == 0 ? 0 : .pi)))
+                let lift = max(0, CGFloat(cos(model.time * 2 * .pi * 3 + (i == 0 ? 0 : .pi)))) * 0.08 * h
+                foot = CGPoint(x: hip.x + 0.2 * w * swing, y: box.maxY - lift)
+                legs.move(to: hip)
+                legs.addLine(to: foot)
             }
+            legs.addLine(to: CGPoint(x: foot.x + toe, y: foot.y))
         }
-        context.stroke(limbs, with: .color(color),
+        context.stroke(legs, with: .color(color),
                        style: StrokeStyle(lineWidth: max(2, 0.08 * s), lineCap: .round, lineJoin: .round))
-        context.fill(Path(ellipseIn: CGRect(x: head.x - r, y: head.y - r, width: r * 2, height: r * 2)), with: .color(color))
     }
 }

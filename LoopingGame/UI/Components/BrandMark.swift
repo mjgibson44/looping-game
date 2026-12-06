@@ -161,8 +161,9 @@ struct BrandMark: View {
     }
 
     /// A thumbs-up hand about 110 points tall: the wrist on the left, the thumb up and four curled
-    /// fingers on the right, divided by gaps that run out to the front of the fist.
-    private static let hand: Path = {
+    /// fingers on the right, divided by gaps that run out to the front of the fist. Jumper's runner is
+    /// this hand on two legs.
+    static let hand: Path = {
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
         let p = CGMutablePath()
         // Wrist, then up the back of the thumb, over its tip and down to the fist.
