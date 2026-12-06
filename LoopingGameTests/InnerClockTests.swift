@@ -4,6 +4,12 @@ import Testing
 struct InnerClockTests {
     static let dt = 1.0 / 120
 
+    @Test func hidesTheRunClock() {
+        // The run's clock counts seconds too, so showing it would do the counting for you.
+        #expect(InnerClockGame.descriptor.hidesClock)
+        #expect(!PathfinderGame.descriptor.hidesClock)
+    }
+
     private func puzzle(seed: UInt64, tier: Tier) -> InnerClockPuzzle {
         var rng = SeededRNG(seed: seed)
         return InnerClockGenerator.make(difficulty: tier.difficulty, rng: &rng)

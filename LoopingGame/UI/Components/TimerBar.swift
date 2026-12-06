@@ -10,6 +10,9 @@ struct RunHUD: View {
     var fullScale: TimeInterval = 30
     /// The bank ran out mid-game: the bar becomes a red "Sudden death" bar that drains over the game's limit.
     var isSuddenDeath = false
+    /// The game on screen would be given away by a running clock (Inner Clock): the bar and seconds
+    /// are swapped for a still "Clock hidden" tag.
+    var clockHidden = false
     /// Lives style: hearts left, drawn in place of the time bar.
     var lives: Int?
     var maxLives = 3
@@ -22,6 +25,8 @@ struct RunHUD: View {
         HStack(spacing: 12) {
             if let lives {
                 hearts(lives)
+            } else if clockHidden {
+                hiddenClock
             } else {
                 if isSuddenDeath {
                     suddenDeathTag
@@ -112,6 +117,18 @@ struct RunHUD: View {
                         .transition(.opacity)
                 }
             }
+    }
+
+    /// Stands in for the bar and seconds while the clock is hidden. Nothing on it moves.
+    private var hiddenClock: some View {
+        Label(isSuddenDeath ? "Sudden death" : "Clock hidden",
+              systemImage: isSuddenDeath ? "bolt.fill" : "eye.slash.fill")
+            .font(.system(.headline, design: .rounded).weight(.heavy))
+            .foregroundStyle(isSuddenDeath ? Theme.failure : Theme.mutedInk)
+            .frame(maxWidth: .infinity)
+            .frame(height: 30)
+            .background(Capsule().fill(isSuddenDeath ? Theme.failure.opacity(0.18) : Theme.surfaceStrong))
+            .transition(.opacity)
     }
 
     /// The label is white over the red fill and red over the empty track, so it reads at any fill.

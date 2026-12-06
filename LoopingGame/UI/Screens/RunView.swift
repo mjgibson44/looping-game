@@ -11,6 +11,15 @@ struct RunView: View {
         self.onExit = onExit
     }
 
+    /// The game on screen hides the clock (Inner Clock), from its Ready beat until its result.
+    private var clockHidden: Bool {
+        guard session.current.hidesClock else { return false }
+        return switch session.phase {
+        case .ready, .playing: true
+        default: false
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             RunHUD(
@@ -19,6 +28,7 @@ struct RunView: View {
                 flash: session.flash,
                 fullScale: session.isSuddenDeath ? session.suddenDeathLimit : session.config.maxBank,
                 isSuddenDeath: session.isSuddenDeath,
+                clockHidden: clockHidden,
                 lives: session.usesLives ? session.lives : nil,
                 maxLives: session.config.startingLives,
                 onPause: session.phase == .over || session.isPaused ? nil : { session.pause() }
@@ -80,7 +90,8 @@ struct RunView: View {
         .onDisappear { session.stopClock() }
         .animation(.easeOut(duration: 0.2), value: session.isSuddenDeath)
         .onChange(of: session.isSuddenDeath) { _, isSuddenDeath in
-            if isSuddenDeath { Haptics.warning() }
+            // A buzz mid-game would tell the time the clock is hiding.
+            if isSuddenDeath, !clockHidden { Haptics.warning() }
         }
         .onChange(of: session.phase) { _, phase in
             switch phase {

@@ -42,9 +42,11 @@ struct PathfinderTests {
         let rows = Tier.allCases.map { PathfinderGenerator.settings(for: $0) }
         #expect(rows.map(\.columns) == [5, 6, 6, 7, 7, 8])
         #expect(rows.map(\.rows) == [6, 7, 8, 8, 9, 9])
-        #expect(rows.map(\.slack) == [4, 3, 2, 2, 1, 1])
+        #expect(rows.map(\.slack) == [4, 2, 2, 2, 2, 2])
+        #expect(rows.allSatisfy { $0.slack % 2 == 0 }, "every route has the same parity, so odd slack is unusable")
         #expect(rows.map(\.minTurns) == [2, 3, 4, 5, 6, 7])
         #expect(rows.map { $0.startHeadings.contains(.up) } == [true, true, false, false, false, false])
+        #expect(rows.allSatisfy { !$0.startHeadings.contains(.down) }, "never start facing the bottom edge")
     }
 
     @Test(arguments: difficulties)
@@ -63,6 +65,9 @@ struct PathfinderTests {
             #expect(route.count == p.shortest)
             #expect(p.moveLimit == p.shortest + settings.slack)
             #expect(PathfinderGenerator.turns(in: route) >= settings.minTurns, "seed \(seed)")
+            #expect(!PathfinderGenerator.headsDown(route, from: p.startHeading), "seed \(seed) d \(difficulty)")
+            // There's always a first move that doesn't crash.
+            #expect(PathfinderMove.allCases.contains { !p.isBlocked(p.start.moved(p.startHeading.applying($0))) })
             // Replaying the route wins on its last move.
             var model = PathfinderModel(puzzle: p)
             for move in route {
@@ -73,6 +78,13 @@ struct PathfinderTests {
             #expect(model.movesLeft == settings.slack)
             #expect(model.madePar && model.canMakePar, "the shortest route makes par")
         }
+    }
+
+    @Test func headsDownSpotsADoubleBack() {
+        #expect(!PathfinderGenerator.headsDown([.forward, .left, .right, .right, .left], from: .up))
+        #expect(PathfinderGenerator.headsDown([.left, .left], from: .up), "two lefts from up face down")
+        #expect(PathfinderGenerator.headsDown([.left], from: .left), "a left turn from left faces down")
+        #expect(!PathfinderGenerator.headsDown([.right, .right], from: .left), "a hairpin at the top is fine")
     }
 
     // MARK: - Model

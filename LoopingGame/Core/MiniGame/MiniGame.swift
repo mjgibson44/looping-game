@@ -87,5 +87,8 @@ struct MiniGameDescriptor: Identifiable {
     let title: String
     /// Seconds added to the time bank on success.
     let reward: TimeInterval
+    /// Hides the run's clock while the game is on screen, for a game where the clock would give
+    /// the answer away (Inner Clock).
+    var hidesClock = false
     let makeView: @MainActor (MiniGameContext) -> AnyView
 }

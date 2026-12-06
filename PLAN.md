@@ -214,7 +214,8 @@ A **Debug Launcher** in DEBUG builds lets you play any game alone, with a diffic
 ### 19. Pathfinder (added)
 - A grid of rocks with a start on the bottom row and a flag on the top row. Three buttons: **Left**, **Forward**, **Right**, all relative to the way the arrow faces (turn and step one cell).
 - Hitting a rock or the edge fails, as does running out of moves (shortest route plus a little slack).
-- Tiers grow the grid, add rocks, need more turns and cut the slack; at tiers 3–4 the arrow starts facing left, right or down.
+- Tiers grow the grid, add rocks, need more turns and cut the slack (kept even, since every route to the flag has the same parity); from tier 3 the arrow starts facing left or right.
+- Every grid is checked with a breadth-first solver before it's used, and the shortest route never heads back down the board, so the start never looks like a dead end.
 
 ## 5. Milestones
 
