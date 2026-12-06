@@ -209,7 +209,8 @@ struct JumperView: View {
         hand.scaleBy(x: scale, y: scale)
         hand.translateBy(x: -bounds.minX, y: -bounds.minY)
 
-        // Legs come from under the fist, in the hand's colour, each ending in a foot pointing ahead.
+        // Legs come from under the fist, in the cuff's colour (as Flutter's wings are), each ending in a
+        // foot pointing ahead.
         func handX(_ x: CGFloat) -> CGFloat { handLeft + (x - bounds.minX) * scale }
         let hipY = handBottom - 0.03 * h
         let hips = [CGPoint(x: handX(54), y: hipY), CGPoint(x: handX(80), y: hipY)]
@@ -238,7 +239,7 @@ struct JumperView: View {
             legs.addLine(to: foot)
             legs.addLine(to: CGPoint(x: foot.x + toe, y: foot.y))
         }
-        context.stroke(legs, with: .color(colors.hand),
+        context.stroke(legs, with: .color(colors.cuff),
                        style: StrokeStyle(lineWidth: max(2, 0.08 * s), lineCap: .round, lineJoin: .round))
 
         hand.fill(BrandMark.hand, with: .color(colors.hand))
