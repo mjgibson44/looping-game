@@ -123,11 +123,13 @@ struct BrandMark: View {
         return Pose(away: 0, nudge: since < settle ? nudge : 0, spark: spark)
     }
 
+    /// The logo's colours: the hand, its cuff and the sparks. Jumper's runner uses them too.
+    static func colors(dark: Bool) -> (hand: Color, cuff: Color, spark: Color) {
+        (dark ? Theme.highlight : Theme.ink, dark ? Theme.ink : Theme.highlight, dark ? Theme.warning : Theme.highlight)
+    }
+
     private func drawing(_ pose: Pose) -> some View {
-        let dark = colorScheme == .dark
-        let handColor = dark ? Theme.highlight : Theme.ink
-        let cuffColor = dark ? Theme.ink : Theme.highlight
-        let sparkColor = dark ? Theme.warning : Theme.highlight
+        let (handColor, cuffColor, sparkColor) = Self.colors(dark: colorScheme == .dark)
         return Canvas { context, size in
             let scale = min(size.width / Self.designSize.width, size.height / Self.designSize.height)
             guard scale > 0 else { return }
@@ -204,11 +206,11 @@ struct BrandMark: View {
     }()
 
     /// The cuff the wrist comes out of.
-    private static let cuff = Path(roundedRect: CGRect(x: 0, y: 62, width: 24, height: 50), cornerRadius: 5)
+    static let cuff = Path(roundedRect: CGRect(x: 0, y: 62, width: 24, height: 50), cornerRadius: 5)
 
     /// Five sparks fanned over the thumb's tip, at (59, 7), each drawn from its near end out to `length`
     /// of its full length.
-    private static func sparks(length: Double) -> Path {
+    static func sparks(length: Double) -> Path {
         let lines: [(CGPoint, CGPoint)] = [
             (CGPoint(x: 59, y: -6), CGPoint(x: 59, y: -24)),
             (CGPoint(x: 51.5, y: -3.6), CGPoint(x: 41.2, y: -18.4)),

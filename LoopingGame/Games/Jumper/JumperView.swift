@@ -4,6 +4,7 @@ struct JumperView: View {
     let ctx: MiniGameContext
     @State private var model: JumperModel
     @State private var reported = false
+    @Environment(\.colorScheme) private var colorScheme
 
     init(ctx: MiniGameContext) {
         self.ctx = ctx
@@ -181,69 +182,70 @@ struct JumperView: View {
         context.fill(blocks, with: .color(Theme.ink))
         context.fill(hit, with: .color(Theme.failure))
 
-        // Player: the logo's thumbs-up hand on two legs, filling its hitbox. It runs, tucks its legs in
-        // the air and squashes down to duck.
+        // Player: the logo's thumbs-up hand, in the logo's colours, on two legs inside its hitbox. It
+        // runs, tucks its legs in the air and crouches to duck. A crash throws the logo's sparks.
         let height = model.playerVisualHeight
         let origin = screen(t.playerX - t.playerWidth / 2, model.playerBottom + height)
         let box = CGRect(x: origin.x, y: origin.y, width: CGFloat(t.playerWidth) * s, height: CGFloat(height) * s)
-        let color: Color = model.outcome == .lost ? Theme.failure : Theme.accent
-        drawThumb(in: &context, box: box, color: color, s: s)
+        drawThumb(in: &context, box: box, s: s)
     }
 
-    /// The hand's outline, without the logo's cuff.
-    private static let hand = BrandMark.hand
-    private static let handBounds = BrandMark.hand.boundingRect
+    /// The logo's hand and cuff, which together fill this rect in the logo's own units.
+    private static let handBounds = BrandMark.hand.boundingRect.union(BrandMark.cuff.boundingRect)
 
-    private func drawThumb(in context: inout GraphicsContext, box: CGRect, color: Color, s: CGFloat) {
+    private func drawThumb(in context: inout GraphicsContext, box: CGRect, s: CGFloat) {
+        let colors = BrandMark.colors(dark: colorScheme == .dark)
         let w = box.width, h = box.height
-        func p(_ fx: CGFloat, _ fy: CGFloat) -> CGPoint { CGPoint(x: box.minX + fx * w, y: box.minY + fy * h) }
-        // The legs take the bottom of the box (shorter when crouched) and the hand sits on them. Ducking
-        // squashes the hand flatter rather than shrinking it, so it stays as wide.
-        let legShare: CGFloat = model.isDucking ? 0.18 : 0.26
-        let handHeight = h * (1 - legShare)
         let bounds = Self.handBounds
-        let sx = w / bounds.width
-        let sy = model.isDucking ? handHeight / bounds.height : min(sx, handHeight / bounds.height)
-        let handWidth = bounds.width * sx
+        // Standing, the legs take the bottom third. Crouched, the hand drops onto its feet and only the
+        // toes peek out underneath (the hand keeps its shape, sized to the lower duck box).
+        let handHeight = h * (model.isDucking ? 0.88 : 0.66)
+        let scale = min(w / bounds.width, handHeight / bounds.height)
+        let handWidth = bounds.width * scale
         let handBottom = box.minY + handHeight
+        let handLeft = box.midX - handWidth / 2
         var hand = context
-        hand.translateBy(x: box.midX - handWidth / 2, y: handBottom - bounds.height * sy)
-        hand.scaleBy(x: sx, y: sy)
+        hand.translateBy(x: handLeft, y: handBottom - bounds.height * scale)
+        hand.scaleBy(x: scale, y: scale)
         hand.translateBy(x: -bounds.minX, y: -bounds.minY)
-        hand.fill(Self.hand, with: .color(color))
 
-        // Two short legs from under the fist, each ending in a foot that points the way it runs.
-        let hipY = (handBottom - box.minY) / h - 0.02
-        let hips = [p(0.42, hipY), p(0.68, hipY)]
+        // Legs come from under the fist, in the hand's colour, each ending in a foot pointing ahead.
+        func handX(_ x: CGFloat) -> CGFloat { handLeft + (x - bounds.minX) * scale }
+        let hipY = handBottom - 0.03 * h
+        let hips = [CGPoint(x: handX(54), y: hipY), CGPoint(x: handX(80), y: hipY)]
         let toe = 0.16 * w
         var legs = Path()
         for (i, hip) in hips.enumerated() {
-            let foot: CGPoint
             if model.isDucking {
-                // Knees bent out front.
-                let knee = CGPoint(x: hip.x + 0.12 * w, y: hip.y + (box.maxY - hip.y) * 0.5)
-                foot = CGPoint(x: hip.x - 0.02 * w, y: box.maxY)
-                legs.move(to: hip)
-                legs.addLine(to: knee)
-                legs.addLine(to: foot)
-            } else if model.isAirborne {
+                // Just the feet, flat under the fist.
+                legs.move(to: CGPoint(x: hip.x - 0.04 * w, y: box.maxY))
+                legs.addLine(to: CGPoint(x: hip.x + toe, y: box.maxY))
+                continue
+            }
+            let foot: CGPoint
+            legs.move(to: hip)
+            if model.isAirborne {
                 // Knees up, feet tucked back.
                 let knee = CGPoint(x: hip.x + 0.14 * w, y: hip.y + (box.maxY - hip.y) * 0.45)
-                foot = CGPoint(x: hip.x - (i == 0 ? 0.08 : 0.02) * w, y: box.maxY - (i == 0 ? 0.0 : 0.06) * h)
-                legs.move(to: hip)
+                foot = CGPoint(x: hip.x - (i == 0 ? 0.08 : 0.02) * w, y: box.maxY - (i == 0 ? 0 : 0.06) * h)
                 legs.addLine(to: knee)
-                legs.addLine(to: foot)
             } else {
                 // Running: the legs swing in opposite phase, the foot off the ground on the way forward.
-                let swing = CGFloat(sin(model.time * 2 * .pi * 3 + (i == 0 ? 0 : .pi)))
-                let lift = max(0, CGFloat(cos(model.time * 2 * .pi * 3 + (i == 0 ? 0 : .pi)))) * 0.08 * h
-                foot = CGPoint(x: hip.x + 0.2 * w * swing, y: box.maxY - lift)
-                legs.move(to: hip)
-                legs.addLine(to: foot)
+                let phase = model.time * 2 * .pi * 3 + (i == 0 ? 0 : .pi)
+                let lift = max(0, CGFloat(cos(phase))) * 0.08 * h
+                foot = CGPoint(x: hip.x + 0.2 * w * CGFloat(sin(phase)), y: box.maxY - lift)
             }
+            legs.addLine(to: foot)
             legs.addLine(to: CGPoint(x: foot.x + toe, y: foot.y))
         }
-        context.stroke(legs, with: .color(color),
+        context.stroke(legs, with: .color(colors.hand),
                        style: StrokeStyle(lineWidth: max(2, 0.08 * s), lineCap: .round, lineJoin: .round))
+
+        hand.fill(BrandMark.hand, with: .color(colors.hand))
+        hand.fill(BrandMark.cuff, with: .color(colors.cuff))
+        if model.outcome == .lost {
+            hand.stroke(BrandMark.sparks(length: 1), with: .color(colors.spark),
+                        style: StrokeStyle(lineWidth: 5.2, lineCap: .round))
+        }
     }
 }
