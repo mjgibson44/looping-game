@@ -83,7 +83,7 @@ struct PathfinderTests {
     @Test func headsDownSpotsADoubleBack() {
         #expect(!PathfinderGenerator.headsDown([.forward, .left, .right, .right, .left], from: .up))
         #expect(PathfinderGenerator.headsDown([.left, .left], from: .up), "two lefts from up face down")
-        #expect(PathfinderGenerator.headsDown([.right], from: .left))
+        #expect(PathfinderGenerator.headsDown([.left], from: .left), "a left turn from left faces down")
         #expect(!PathfinderGenerator.headsDown([.right, .right], from: .left), "a hairpin at the top is fine")
     }
 
