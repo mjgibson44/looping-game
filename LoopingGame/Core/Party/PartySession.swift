@@ -26,6 +26,8 @@ struct PartyConfig {
     var hostlessWait: TimeInterval = 6
     /// A match with too few players left waits this long for someone to come back.
     var holdDuration: TimeInterval = 20
+    /// Royale: after a round's last game, the round's table and who goes out stay up this long.
+    var royaleRoundDuration: TimeInterval = 8
     /// Multi-duel: the names are shown, then turn green or red, then the verdict, in this long.
     var duelRevealDuration: TimeInterval = 4.5
     /// Multi-duel: after a round's last game, the damage and every team's health stay up this long.
@@ -134,6 +136,8 @@ final class PartySession {
     private(set) var lastResult: PartyResult?
     /// Multi-duel: the match as it stands after the games that are over.
     private(set) var duels: DuelsState?
+    /// Royale: the match as it stands after the games that are over.
+    private(set) var royale: RoyaleState?
 
     private let connection: PartyConnection
     private var names: [PartyPlayerID: String] = [:]
@@ -235,6 +239,7 @@ final class PartySession {
         case .teams: myTeam == winningTeam
         case .freeForAll: myStanding?.rank == 1
         case .duels: duels?.winner?.members.contains(me) ?? false
+        case .royale, .royaleDuos: royale?.winner?.members.contains(me) ?? false
         }
     }
 
@@ -244,12 +249,12 @@ final class PartySession {
 
     var gameCount: Int { settings.length.games }
     /// The match went past its last game because the teams were level.
-    var isSuddenDeath: Bool { start != nil && settings.format != .duels && gameIndex >= gameCount }
+    var isSuddenDeath: Bool { start != nil && !settings.format.isSealed && gameIndex >= gameCount }
 
     /// The tier this player plays game `index` at.
     func tier(forGame index: Int) -> Tier {
-        // Head start and Multi-duel give every player their own tier.
-        settings.usesHeadStart || settings.format == .duels
+        // Head start and Multi-duel give every player their own tier, and Royale's goes by round.
+        settings.usesHeadStart || settings.format.isSealed
             ? myTier : PartyRules.scheduleTier(index: index, length: settings.length)
     }
 
@@ -269,13 +274,20 @@ final class PartySession {
     var isViable: Bool {
         let active = activePlayers
         switch settings.format {
-        case .freeForAll, .duels: return active.count >= 2
+        case .freeForAll, .duels, .royale, .royaleDuos: return active.count >= 2
         case .teams: return PartyTeam.allCases.allSatisfy { team in active.contains { $0.team == team } }
         }
     }
 
+    /// Whether a player plays the next game. Multi-duel: only the teams whose duel is still open.
+    /// Royale: only those still in.
+    private func plays(_ id: PartyPlayerID) -> Bool {
+        duels?.plays(id) ?? royale?.plays(id) ?? true
+    }
+
     /// How long the scoreboard after the current game stays up before the next game.
     var boardTime: TimeInterval {
+        if let royale { return royale.roundJustEnded ? config.royaleRoundDuration : config.boardDuration }
         guard settings.format == .duels, let duels else { return config.boardDuration }
         let showsStandings = duels.roundJustEnded || duels.warmupJustEnded
         return config.duelRevealDuration + (showsStandings ? config.duelStandingsDuration : 0)
@@ -290,8 +302,7 @@ final class PartySession {
     /// The players the current game is waiting for: everyone here, less anyone sitting it out.
     private var expected: [PartyPlayerID] {
         activePlayers.map(\.id).filter { id in
-            // Multi-duel: only the teams whose duel is still open play the game.
-            guard duels?.plays(id) ?? true else { return false }
+            guard plays(id) else { return false }
             return id == me ? phase != .waiting : !sitting.contains(id)
         }
     }
@@ -317,7 +328,8 @@ final class PartySession {
         switch roster.settings.format {
         case .freeForAll: return present.count >= 2
         case .teams: return PartyTeam.allCases.allSatisfy { team in present.contains { $0.team == team } }
-        case .duels: return DuelsRules.canStart(pairs: present.map(\.pair))
+        case .royale: return present.count >= 2
+        case .duels, .royaleDuos: return DuelsRules.canStart(pairs: present.map(\.pair))
         }
     }
 
@@ -402,7 +414,7 @@ final class PartySession {
         guard stage == .lobby, roster?.settings.format != format else { return }
         updateRoster { roster in
             roster.settings.format = format
-            if format != .freeForAll { Self.deal(&roster) }
+            if format == .teams || format.usesPairs { Self.deal(&roster) }
         }
     }
 
@@ -446,7 +458,7 @@ final class PartySession {
         guard stage == .lobby else { return }
         updateRoster { roster in
             guard let index = roster.players.firstIndex(where: { $0.id == player }) else { return }
-            if roster.settings.format == .duels {
+            if roster.settings.format.usesPairs {
                 let others = roster.players.filter { $0.id != player }.map(\.pair)
                 roster.players[index].pair = DuelsRules.nextPair(after: roster.players[index].pair, pairs: others)
             } else {
@@ -464,7 +476,7 @@ final class PartySession {
         self.roster = roster
         let settings = roster.settings
         let playing = roster.players.sorted { $0.order < $1.order }.filter { isPresent($0.id) }
-        // Multi-duel's teams are lettered in order, whatever gaps players who left have made.
+        // Teams of two are lettered in order, whatever gaps players who left have made.
         let pairs = Set(playing.map(\.pair)).sorted()
         let lineup = playing.map { player in
             PartyLineupEntry(
@@ -781,13 +793,18 @@ final class PartySession {
     /// Multi-duel: works the match out again from the games that are over. This player's tier is
     /// the one it gives them, so every phone agrees on it.
     private func refreshDuels() {
-        guard let start, start.settings.format == .duels else {
-            duels = nil
-            return
+        duels = nil
+        royale = nil
+        guard let start else { return }
+        if start.settings.format == .duels {
+            let state = DuelsState.replay(start: start, table: table, games: table.sealedCount)
+            duels = state
+            if state.team(of: me) != nil { myTier = state.tier(of: me) }
+        } else if start.settings.format.isRoyale {
+            let state = RoyaleState.replay(start: start, table: table, games: table.sealedCount)
+            royale = state
+            myTier = state.tier
         }
-        let state = DuelsState.replay(start: start, table: table, games: table.sealedCount)
-        duels = state
-        if state.team(of: me) != nil { myTier = state.tier(of: me) }
     }
 
     private func beginGame(_ index: Int) {
@@ -797,8 +814,9 @@ final class PartySession {
         gameIndex = index
         lastResult = nil
         sitting = []
-        // Multi-duel: a team whose duel is settled, or that sits the round out, watches.
-        guard isInLineup, !isAway, duels?.plays(me) ?? true else {
+        // Multi-duel: a team whose duel is settled, or that sits the round out, watches. Royale:
+        // so does anyone who is out.
+        guard isInLineup, !isAway, plays(me) else {
             phase = .waiting
             return
         }
@@ -840,6 +858,7 @@ final class PartySession {
         lastResult = nil
         table = PartyTable()
         duels = nil
+        royale = nil
         phase = .lobby
     }
 
@@ -888,7 +907,7 @@ final class PartySession {
             if everyoneIsIn(index) || stageElapsed >= deadline(forGame: index) {
                 // The host's own game ends first, so its result is among the ones it seals.
                 if phase == .countdown || phase == .playing { complete(.failure) }
-                let sealed = start.settings.format == .duels ? table.results(game: index) : nil
+                let sealed = start.settings.format.isSealed ? table.results(game: index) : nil
                 connection.send(.board(match: start.match, index: index, sealed: sealed))
                 showBoard(index, sealed: sealed)
             }
@@ -913,9 +932,10 @@ final class PartySession {
     private func hostAfterBoard(_ index: Int) {
         guard let start else { return }
         let next = index + 1
-        if start.settings.format == .duels {
-            // The match runs until one team is left.
-            if duels?.isOver ?? true || plan?.games.indices.contains(next) != true {
+        if start.settings.format.isSealed {
+            // The match runs until one team (or player) is left.
+            let isOver = duels?.isOver ?? royale?.isOver ?? true
+            if isOver || plan?.games.indices.contains(next) != true {
                 connection.send(.finish(match: start.match))
                 showResults()
             } else {

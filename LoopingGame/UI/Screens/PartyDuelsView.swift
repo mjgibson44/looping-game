@@ -238,8 +238,12 @@ struct DuelsBoard: View {
 
     private func verdict(_ outcome: DuelsState.Outcome, mine: Int?, _ state: DuelsState) -> String {
         guard let winner = outcome.winner else { return "Dead level. Nobody takes this game" }
-        if winner == mine { return "Your team takes the game" }
-        return "\(DuelsRules.teamName(winner)) takes the game"
+        // Level on players through: say that the points settled it, so it doesn't look arbitrary.
+        let throughA = state.team(outcome.a)?.members.filter { outcome.beat.contains($0) }.count ?? 0
+        let throughB = state.team(outcome.b)?.members.filter { outcome.beat.contains($0) }.count ?? 0
+        let how = throughA == throughB ? " on points" : ""
+        if winner == mine { return "Your team takes the game\(how)" }
+        return "\(DuelsRules.teamName(winner)) takes the game\(how)"
     }
 
     private func spectatorNote(_ state: DuelsState, mine: Int?) -> String? {

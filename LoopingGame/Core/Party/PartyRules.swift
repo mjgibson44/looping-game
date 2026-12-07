@@ -12,6 +12,11 @@ enum PartyFormat: String, CaseIterable, Identifiable, Codable {
     /// Multi-duel: teams of two with levels set by a warmup, best-of-three duels between teams,
     /// and health lost with each duel lost (`DuelsRules`).
     case duels
+    /// Royale: rounds of games at one tier for everyone; the bottom of each round's table goes out
+    /// and the last player in wins (`RoyaleRules`).
+    case royale
+    /// Royale in teams of two.
+    case royaleDuos
 
     var id: String { rawValue }
 
@@ -20,6 +25,8 @@ enum PartyFormat: String, CaseIterable, Identifiable, Codable {
         case .freeForAll: "Everyone for themselves"
         case .teams: "Teams"
         case .duels: "Multi-duel"
+        case .royale: "Royale"
+        case .royaleDuos: "Royale duos"
         }
     }
 
@@ -28,6 +35,8 @@ enum PartyFormat: String, CaseIterable, Identifiable, Codable {
         case .freeForAll: "Free-for-all"
         case .teams: "Teams"
         case .duels: "Multi-duel"
+        case .royale: "Royale"
+        case .royaleDuos: "Royale duos"
         }
     }
 
@@ -36,8 +45,18 @@ enum PartyFormat: String, CaseIterable, Identifiable, Codable {
         case .freeForAll: "person.3.fill"
         case .teams: "flag.2.crossed.fill"
         case .duels: "bolt.heart.fill"
+        case .royale: "crown.fill"
+        case .royaleDuos: "person.2.fill"
         }
     }
+
+    var isRoyale: Bool { self == .royale || self == .royaleDuos }
+    /// Played in teams of two.
+    var usesPairs: Bool { self == .duels || self == .royaleDuos }
+    /// What happens next in the match depends on the results (who meets whom, who goes out), so
+    /// the host closes each game with the results it has and every phone takes those
+    /// (`PartyTable.seal`).
+    var isSealed: Bool { self == .duels || isRoyale }
 }
 
 /// How many games a match has.
@@ -106,14 +125,19 @@ struct PartySettings: Hashable, Codable {
     /// Head start only applies to free-for-all.
     var usesHeadStart: Bool { format == .freeForAll && headStart }
 
-    /// "Teams · 15 games", "Multi-duel · 100 health".
+    /// "Teams · 15 games", "Multi-duel · 100 health", "Royale · 3 a round".
     var title: String {
-        format == .duels ? "\(format.shortTitle) · \(DuelsRules.health(length)) health"
-            : "\(format.shortTitle) · \(length.games) games"
+        if format == .duels { return "\(format.shortTitle) · \(DuelsRules.health(length)) health" }
+        if format.isRoyale { return "\(format.shortTitle) · \(RoyaleRules.gamesPerRound(length)) a round" }
+        return "\(format.shortTitle) · \(length.games) games"
     }
 
     /// The games to draw for a match.
-    var plannedGames: Int { format == .duels ? DuelsRules.maxGames : length.games }
+    var plannedGames: Int {
+        if format == .duels { return DuelsRules.maxGames }
+        if format.isRoyale { return RoyaleRules.maxGames(length) }
+        return length.games
+    }
 }
 
 /// The rules of a party match. Everything here is a pure function, so every phone works out the same
@@ -170,8 +194,9 @@ enum PartyRules {
 
     /// What a game adds to a player's total: its 0...100 score times the multipliers.
     static func points(base: Int, tier: Tier, index: Int, settings: PartySettings) -> Int {
-        // A duel is won by players getting through, so its points are just the game's score.
-        guard settings.format != .duels else { return base }
+        // A duel is won by players getting through, and a Royale round is everyone at one tier, so
+        // their points are just the game's score.
+        guard !settings.format.isSealed else { return base }
         let tierShare = settings.usesHeadStart ? tierMultiplier(tier) : 1
         return Int((Double(base) * tierShare * Double(lateMultiplier(index: index, length: settings.length))).rounded())
     }

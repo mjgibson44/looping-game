@@ -16,7 +16,7 @@ and compare scores. Home → Multiplayer → Party → Host a party or Join a pa
 ## A match
 
 - **Formats:** Everyone for themselves, Teams (Team Left and Team Right, dealt by solo best in a
-  snake so both get a mix of skill), or Multi-duel (its own section below).
+  snake so both get a mix of skill), Multi-duel, Royale or Royale duos (their own sections below).
 - **Length:** Quick 9, Standard 15 or Long 21 games. The tier starts at 1 and climbs a step every
   2, 3 or 4 games, to tier 5 (tier 6 for Long).
 - Every phone draws the same games and layouts from the match's seed (`PartyPlan`). Each game is
@@ -69,6 +69,25 @@ A third format: teams of two, each with health, that duel each other until one t
   takes those in place of its own (`PartyTable.seal`). A result that arrives after that counts on
   no phone. A new host carries on the same way.
 
+## Royale and Royale duos
+
+Everyone plays the same games at the same tier, and the bottom of the table keeps going out until
+one is left (`PartyRoyale.swift`: `RoyaleRules`, `RoyaleState`).
+
+- **Rounds:** a round is 3 games (the lobby's length setting makes it 2, 3 or 4). Round 1 is tier
+  1 and each round is a tier harder, up to tier 6.
+- **The cut:** after a round the bottom 2 players on that round's points go out; in duos, the
+  bottom team (both players' points added up). Every round starts level, so an early lead doesn't
+  carry over. A tie goes to the points over the whole match, then to the quicker. The cut always
+  leaves a winner: with 3 players left, 2 go out; with 2, 1.
+- **Duos:** teams of two dealt and switched as in Multi-duel; every team must be full. A missing
+  partner scores nothing.
+- A player who is out watches the rest. A player who isn't there for a game scores nothing in it.
+- **Screens:** between games the round's table fills in as players finish, with a line above the
+  places that go out. After a round's last game the table holds for a moment, then the bottom of
+  it turns red.
+- The results are sealed by the host game by game, as in Multi-duel.
+
 ## When things go wrong
 
 - **Switching apps:** the game on screen ends with what was scored, the player is marked Away, and
@@ -100,5 +119,5 @@ toggle under Party). What only real phones can show:
 
 ## Trying it
 
-`-partyBots 5` opens a lobby with five bots (add `-partyFormat duels` for Multi-duel). Each bot is a real `PartySession` on an in-memory
+`-partyBots 5` opens a lobby with five bots (add `-partyFormat duels`, `royale` or `royaleDuos` for the other formats). Each bot is a real `PartySession` on an in-memory
 party, so everything but the playing is the real code.

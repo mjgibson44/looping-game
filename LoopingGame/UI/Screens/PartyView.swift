@@ -140,6 +140,9 @@ struct PartyView: View {
             if session.settings.format == .duels {
                 DuelsBoard(session: session)
                     .transition(.opacity)
+            } else if session.settings.format.isRoyale {
+                RoyaleBoard(session: session)
+                    .transition(.opacity)
             } else {
                 PartyBoard(session: session)
                     .transition(.opacity)
@@ -148,6 +151,10 @@ struct PartyView: View {
             // Multi-duel: a team that sits a game out watches the duels that are still on.
             if session.duels != nil {
                 DuelsBoard(session: session)
+                    .transition(.opacity)
+            } else if session.royale != nil {
+                // Royale: so does a player who is out.
+                RoyaleBoard(session: session)
                     .transition(.opacity)
             } else {
                 PartyWaiting(session: session)
@@ -254,6 +261,7 @@ private struct PartyHUD: View {
 
     private var caption: String {
         if session.settings.format == .duels { return DuelsText.caption(session) }
+        if session.settings.format.isRoyale { return RoyaleText.caption(session) }
         guard session.stage != .results else { return "Final scores" }
         let index = session.gameIndex
         var parts: [String] = []
@@ -302,6 +310,16 @@ private struct PartyHUD: View {
                     .contentTransition(.numericText(value: Double(team.health)))
                     .animation(.spring, value: team.health)
                     .accessibilityLabel("Your team's health, \(team.health)")
+            }
+        case .royale, .royaleDuos:
+            if let state = session.royale {
+                let isIn = state.entry(of: session.me)?.isAlive ?? false
+                Label("\(state.alive.count)", systemImage: state.isDuos ? "person.2.fill" : "person.fill")
+                    .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
+                    .foregroundStyle(isIn ? Theme.accent : Theme.mutedInk)
+                    .contentTransition(.numericText(value: Double(state.alive.count)))
+                    .animation(.spring, value: state.alive.count)
+                    .accessibilityLabel(RoyaleText.left(state.alive.count, isDuos: state.isDuos))
             }
         }
     }
@@ -425,9 +443,9 @@ private struct PartyLobby: View {
             VStack(spacing: 18) {
                 code
                 switch settings.format {
-                case .freeForAll: everyone
+                case .freeForAll, .royale: everyone
                 case .teams: teams
-                case .duels: pairs
+                case .duels, .royaleDuos: pairs
                 }
                 PartySettingsCard(session: session)
             }
@@ -503,7 +521,7 @@ private struct PartyLobby: View {
         }
     }
 
-    /// Multi-duel: the teams of two, in a grid.
+    /// Multi-duel and Royale duos: the teams of two, in a grid.
     private var pairs: some View {
         // Teams are lettered in order, whatever gaps players who left have made.
         let ids = Set(session.players.map(\.pair)).sorted()
@@ -554,9 +572,9 @@ private struct PartyLobby: View {
 
     private var startHint: String {
         switch settings.format {
-        case .freeForAll: "Waiting for another player"
+        case .freeForAll, .royale: "Waiting for another player"
         case .teams: "Each team needs a player"
-        case .duels: session.players.count < 2 * DuelsRules.teamSize ? "Needs at least 4 players" : "Every team needs 2 players"
+        case .duels, .royaleDuos: session.players.count < 2 * DuelsRules.teamSize ? "Needs at least 4 players" : "Every team needs 2 players"
         }
     }
 
@@ -656,8 +674,10 @@ private struct PartySettingsCard: View {
             Text(session.isHost ? "Match" : "Match · \(session.hostName) picks")
                 .font(.headline)
                 .lineLimit(1)
-            PartyChoice(options: PartyFormat.allCases.map { (value: $0, title: $0.shortTitle) }, selection: settings.format,
-                        isEnabled: session.isHost) { session.setFormat($0) }
+            PartyChoice(options: [PartyFormat.freeForAll, .teams, .duels].map { (value: $0, title: $0.shortTitle) },
+                        selection: settings.format, isEnabled: session.isHost) { session.setFormat($0) }
+            PartyChoice(options: [PartyFormat.royale, .royaleDuos].map { (value: $0, title: $0.shortTitle) },
+                        selection: settings.format, isEnabled: session.isHost) { session.setFormat($0) }
             PartyChoice(options: PartyLength.allCases.map { (value: $0, title: lengthTitle($0)) }, selection: settings.length,
                         isEnabled: session.isHost) { session.setLength($0) }
             if settings.format == .freeForAll {
@@ -694,7 +714,9 @@ private struct PartySettingsCard: View {
 
     /// "Standard 15", or the health a Multi-duel team starts with.
     private func lengthTitle(_ length: PartyLength) -> String {
-        settings.format == .duels ? "\(DuelsRules.health(length)) health" : "\(length.title) \(length.games)"
+        if settings.format == .duels { return "\(DuelsRules.health(length)) health" }
+        if settings.format.isRoyale { return "\(RoyaleRules.gamesPerRound(length)) a round" }
+        return "\(length.title) \(length.games)"
     }
 
     private var summary: String {
@@ -703,6 +725,14 @@ private struct PartySettingsCard: View {
                 + "Then every round your team plays another team, best of \(DuelsRules.gamesPerRound). "
                 + "The team with more players through wins the game. Losing 2–1 costs \(DuelsRules.narrowDamage) health, "
                 + "losing 2–0 costs \(DuelsRules.sweepDamage). The last team standing wins."
+        }
+        if settings.format.isRoyale {
+            let isDuos = settings.format == .royaleDuos
+            return "\(isDuos ? "Teams of 2. " : "")Everyone plays the same games at the same tier, in rounds of "
+                + "\(RoyaleRules.gamesPerRound(settings.length)). After each round the "
+                + (isDuos ? "team with the fewest points that round goes out" : "bottom 2 on that round's points go out")
+                + ". Every round starts level and is a tier harder. The last "
+                + (isDuos ? "team" : "player") + " in wins."
         }
         let length = settings.length
         let double = length.games / 3
@@ -761,9 +791,7 @@ private struct PartyIntro: View {
             Text(settings.format.title)
                 .font(.system(size: 30, weight: .heavy, design: .rounded))
                 .multilineTextAlignment(.center)
-            Text(settings.format == .duels
-                 ? "\(DuelsRules.warmupGames) warmup games, then the duels"
-                 : "\(settings.length.games) games, the same for everyone")
+            Text(subtitle)
                 .font(.headline)
                 .foregroundStyle(Theme.mutedInk)
             if let detail {
@@ -775,8 +803,25 @@ private struct PartyIntro: View {
         .padding(.horizontal, 24)
     }
 
+    private var subtitle: String {
+        let settings = session.settings
+        if settings.format == .duels { return "\(DuelsRules.warmupGames) warmup games, then the duels" }
+        if settings.format.isRoyale {
+            return "Rounds of \(RoyaleRules.gamesPerRound(settings.length)) games, the same for everyone"
+        }
+        return "\(settings.length.games) games, the same for everyone"
+    }
+
     private var detail: String? {
         guard session.isInLineup else { return "You're in from the next match" }
+        if let state = session.royale {
+            guard state.isDuos, let entry = state.entry(of: session.me) else {
+                return RoyaleText.cutLine(state.cut, isDuos: state.isDuos) + " each round"
+            }
+            let mates = entry.members.filter { $0 != session.me }.map { session.name(of: $0) }
+            let team = DuelsRules.teamName(entry.id)
+            return mates.isEmpty ? "You're on \(team)" : "You're on \(team) with \(mates.joined(separator: " and "))"
+        }
         if let team = session.duels?.team(of: session.me) {
             let mates = team.members.filter { $0 != session.me }.map { session.name(of: $0) }
             return mates.isEmpty ? "You're on \(team.name)" : "You're on \(team.name) with \(mates.joined(separator: " and "))"
@@ -1093,6 +1138,10 @@ private struct PartyResults: View {
             if session.didWin { return "Your team wins!" }
             guard let winner = session.duels?.winner else { return "Match over" }
             return "\(winner.name) wins"
+        case .royale, .royaleDuos:
+            guard let state = session.royale, let winner = state.winner else { return "Match over" }
+            if session.didWin { return state.isDuos ? "Your team wins!" : "You win!" }
+            return "\(RoyaleText.name(winner, state, session)) wins"
         }
     }
 
@@ -1103,6 +1152,12 @@ private struct PartyResults: View {
             guard let state = session.duels, let team = state.team(of: session.me),
                   let place = state.ranking.firstIndex(where: { $0.id == team.id }) else { return nil }
             return "\(team.name) finished \(PartyText.ordinal(place + 1)) of \(state.teams.count)"
+        }
+        if let state = session.royale {
+            guard let entry = state.entry(of: session.me),
+                  let place = state.ranking.firstIndex(where: { $0.id == entry.id }) else { return nil }
+            let who = state.isDuos ? "Your team" : "You"
+            return "\(who) finished \(PartyText.ordinal(place + 1)) of \(state.entries.count)"
         }
         guard let standing = session.myStanding else { return nil }
         return "You came \(PartyText.ordinal(standing.rank)) with \(standing.total) points"
@@ -1130,6 +1185,9 @@ private struct PartyResults: View {
                 }
                 if session.settings.format == .duels, let state = session.duels {
                     DuelsTable(session: session, state: state, isFinal: true)
+                    awards
+                } else if let state = session.royale {
+                    RoyaleTable(session: session, state: state)
                     awards
                 } else {
                     awards

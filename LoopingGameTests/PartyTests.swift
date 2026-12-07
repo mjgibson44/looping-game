@@ -866,3 +866,93 @@ struct PartyDuelsSessionTests {
         #expect(party[1].duels?.team(of: "p1")?.members == ["p0", "p1"])
     }
 }
+
+struct PartyRoyaleSessionTests {
+    /// A party set to Royale with two games a round. In duos the solo bests deal p0 with p1, p2
+    /// with p3 and p4 with p5.
+    private func royaleParty(players: Int, duos: Bool = false) -> Party {
+        let party = Party(players: players, ratings: [50, 10, 40, 20, 30, 25])
+        party.host.setFormat(duos ? .royaleDuos : .royale)
+        party.host.setLength(.quick)
+        party.deliver()
+        return party
+    }
+
+    @Test func aRoyaleCutsTheBottomTwoEachRoundUntilOneIsLeft() {
+        let party = royaleParty(players: 6)
+        #expect(party.host.canStart)
+        party.host.startMatch()
+        party.deliver()
+        #expect(party.sessions.allSatisfy { $0.royale?.alive.count == 6 && $0.royale?.round == 1 })
+        // Round 1: p0 and p1 win nothing. Round 2: p2 and p3. Round 3: p4.
+        var games = 0
+        while party.playGame(wins: { index in index >= min(2 * (party.host.royale?.round ?? 1), 5) }) {
+            games += 1
+            #expect(party.sessions.allSatisfy { $0.phase == .board })
+            #expect(party.sessions.allSatisfy { $0.royale == party.host.royale })
+            #expect(party.host.table.sealedCount == games)
+        }
+        #expect(games == 6, "three rounds of two games")
+        for session in party.sessions {
+            #expect(session.phase == .results)
+            #expect(session.table == party.host.table)
+            #expect(session.royale == party.host.royale)
+        }
+        let state = party.host.royale
+        #expect(state?.isOver == true && state?.winner?.members == ["p5"])
+        #expect(state?.ranking.prefix(2).map(\.id) == [5, 4])
+        #expect(Set(state?.ranking.suffix(2).map(\.id) ?? []) == [0, 1])
+        #expect(party[5].didWin && party.sessions.dropLast().allSatisfy { !$0.didWin })
+        // Each round is a tier harder, for everyone.
+        #expect(party.host.table.results(game: 0).values.allSatisfy { $0.tier == 1 })
+        #expect(party.host.table.results(game: 2).values.allSatisfy { $0.tier == 2 })
+        #expect(party.host.table.results(game: 4).values.allSatisfy { $0.tier == 3 })
+        #expect(party.host.table.results(game: 2).count == 4 && party.host.table.results(game: 4).count == 2)
+    }
+
+    @Test func aPlayerWhoIsOutWatchesAndIsNotWaitedFor() {
+        let party = royaleParty(players: 5)
+        party.host.startMatch()
+        party.deliver()
+        for _ in 0..<2 { #expect(party.playGame { $0 >= 2 }) }
+        #expect(party.host.royale?.roundJustEnded == true)
+        #expect(Set(party.host.royale?.lastRound.filter(\.isOut).map(\.id) ?? []) == [0, 1])
+
+        // Round 2 starts for the three who are left; the host is one of the two watching.
+        party.advance(until: { party.sessions.contains { $0.phase == .playing } })
+        #expect(party[0].phase == .waiting && party[1].phase == .waiting)
+        #expect(party[2].phase == .playing && party[3].phase == .playing && party[4].phase == .playing)
+        #expect(party[2].currentTier == .two)
+        #expect(party[2].stillPlaying.count == 3)
+        #expect(party.playGame { _ in true })
+        #expect(party.sessions.allSatisfy { $0.phase == .board }, "nobody waits for the players who are out")
+        #expect(party.host.table.results(game: 2).count == 3)
+        #expect(party.sessions.allSatisfy { $0.royale == party.host.royale })
+    }
+
+    @Test func royaleDuosNeedsFullTeamsAndPutsOutTheBottomTeam() {
+        let odd = royaleParty(players: 5, duos: true)
+        #expect(!odd.host.canStart)
+        let two = royaleParty(players: 2)
+        #expect(two.host.canStart)
+
+        let party = royaleParty(players: 6, duos: true)
+        func pair(_ id: String) -> Int? { party[3].roster?.player(id)?.pair }
+        #expect(pair("p0") == 0 && pair("p1") == 0 && pair("p2") == 1 && pair("p3") == 1 && pair("p4") == 2)
+        #expect(party.host.canStart)
+        party.host.startMatch()
+        party.deliver()
+        #expect(party.host.royale?.entries.map(\.members) == [["p0", "p1"], ["p2", "p3"], ["p4", "p5"]])
+        // Round 1: Team A wins nothing. Round 2: Team B.
+        var games = 0
+        while party.playGame(wins: { index in index >= 2 * (party.host.royale?.round ?? 1) }) {
+            games += 1
+            #expect(party.sessions.allSatisfy { $0.royale == party.host.royale })
+        }
+        #expect(games == 4, "two rounds of two games")
+        #expect(party.sessions.allSatisfy { $0.phase == .results })
+        #expect(party.host.royale?.winner?.members == ["p4", "p5"])
+        #expect(party.host.royale?.ranking.map(\.id) == [2, 1, 0])
+        #expect(party[4].didWin && party[5].didWin && !party[0].didWin && !party[2].didWin)
+    }
+}
