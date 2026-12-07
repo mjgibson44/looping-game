@@ -57,12 +57,16 @@ final class DisplayLinkDriver: NSObject {
 extension EnvironmentValues {
     /// Set by the run to freeze every mini game's simulation (e.g. during the "Ready" beat).
     @Entry var gameLoopPaused = false
+    /// How fast every mini game's simulation runs; 1 is normal. A run past tier 6 (`RunLevel`)
+    /// sets it above 1, which makes each step count for that much more time.
+    @Entry var gameSpeed: Double = 1
 }
 
 private struct GameLoopModifier: ViewModifier {
     let isRunning: Bool
     let step: (Double) -> Void
     @Environment(\.gameLoopPaused) private var isPaused
+    @Environment(\.gameSpeed) private var speed
     @State private var driver = DisplayLinkDriver()
 
     private var shouldRun: Bool { isRunning && !isPaused }
@@ -70,12 +74,22 @@ private struct GameLoopModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear {
-                if shouldRun { driver.start(onStep: step) }
+                if shouldRun { start() }
             }
             .onChange(of: shouldRun) { _, running in
-                if running { driver.start(onStep: step) } else { driver.stop() }
+                if running { start() } else { driver.stop() }
             }
             .onDisappear { driver.stop() }
+    }
+
+    private func start() {
+        let speed = speed
+        let step = step
+        if speed == 1 {
+            driver.start(onStep: step)
+        } else {
+            driver.start { dt in step(dt * speed) }
+        }
     }
 }
 

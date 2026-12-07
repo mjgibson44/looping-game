@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Play menu: one button per run mode, each with its best score.
+/// The Solo menu: one button per run mode, each with its best score.
 struct RunSetupView: View {
     let onStart: (RunMode) -> Void
 

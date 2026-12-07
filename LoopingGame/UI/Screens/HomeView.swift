@@ -2,7 +2,9 @@ import SwiftUI
 
 struct HomeView: View {
     let onPlay: (RunMode) -> Void
+    let onDaily: (DailyChallenge) -> Void
     let onDuel: (DuelConnection, DuelSettings) -> Void
+    let onParty: (PartyLaunch) -> Void
     let onPractice: () -> Void
 
     @State private var soundOn = Sound.isEnabled
@@ -10,43 +12,47 @@ struct HomeView: View {
     @State private var bests: [RunMode: Int] = [:]
     @State private var showsLeaderboard = false
     @State private var showsStats = false
-    @State private var showsSetup = false
-    @State private var showsDuelSetup = false
+    @State private var showsSolo = false
+    @State private var showsDaily = false
+    @State private var showsMultiplayer = false
+    /// Today's record for each daily challenge.
+    @State private var dailies: [DailyKind: DailyRecord] = [:]
 
     var body: some View {
         VStack(spacing: 12) {
             // The logo sits in the middle of the space above the cards, and runs the full width of the
             // screen so its hands can fly in from the sides.
-            Spacer(minLength: 0)
+            // A little room above, so the sparks aren't cut off on a small screen.
+            Spacer(minLength: 8)
             BrandMark(animatesEntrance: true)
                 .frame(minHeight: 96, maxHeight: 150)
                 .padding(.horizontal, -24)
             Spacer(minLength: 0)
 
-            Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                ForEach(RunDifficulty.allCases) { difficulty in
-                    GridRow {
-                        ForEach(RunStyle.allCases) { style in
-                            scoreCard(RunMode(style: style, difficulty: difficulty))
-                        }
+            // Bests: a card for Classic and one for Expert, each with Timed and Lives, then one card for
+            // today's four dailies.
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    ForEach(RunDifficulty.allCases) { difficulty in
+                        bestsCard(difficulty)
                     }
                 }
+                dailyCard
             }
 
-            Button { showsSetup = true } label: {
-                Text("Play")
-                    .font(.system(.title, design: .rounded).weight(.heavy))
-                    .foregroundStyle(Theme.background)
-                    .frame(maxWidth: .infinity, minHeight: 68)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.accent))
+            // The four ways to play, in a 2x2 grid at the bottom, all in the accent.
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    playButton("Solo", symbol: "person.fill") { showsSolo = true }
+                    playButton("Multiplayer", symbol: "person.3.fill") { showsMultiplayer = true }
+                }
+                GridRow {
+                    playButton("Daily", symbol: "calendar") { showsDaily = true }
+                        .accessibilityLabel("Daily challenge")
+                    playButton("Practice", symbol: "dumbbell.fill", action: onPractice)
+                }
             }
-            .buttonStyle(.plain)
             .padding(.top, 4)
-
-            HStack(spacing: 12) {
-                secondaryButton("Duel") { showsDuelSetup = true }
-                secondaryButton("Practice", action: onPractice)
-            }
 
             iconButtons(spacing: 28)
         }
@@ -56,21 +62,33 @@ struct HomeView: View {
         .onAppear {
             lastMode = RunModeStore.last
             bests = Dictionary(uniqueKeysWithValues: RunMode.all.map { ($0, HighScoreStore.best(for: $0)) })
+            dailies = Dictionary(uniqueKeysWithValues: DailyKind.allCases.map {
+                ($0, DailyStore.record(for: DailyChallenge(kind: $0)))
+            })
         }
-        .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }
-        .sheet(isPresented: $showsStats) { StatsView() }
-        .sheet(isPresented: $showsDuelSetup) {
-            DuelSetupView { connection, settings in
-                showsDuelSetup = false
-                onDuel(connection, settings)
-            }
-        }
-        .sheet(isPresented: $showsSetup) {
+        .sheet(isPresented: $showsSolo) {
             RunSetupView { mode in
-                showsSetup = false
+                showsSolo = false
                 onPlay(mode)
             }
         }
+        .sheet(isPresented: $showsDaily) {
+            DailySetupView { challenge in
+                showsDaily = false
+                onDaily(challenge)
+            }
+        }
+        .sheet(isPresented: $showsMultiplayer) {
+            MultiplayerView(onDuel: { connection, settings in
+                showsMultiplayer = false
+                onDuel(connection, settings)
+            }, onParty: { launch in
+                showsMultiplayer = false
+                onParty(launch)
+            })
+        }
+        .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }
+        .sheet(isPresented: $showsStats) { StatsView() }
     }
 
     private var soundButton: some View {
@@ -93,31 +111,99 @@ struct HomeView: View {
     /// The highest best across the four modes, shown in the highlight colour.
     private var topBest: Int { bests.values.max() ?? 0 }
 
-    /// A mode's best score: its style's symbol, its difficulty and the number.
-    private func scoreCard(_ mode: RunMode) -> some View {
-        let best = bests[mode] ?? 0
-        return VStack(alignment: .leading, spacing: 0) {
-            Label(mode.difficulty.title, systemImage: mode.style.symbol)
-                .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                .foregroundStyle(Theme.mutedInk)
-            Spacer(minLength: 4)
-            Text(best > 0 ? "\(best)" : "–")
-                .font(.system(size: 44, weight: .heavy, design: .rounded).monospacedDigit())
-                .foregroundStyle(best == 0 ? Theme.surfaceStrong : best == topBest ? Theme.highlight : Theme.ink)
+    /// One difficulty's bests: its name, then a row each for Timed and Lives.
+    private func bestsCard(_ difficulty: RunDifficulty) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            cardTitle(difficulty.title)
+            ForEach(RunStyle.allCases) { style in
+                let mode = RunMode(style: style, difficulty: difficulty)
+                let best = bests[mode] ?? 0
+                bestRow(style.title, symbol: style.symbol, value: best,
+                        color: best == 0 ? Theme.surfaceStrong : best == topBest ? Theme.highlight : Theme.ink)
+                .accessibilityElement()
+                .accessibilityLabel("\(mode.title), best \(best)")
+            }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: 132, alignment: .leading)
-        .card(cornerRadius: 18)
-        .accessibilityElement()
-        .accessibilityLabel("\(mode.title), best \(best)")
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(cornerRadius: 16)
     }
 
-    private func secondaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+    /// Today's dailies side by side: each one's name, the best of the day's tries, and a pip for each
+    /// try left.
+    private var dailyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            cardTitle("Daily #\(DailyDay.today.number)")
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(DailyKind.allCases) { kind in
+                    dailyTile(kind)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(cornerRadius: 16)
+    }
+
+    private func dailyTile(_ kind: DailyKind) -> some View {
+        let record = dailies[kind] ?? DailyRecord(day: "")
+        let left = max(0, kind.triesPerDay - record.tries)
+        return VStack(spacing: 4) {
+            Text(kind.shortTitle.uppercased())
+                .font(.system(.caption2, design: .rounded).weight(.heavy))
+                .foregroundStyle(Theme.mutedInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(record.tries > 0 && record.best > 0 ? "\(record.best)" : "–")
+                .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
+                .foregroundStyle(record.tries == 0 ? Theme.surfaceStrong : Theme.ink)
+            HStack(spacing: 4) {
+                ForEach(0..<kind.triesPerDay, id: \.self) { index in
+                    Circle()
+                        .fill(index < left ? Theme.highlight : Theme.surfaceStrong)
+                        .frame(width: 7, height: 7)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Daily \(kind.title), best today \(record.best), \(left) tries left")
+    }
+
+    private func cardTitle(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.system(.caption, design: .rounded).weight(.heavy))
+            .foregroundStyle(Theme.mutedInk)
+    }
+
+    /// A line in a bests card: a symbol and name, and the number (a dash for none).
+    private func bestRow(_ title: String, symbol: String, value: Int, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Label(title, systemImage: symbol)
+                .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                .foregroundStyle(Theme.mutedInk)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text(value > 0 ? "\(value)" : "–")
+                .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
+                .foregroundStyle(color)
+        }
+    }
+
+    /// One of the four ways to play: a symbol over a name, on the accent. They share the spare height.
+    private func playButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(.headline, design: .rounded).weight(.heavy))
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .card()
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.title2.weight(.bold))
+                Text(title)
+                    .font(.system(.title3, design: .rounded).weight(.heavy))
+            }
+            .foregroundStyle(Theme.background)
+            .frame(maxWidth: .infinity, minHeight: 92, maxHeight: 130)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.accent))
         }
         .buttonStyle(.plain)
     }

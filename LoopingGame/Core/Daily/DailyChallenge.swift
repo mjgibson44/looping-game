@@ -1,0 +1,279 @@
+import Foundation
+
+/// The four challenges set each day. Each climbs through the tiers the way the solo run of its
+/// difficulty does.
+enum DailyKind: String, CaseIterable, Identifiable, Codable {
+    /// A Lives run with 5 lives from tier 1, on every game.
+    case classic
+    /// A Lives run with 3 lives from tier 4 with Lives Expert's rules, on every game.
+    case expert
+    /// Only the puzzle games, from tier 1, with one life.
+    case marathon
+    /// Only the skill games, from tier 1, with one life.
+    case gauntlet
+
+    var id: String { rawValue }
+
+    /// The solo difficulty it plays like.
+    var difficulty: RunDifficulty {
+        switch self {
+        case .classic, .marathon, .gauntlet: .classic
+        case .expert: .expert
+        }
+    }
+
+    /// "Classic", "Expert", "Puzzle Marathon", "Gauntlet".
+    var title: String {
+        switch self {
+        case .classic, .expert: difficulty.title
+        case .marathon: "Puzzle Marathon"
+        case .gauntlet: "Gauntlet"
+        }
+    }
+
+    /// For the home screen's small cards: "Marathon" in place of "Puzzle Marathon".
+    var shortTitle: String { self == .marathon ? "Marathon" : title }
+
+    var symbol: String {
+        switch self {
+        case .classic: "calendar"
+        case .expert: "bolt.fill"
+        case .marathon: "puzzlepiece.fill"
+        case .gauntlet: "hare.fill"
+        }
+    }
+
+    /// The games it draws from.
+    var games: [MiniGameID] {
+        switch self {
+        case .classic, .expert: MiniGameID.allCases
+        case .marathon: MiniGameID.allCases.filter { $0.challengeGroup == .puzzle }
+        case .gauntlet: MiniGameID.allCases.filter { $0.challengeGroup == .skill }
+        }
+    }
+
+    /// Marathon and Gauntlet have one life: the first loss ends the run.
+    var isOneLife: Bool { self == .marathon || self == .gauntlet }
+
+    /// Every daily is a Lives run, with no clock.
+    var mode: RunMode { RunMode(style: .lives, difficulty: difficulty) }
+
+    /// Tries a day. Puzzle Marathon has one, since a second try at the same puzzles would be played
+    /// from memory; the others have three.
+    var triesPerDay: Int { self == .marathon ? 1 : 3 }
+
+    /// Lives at the start, which is also the most the run can win back to.
+    var lives: Int {
+        switch self {
+        case .classic: 5
+        case .expert: 3
+        case .marathon, .gauntlet: 1
+        }
+    }
+
+    var startTier: Tier { difficulty.startTier }
+
+    /// Wins at which a one-life daily reaches tiers 2 to 6: about three times as fast as a solo run's
+    /// 8, 18, 30, 44 and 60, since one life ends most runs early.
+    static let oneLifeThresholds = [3, 7, 11, 16, 21]
+    /// Gauntlet keeps climbing past tier 6: a level every this many wins (level 7 at 26 wins), up
+    /// to `RunLevel.top`. Each runs every game 8% faster on tier 6's settings. Marathon stops at
+    /// tier 6, since speed doesn't make a puzzle harder.
+    static let gauntletWinsPerLevelPastSix = 5
+
+    /// The level a run with this many wins is on. Classic and Expert climb like the solo run (tier 2
+    /// after 8 wins from tier 1, and so on), counted from the starting tier, to tier 6; the one-life
+    /// dailies climb faster (`oneLifeThresholds`), and Gauntlet goes on past tier 6.
+    func level(score: Int) -> RunLevel {
+        let score = max(0, score)
+        if isOneLife {
+            let tier = 1 + Self.oneLifeThresholds.filter { score >= $0 }.count
+            guard self == .gauntlet, let six = Self.oneLifeThresholds.last, score >= six else { return RunLevel(tier) }
+            return RunLevel(6 + (score - six) / Self.gauntletWinsPerLevelPastSix)
+        }
+        return RunLevel(Tier.forScore(score + (Tier.thresholds[startTier] ?? 0)))
+    }
+
+    /// Each plays by its Lives mode's rules (no bonuses). Marathon also lets the player study a
+    /// memorize game for as long as they like.
+    var rules: MiniGameRules {
+        var rules = mode.rules
+        rules.untimedStudy = self == .marathon
+        return rules
+    }
+}
+
+/// Which one-life daily a game belongs to.
+enum ChallengeGroup {
+    /// Puzzle Marathon: something to work out or memorize at your own pace.
+    case puzzle
+    /// Gauntlet: skill and reflexes.
+    case skill
+}
+
+extension MiniGameID {
+    /// Puzzle Marathon's and Gauntlet's games. Nil for the games that are only in the Classic and
+    /// Expert dailies: ones that are easy to fail on a single beat of timing or memory (Piano, Echo,
+    /// Block Fit, Flash Count, Inner Clock) and Oh Deer. Every new game must be placed here.
+    var challengeGroup: ChallengeGroup? {
+        switch self {
+        case .cubeCount, .memorySequence, .gridMath, .pictureSelect, .spotDifference, .numberOrder,
+             .sandwich, .pathfinder, .gridMemory, .unscramble:
+            .puzzle
+        case .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
+             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker:
+            .skill
+        case .deer, .piano, .echo, .tetrisPlacement, .flashCount, .innerClock:
+            nil
+        }
+    }
+}
+
+/// A challenge day. Days change at midnight Pacific Standard Time (08:00 UTC) at the same moment for
+/// everyone, so each day's Game Center board (which resets at a fixed moment) only holds scores from
+/// the same games. The offset is fixed, so in summer the games change at 1 AM Pacific.
+struct DailyDay: Hashable, Codable {
+    /// The calendar days are counted in.
+    nonisolated static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: -8 * 3600) ?? .gmt
+        return calendar
+    }()
+
+    let year: Int
+    let month: Int
+    let day: Int
+
+    init(year: Int, month: Int, day: Int) {
+        self.year = year
+        self.month = month
+        self.day = day
+    }
+
+    init(date: Date = .now, calendar: Calendar = DailyDay.calendar) {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        self.init(year: parts.year ?? 2026, month: parts.month ?? 12, day: parts.day ?? 1)
+    }
+
+    static var today: DailyDay { DailyDay() }
+
+    /// When the next day's games arrive.
+    static func nextStart(after date: Date = .now) -> Date {
+        calendar.nextDate(after: date, matching: DateComponents(hour: 0, minute: 0, second: 0),
+                          matchingPolicy: .nextTime) ?? date.addingTimeInterval(86_400)
+    }
+
+    /// "2026-12-07". Also what the day's games are drawn from, so it must never change.
+    var key: String { String(format: "%04d-%02d-%02d", year, month, day) }
+
+    /// Days are numbered from 1 on 1 December 2026.
+    var number: Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        let first = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1)) ?? .distantPast
+        let this = calendar.date(from: DateComponents(year: year, month: month, day: day)) ?? first
+        return (calendar.dateComponents([.day], from: first, to: this).day ?? 0) + 1
+    }
+}
+
+/// One day's challenge of one kind: the same games in the same order with the same layouts for
+/// everyone, and a few tries at it.
+struct DailyChallenge: Hashable {
+    var triesPerDay: Int { kind.triesPerDay }
+
+    let kind: DailyKind
+    let day: DailyDay
+
+    init(kind: DailyKind, day: DailyDay = .today) {
+        self.kind = kind
+        self.day = day
+    }
+
+    /// "Daily Classic #7", "Daily Gauntlet #7".
+    var title: String { "Daily \(kind.title) #\(day.number)" }
+
+    /// What the run's games and their layouts are drawn from: the day and the kind, hashed (FNV-1a)
+    /// so every phone works out the same number.
+    var seed: UInt64 {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in "\(day.key).\(kind.rawValue)".utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x0000_0100_0000_01b3
+        }
+        return hash
+    }
+
+    /// The first games of the day, in order.
+    func games(_ count: Int) -> [MiniGameID] {
+        var rng = SeededRNG(seed: seed)
+        var selector = GameSelector(pool: kind.games)
+        var games: [MiniGameID] = []
+        for _ in 0..<count {
+            games.append(selector.next(using: &rng))
+            _ = rng.next()
+        }
+        return games
+    }
+}
+
+/// What the player has done with a day's challenge.
+struct DailyRecord: Codable, Equatable {
+    var day: String
+    /// Tries started.
+    var tries = 0
+    /// The best score of the tries so far.
+    var best = 0
+}
+
+/// Saves the tries used and the best score for today's challenges, and the best ever for each kind.
+enum DailyStore {
+    private static func key(_ kind: DailyKind) -> String { "daily.\(kind.rawValue)" }
+    private static func bestKey(_ kind: DailyKind) -> String { "daily.best.\(kind.rawValue)" }
+
+    /// The record for the challenge's day; a new day starts clean.
+    static func record(for challenge: DailyChallenge, in defaults: UserDefaults = .standard) -> DailyRecord {
+        if let data = defaults.data(forKey: key(challenge.kind)),
+           let saved = try? JSONDecoder().decode(DailyRecord.self, from: data),
+           saved.day == challenge.day.key {
+            return saved
+        }
+        return DailyRecord(day: challenge.day.key)
+    }
+
+    private static func save(_ record: DailyRecord, kind: DailyKind, in defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(record) { defaults.set(data, forKey: key(kind)) }
+    }
+
+    /// Tries left today. A challenge from another day has none.
+    static func triesLeft(_ challenge: DailyChallenge, today: DailyDay = .today,
+                          in defaults: UserDefaults = .standard) -> Int {
+        guard challenge.day == today else { return 0 }
+        return max(0, challenge.triesPerDay - record(for: challenge, in: defaults).tries)
+    }
+
+    /// Uses one of today's tries. False when there are none left.
+    @discardableResult
+    static func beginTry(_ challenge: DailyChallenge, today: DailyDay = .today,
+                         in defaults: UserDefaults = .standard) -> Bool {
+        guard triesLeft(challenge, today: today, in: defaults) > 0 else { return false }
+        var entry = record(for: challenge, in: defaults)
+        entry.tries += 1
+        save(entry, kind: challenge.kind, in: defaults)
+        return true
+    }
+
+    /// Saves a try's score. Returns true when it is the best of the day so far.
+    @discardableResult
+    static func record(_ score: Int, for challenge: DailyChallenge, in defaults: UserDefaults = .standard) -> Bool {
+        if score > allTimeBest(challenge.kind, in: defaults) { defaults.set(score, forKey: bestKey(challenge.kind)) }
+        var entry = record(for: challenge, in: defaults)
+        guard score > entry.best else { return false }
+        entry.best = score
+        save(entry, kind: challenge.kind, in: defaults)
+        return true
+    }
+
+    static func allTimeBest(_ kind: DailyKind, in defaults: UserDefaults = .standard) -> Int {
+        defaults.integer(forKey: bestKey(kind))
+    }
+}

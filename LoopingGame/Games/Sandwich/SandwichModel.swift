@@ -15,8 +15,12 @@ struct SandwichModel: Equatable {
     private(set) var wrong: SandwichIngredient?
     private(set) var outcome: Outcome = .playing
 
-    init(puzzle: SandwichPuzzle) {
+    /// The study phase lasts until `startEarly()` (Puzzle Marathon), with no time limit.
+    let untimedStudy: Bool
+
+    init(puzzle: SandwichPuzzle, untimedStudy: Bool = false) {
         self.puzzle = puzzle
+        self.untimedStudy = untimedStudy
     }
 
     /// 1 when the sandwich first appears, falling to 0 when it's taken apart.
@@ -28,7 +32,7 @@ struct SandwichModel: Equatable {
     mutating func step(dt: Double) {
         guard phase == .studying else { return }
         elapsed += dt
-        if elapsed >= puzzle.studyDuration { phase = .building }
+        if !untimedStudy, elapsed >= puzzle.studyDuration { phase = .building }
     }
 
     /// The player is ready before the study time runs out.

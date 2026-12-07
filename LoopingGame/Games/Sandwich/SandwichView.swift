@@ -8,7 +8,8 @@ struct SandwichView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         var rng = ctx.makeRNG()
-        _model = State(initialValue: SandwichModel(puzzle: SandwichGenerator.make(difficulty: ctx.difficulty, rng: &rng)))
+        _model = State(initialValue: SandwichModel(puzzle: SandwichGenerator.make(difficulty: ctx.difficulty, rng: &rng),
+                                                       untimedStudy: ctx.rules.untimedStudy))
     }
 
     private var isStudying: Bool { model.phase == .studying }
@@ -80,6 +81,8 @@ struct SandwichView: View {
                 }
             }
             .frame(height: 4)
+            // With no time limit there's nothing to count down, but the bar keeps its space.
+            .opacity(ctx.rules.untimedStudy ? 0 : 1)
 
             Button {
                 Haptics.tap()

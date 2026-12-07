@@ -183,7 +183,9 @@ struct DuelSessionTests {
         playPointsRound(duel.guest, seconds: 3, quality: 0.9, link: duel)
         #expect(duel.guest.phase == .out)
         #expect(duel.host.opponentGames == PointsRules.gamesPerRound)
-        playPointsRound(duel.host, seconds: 3, quality: 0.5, link: duel)
+        // The host is slower as well as worse: games scored on speed alone ignore `quality`, and a
+        // round of five of them at the same pace would be an exact tie, which is replayed.
+        playPointsRound(duel.host, seconds: 6, quality: 0.5, link: duel)
         guard case .roundResult(let round) = duel.guest.phase else {
             Issue.record("guest should see the result")
             return
@@ -203,8 +205,9 @@ struct DuelSessionTests {
     @Test func aPointsMatchIsBestOfFive() {
         let duel = Duel(DuelSettings(format: .points))
         for _ in 0..<DuelRounds.toWin {
+            // The guest is slower too, so a round of speed-scored games can't tie (see above).
             playPointsRound(duel.host, seconds: 2, quality: 1, link: duel)
-            playPointsRound(duel.guest, seconds: 2, quality: 0, link: duel)
+            playPointsRound(duel.guest, seconds: 5, quality: 0, link: duel)
             duel.advance(duel.host.config.roundResultDuration + 0.01)
         }
         #expect(duel.host.phase == .over && duel.guest.phase == .over)

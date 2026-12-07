@@ -12,6 +12,8 @@ struct RunHistory: Equatable {
         let title: String
         /// The tier the game was played at.
         let tier: Tier
+        /// The run's level then: the tier's number, or more past tier 6 (`RunLevel`).
+        let level: Int
         let outcome: GameStats.Outcome
         /// Play time when the game started and ended.
         let startedAt: TimeInterval
@@ -51,11 +53,11 @@ struct RunHistory: Equatable {
     }
 
     mutating func recordRound(
-        round: Int, game: MiniGameDescriptor, tier: Tier, outcome: GameStats.Outcome,
+        round: Int, game: MiniGameDescriptor, tier: Tier, level: Int? = nil, outcome: GameStats.Outcome,
         startedAt: TimeInterval, bankAfter: TimeInterval
     ) {
         rounds.append(Round(
-            id: round, game: game.id, title: game.title, tier: tier, outcome: outcome,
+            id: round, game: game.id, title: game.title, tier: tier, level: level ?? tier.rawValue, outcome: outcome,
             startedAt: startedAt, endedAt: playTime, bankAfter: bankAfter
         ))
     }
@@ -83,6 +85,28 @@ struct RunHistory: Equatable {
     /// Tiers in the order they were reached.
     var tiersPlayed: [Tier] {
         Tier.allCases.filter { tier in rounds.contains { $0.tier == tier } }
+    }
+
+    /// Levels in the order they were reached.
+    var levelsPlayed: [Int] {
+        Set(rounds.map(\.level)).sorted()
+    }
+
+    struct LevelStart: Identifiable, Equatable {
+        let level: Int
+        let playTime: TimeInterval
+        var id: Int { level }
+    }
+
+    /// Play time at which each level after the first began.
+    var levelStarts: [LevelStart] {
+        var starts: [LevelStart] = []
+        var previous = rounds.first?.level ?? 1
+        for round in rounds where round.level != previous {
+            starts.append(LevelStart(level: round.level, playTime: round.startedAt))
+            previous = round.level
+        }
+        return starts
     }
 
     struct TierStart: Identifiable, Equatable {

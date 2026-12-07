@@ -9,7 +9,8 @@ struct GridMemoryView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         var rng = ctx.makeRNG()
-        _model = State(initialValue: GridMemoryModel(puzzle: GridMemoryGenerator.make(difficulty: ctx.difficulty, rng: &rng)))
+        _model = State(initialValue: GridMemoryModel(puzzle: GridMemoryGenerator.make(difficulty: ctx.difficulty, rng: &rng),
+                                                         untimedStudy: ctx.rules.untimedStudy))
     }
 
     private var isStudying: Bool { model.phase == .studying }
@@ -25,7 +26,9 @@ struct GridMemoryView: View {
                 let gap: CGFloat = 16
                 let side = max(0, min(proxy.size.width, proxy.size.height - 6 - Self.controlsHeight - gap * 2))
                 VStack(spacing: gap) {
+                    // With no time limit there's nothing to count down, but the bar keeps its space.
                     studyBar
+                        .opacity(ctx.rules.untimedStudy ? 0 : 1)
                         .frame(width: side)
                         .miniGamePlayArea()
                     board(side: side)

@@ -29,13 +29,27 @@ struct RunConfig {
     /// The score (and wins in a row) the run starts with. Only the debug `-startingScore` argument sets
     /// it, for App Store screenshots; such a run records nothing.
     var startingScore = 0
+    /// The daily challenge this run is a try at: its games, their layouts and how the tiers climb
+    /// come from the challenge, and the score is saved as the day's. Nil for an ordinary run.
+    /// Set it with `play(_:)`, which also sets the style and lives.
+    var daily: DailyChallenge?
+
+    /// Makes this a try at a daily challenge, with the challenge's style, lives and games.
+    mutating func play(_ challenge: DailyChallenge) {
+        daily = challenge
+        mode = challenge.kind.mode
+        pool = nil
+        startingLives = challenge.kind.lives
+    }
 }
 
 extension RunConfig {
     /// The games the run draws from.
-    var games: [MiniGameID] { pool ?? MiniGameID.allCases }
+    var games: [MiniGameID] { pool ?? daily?.kind.games ?? MiniGameID.allCases }
     /// A debug pool leaves the saved cycle alone.
-    var usesRotation: Bool { recordsStats && pool == nil }
+    var usesRotation: Bool { recordsStats && pool == nil && daily == nil }
+    /// The rules the run's games play by.
+    var rules: MiniGameRules { daily?.kind.rules ?? mode.rules }
 }
 
 /// One run: the time bank, the score, and which mini game is up.
@@ -117,7 +131,8 @@ final class RunSession {
 
     init(config: RunConfig = RunConfig(), seed: UInt64 = UInt64.random(in: .min ... .max)) {
         self.config = config
-        var rng = SeededRNG(seed: seed)
+        // A daily challenge is the same for everyone: its games are drawn from the day, not from chance.
+        var rng = SeededRNG(seed: config.daily?.seed ?? seed)
         var selector = config.usesRotation ? RotationStore.load() : GameSelector(pool: config.games)
         current = MiniGameRegistry.descriptor(for: selector.next(using: &rng))
         roundSeed = rng.next()
@@ -136,13 +151,19 @@ final class RunSession {
     /// Lives style: no clock, and the run ends when the lives run out.
     var usesLives: Bool { config.mode.style == .lives }
     var difficulty: Double { tier.difficulty }
-    /// Expert starts at a higher tier and climbs from there with the same gaps between tiers.
-    var tier: Tier { Tier.forScore(score + Tier.thresholds[config.mode.difficulty.startTier]!) }
-    /// What winning the current game adds: its reward, scaled down by the tier.
-    var currentReward: TimeInterval { tier.reward(current.reward) }
+    /// How hard the run is now. Expert starts at a higher tier and climbs from there with the same
+    /// gaps between tiers; a daily challenge climbs like the solo run of its name.
+    var level: RunLevel {
+        if let daily = config.daily { return daily.kind.level(score: score) }
+        return RunLevel(Tier.forScore(score + Tier.thresholds[config.mode.difficulty.startTier]!))
+    }
+    /// The tier the games read their settings from.
+    var tier: Tier { level.tier }
+    /// What winning the current game adds: its reward, scaled down by the level.
+    var currentReward: TimeInterval { level.reward(current.reward) }
     /// What losing the current game costs. A loss costs more than an honest attempt at a game you're
-    /// weak at usually does, so failing on purpose to skip a game never pays; it grows with the tier.
-    var currentPenalty: TimeInterval { tier.failurePenalty }
+    /// weak at usually does, so failing on purpose to skip a game never pays; it grows with the level.
+    var currentPenalty: TimeInterval { level.failurePenalty }
 
     /// Context for the current round. Calls from a stale round are ignored.
     func context() -> MiniGameContext {
@@ -153,7 +174,7 @@ final class RunSession {
             finish: { [weak self] result in self?.finish(round: round, result: result) },
             penalize: { [weak self] seconds in self?.penalize(round: round, seconds: seconds) },
             bonus: { [weak self] seconds in self?.bonus(round: round, seconds: seconds) },
-            rules: config.mode.rules
+            rules: config.rules
         )
     }
 
@@ -180,6 +201,13 @@ final class RunSession {
     func stopClock() {
         tickTask?.cancel()
         tickTask = nil
+    }
+
+    /// The player left a run that isn't over. A daily try keeps what it scored.
+    func abandon() {
+        stopClock()
+        guard phase != .over, config.recordsStats, let daily = config.daily else { return }
+        DailyStore.record(score, for: daily)
     }
 
     func pause() {
@@ -217,7 +245,7 @@ final class RunSession {
                 history.advance(by: used)
                 if suddenDeathTimeLeft <= 0 {
                     recordStats(.timeout)
-                    recordRound(.timeout, tier: tier)
+                    recordRound(.timeout, level: level)
                     endRun()
                 }
                 return
@@ -255,13 +283,13 @@ final class RunSession {
         guard round == self.round, phase == .playing else { return }
         let outcome: GameStats.Outcome = result == .success ? .win : .loss
         recordStats(outcome)
-        let tierPlayed = tier
+        let played = level
         if usesLives {
-            finishWithLives(result, tierPlayed: tierPlayed)
+            finishWithLives(result, played: played)
             return
         }
         if isSuddenDeath {
-            finishInSuddenDeath(result, tierPlayed: tierPlayed)
+            finishInSuddenDeath(result, played: played)
             return
         }
         let delta: TimeInterval
@@ -269,10 +297,10 @@ final class RunSession {
         switch result {
         case .success:
             delta = currentReward
-            let before = tier
+            let before = level
             score += 1
             winsInARow += 1
-            if tier > before { pendingTierUp = tier }
+            if level > before { pendingTierUp = tier }
             summary.gameBonus = currentGameBonus
             if config.streakBonusEvery > 0, winsInARow % config.streakBonusEvery == 0 {
                 summary.streakStep = winsInARow
@@ -286,7 +314,7 @@ final class RunSession {
         let bankBefore = timeRemaining
         timeRemaining = min(config.maxBank, timeRemaining + delta + summary.gameBonus + summary.streakBonus)
         history.recordJump(from: bankBefore, to: max(0, timeRemaining))
-        recordRound(outcome, tier: tierPlayed)
+        recordRound(outcome, level: played)
         if timeRemaining <= 0 {
             endRun()
             return
@@ -308,7 +336,7 @@ final class RunSession {
     /// Holds the bonus until the game is won (`finish` pays it with the reward); a loss forfeits it.
     /// Sudden death and the styles without a clock pay no time, so bonuses are ignored there.
     func bonus(round: Int, seconds: TimeInterval) {
-        guard round == self.round, phase == .playing, seconds > 0, !isSuddenDeath, config.mode.rules.bonuses else { return }
+        guard round == self.round, phase == .playing, seconds > 0, !isSuddenDeath, config.rules.bonuses else { return }
         currentGameBonus += seconds
         Sound.play(.bonus)
     }
@@ -324,34 +352,34 @@ final class RunSession {
     }
 
     /// A win scores but adds no time; a loss ends the run.
-    private func finishInSuddenDeath(_ result: MiniGameResult, tierPlayed: Tier) {
+    private func finishInSuddenDeath(_ result: MiniGameResult, played: RunLevel) {
         lastRound = RoundSummary()
         switch result {
         case .success:
-            let before = tier
+            let before = level
             score += 1
             winsInARow += 1
-            if tier > before { pendingTierUp = tier }
-            recordRound(.win, tier: tierPlayed)
+            if level > before { pendingTierUp = tier }
+            recordRound(.win, level: played)
             phase = .result(.success, delta: 0)
             interstitialRemaining = config.interstitialDuration
         case .failure:
             winsInARow = 0
-            recordRound(.loss, tier: tierPlayed)
+            recordRound(.loss, level: played)
             endRun()
         }
     }
 
     /// A win scores, and every `lifeBackEvery` wins in a row win back a lost life. A loss costs a
     /// life; losing the last one ends the run.
-    private func finishWithLives(_ result: MiniGameResult, tierPlayed: Tier) {
+    private func finishWithLives(_ result: MiniGameResult, played: RunLevel) {
         var summary = RoundSummary()
         switch result {
         case .success:
-            let before = tier
+            let before = level
             score += 1
             winsInARow += 1
-            if tier > before { pendingTierUp = tier }
+            if level > before { pendingTierUp = tier }
             if config.lifeBackEvery > 0, winsInARow % config.lifeBackEvery == 0 {
                 summary.streakStep = winsInARow
                 if lives < config.startingLives {
@@ -359,11 +387,11 @@ final class RunSession {
                     summary.gainedLife = true
                 }
             }
-            recordRound(.win, tier: tierPlayed)
+            recordRound(.win, level: played)
         case .failure:
             winsInARow = 0
             lives -= 1
-            recordRound(.loss, tier: tierPlayed)
+            recordRound(.loss, level: played)
             if lives <= 0 {
                 endRun()
                 return
@@ -375,13 +403,15 @@ final class RunSession {
     }
 
     private func recordStats(_ outcome: GameStats.Outcome) {
-        guard config.recordsStats else { return }
+        // A daily's games can run faster than normal, so their times don't go into the stats.
+        guard config.recordsStats, config.daily == nil else { return }
         GameStatsStore.record(current.id, outcome: outcome, seconds: currentGameElapsed)
     }
 
-    private func recordRound(_ outcome: GameStats.Outcome, tier: Tier) {
+    /// `level` is the one the game was played at; a win may already have moved the run on.
+    private func recordRound(_ outcome: GameStats.Outcome, level: RunLevel) {
         history.recordRound(
-            round: round, game: current, tier: tier, outcome: outcome,
+            round: round, game: current, tier: level.tier, level: level.number, outcome: outcome,
             startedAt: currentGameStartedAt, bankAfter: max(0, timeRemaining)
         )
     }
@@ -408,6 +438,10 @@ final class RunSession {
         phase = .over
         stopClock()
         guard config.recordsStats else { return }
+        if let daily = config.daily {
+            isNewBest = DailyStore.record(score, for: daily)
+            return
+        }
         isNewBest = HighScoreStore.record(score, mode: config.mode)
         RunLogStore.record(score: score, games: history.rounds.count, mode: config.mode)
     }

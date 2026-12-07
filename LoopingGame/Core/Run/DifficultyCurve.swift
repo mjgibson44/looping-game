@@ -64,6 +64,46 @@ enum Tier: Int, CaseIterable, Comparable, Identifiable {
     static func < (a: Tier, b: Tier) -> Bool { a.rawValue < b.rawValue }
 }
 
+/// How hard a run is right now. Levels 1...6 are the tiers; only the Gauntlet daily goes past 6
+/// (`DailyKind.level(score:)`). Past 6 there are no
+/// harder settings to read, so every game keeps its tier 6 settings and the whole game runs faster,
+/// while a win pays less and a loss costs more. It is shown to the player as "Tier 7", "Tier 8"...
+struct RunLevel: Hashable, Comparable {
+    /// The highest level: tier 6 at about one and a half times the speed.
+    static let top = 12
+
+    let number: Int
+
+    init(_ number: Int) {
+        self.number = min(max(number, 1), Self.top)
+    }
+
+    init(_ tier: Tier) {
+        number = tier.rawValue
+    }
+
+    /// The tier the games read their settings from.
+    var tier: Tier { Tier(rawValue: min(number, Tier.six.rawValue)) ?? .six }
+
+    /// Steps past tier 6.
+    var over: Int { max(0, number - Tier.six.rawValue) }
+
+    /// How fast every game's clock runs: 8% faster for each step past tier 6.
+    var speed: Double { 1 + 0.08 * Double(over) }
+
+    /// Share of a game's reward a win pays. Past tier 6 it keeps dropping 4% a step, to 60% at the
+    /// least. A fixed-length game is at most `reward - 3` seconds long and runs `speed` times faster,
+    /// so a win still adds more time than it took.
+    var rewardScale: Double { max(0.6, tier.rewardScale - 0.04 * Double(over)) }
+
+    func reward(_ base: TimeInterval) -> TimeInterval { (base * rewardScale).rounded() }
+
+    /// Seconds a loss costs: a second more for each step past tier 6.
+    var failurePenalty: TimeInterval { tier.failurePenalty + TimeInterval(over) }
+
+    static func < (a: RunLevel, b: RunLevel) -> Bool { a.number < b.number }
+}
+
 /// Maps progress in a run to a 0...1 difficulty via the tier.
 enum DifficultyCurve {
     /// Tier 1's difficulty.
