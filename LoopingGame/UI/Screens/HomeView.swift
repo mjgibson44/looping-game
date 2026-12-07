@@ -82,7 +82,7 @@ struct HomeView: View {
                 ($0, DailyStore.record(for: DailyChallenge(kind: $0)))
             })
         }
-        .sheet(isPresented: $showsPlay) {
+        .fullScreenCover(isPresented: $showsPlay) {
             PlayMenuView(onPlay: { mode in
                 showsPlay = false
                 onPlay(mode)
@@ -98,7 +98,7 @@ struct HomeView: View {
             }, onPractice: {
                 showsPlay = false
                 onPractice()
-            })
+            }, onClose: { showsPlay = false })
         }
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }
         .sheet(isPresented: $showsStats) { StatsView() }
