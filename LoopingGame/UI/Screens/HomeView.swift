@@ -141,7 +141,8 @@ struct HomeView: View {
         return panel(record.tries > 0 ? "\(record.best)" : "–",
                      color: record.tries == 0 ? Theme.surfaceStrong : Theme.ink) {
             HStack(spacing: 6) {
-                Label(kind.title, systemImage: kind.symbol)
+                // The calendar tells these from the solo Classic and Expert panels above.
+                Label(kind.title, systemImage: "calendar")
                 Spacer(minLength: 0)
                 HStack(spacing: 3) {
                     ForEach(0..<DailyChallenge.triesPerDay, id: \.self) { index in
@@ -153,7 +154,7 @@ struct HomeView: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("\(kind.title) challenge, best today \(record.best), \(left) tries left")
+        .accessibilityLabel("Daily \(kind.title) challenge, best today \(record.best), \(left) tries left")
     }
 
     /// One score panel: a caption over a big number. Six of them share the home screen, so they are

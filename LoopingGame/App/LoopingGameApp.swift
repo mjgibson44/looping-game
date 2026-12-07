@@ -103,7 +103,7 @@ struct RootView: View {
         return room
     }
 
-    /// Debug builds accept `-daily regular|psycho` to open straight into today's challenge without
+    /// Debug builds accept `-daily classic|expert` to open straight into today's challenge without
     /// using a try or saving the score (add `-startingScore <n>` to start further up its climb).
     static var dailyLaunch: DailyChallenge? {
         #if DEBUG

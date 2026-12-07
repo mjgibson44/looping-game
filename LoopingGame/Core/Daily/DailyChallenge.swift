@@ -1,69 +1,50 @@
 import Foundation
 
-/// The two challenges set each day.
+/// The two challenges set each day. Each climbs through the tiers the way the solo run of the same
+/// name does.
 enum DailyKind: String, CaseIterable, Identifiable, Codable {
-    /// Starts at tier 3 and climbs to tier 6.
-    case regular
-    /// Starts at tier 6 and climbs past it (see `RunLevel`), with Expert's rules.
-    case psycho
+    /// Starts at tier 1, like a Classic run.
+    case classic
+    /// Starts at tier 4 with Expert's rules, like an Expert run.
+    case expert
 
     var id: String { rawValue }
 
-    var title: String {
+    /// The solo difficulty it plays like.
+    var difficulty: RunDifficulty {
         switch self {
-        case .regular: "Daily"
-        case .psycho: "Psycho"
+        case .classic: .classic
+        case .expert: .expert
         }
     }
+
+    /// "Classic", "Expert".
+    var title: String { difficulty.title }
 
     var symbol: String {
         switch self {
-        case .regular: "calendar"
-        case .psycho: "bolt.fill"
+        case .classic: "calendar"
+        case .expert: "bolt.fill"
         }
     }
 
-    /// "Starts at tier 3".
+    /// "Starts at tier 1".
     var detail: String {
         switch self {
-        case .regular: "Starts at tier \(startLevel) and climbs to tier \(topLevel)"
-        case .psycho: "Starts at tier \(startLevel) and keeps getting faster"
+        case .classic: "Starts at tier \(startTier.rawValue)"
+        case .expert: "Starts at tier \(startTier.rawValue), with Expert's rules"
         }
     }
 
-    var startLevel: Int {
-        switch self {
-        case .regular: 3
-        case .psycho: 6
-        }
-    }
+    var startTier: Tier { difficulty.startTier }
 
-    /// The level goes up one every this many wins.
-    var stepEvery: Int {
-        switch self {
-        case .regular: 8
-        case .psycho: 5
-        }
-    }
-
-    var topLevel: Int {
-        switch self {
-        case .regular: 6
-        case .psycho: RunLevel.top
-        }
-    }
-
-    /// The level a run with this many wins is on.
+    /// The level a run with this many wins is on: the solo run's climb (tier 2 after 8 wins from
+    /// tier 1, and so on), counted from the starting tier, up to tier 6.
     func level(score: Int) -> RunLevel {
-        RunLevel(min(startLevel + max(0, score) / stepEvery, topLevel))
+        RunLevel(Tier.forScore(max(0, score) + (Tier.thresholds[startTier] ?? 0)))
     }
 
-    var rules: MiniGameRules {
-        switch self {
-        case .regular: MiniGameRules()
-        case .psycho: MiniGameRules(expert: true)
-        }
-    }
+    var rules: MiniGameRules { MiniGameRules(expert: difficulty == .expert) }
 }
 
 /// A calendar day where the player is. Everyone gets the day's challenges on their own date, the
@@ -112,8 +93,8 @@ struct DailyChallenge: Hashable {
         self.day = day
     }
 
-    /// "Daily #7", "Psycho #7".
-    var title: String { "\(kind.title) #\(day.number)" }
+    /// "Daily Classic #7", "Daily Expert #7".
+    var title: String { "Daily \(kind.title) #\(day.number)" }
 
     /// What the run's games and their layouts are drawn from: the day and the kind, hashed (FNV-1a)
     /// so every phone works out the same number.

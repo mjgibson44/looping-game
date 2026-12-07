@@ -143,7 +143,7 @@ final class RunSession {
     var usesLives: Bool { config.mode.style == .lives }
     var difficulty: Double { tier.difficulty }
     /// How hard the run is now. Expert starts at a higher tier and climbs from there with the same
-    /// gaps between tiers; a daily challenge has its own climb, and Psycho's goes past tier 6.
+    /// gaps between tiers; a daily challenge climbs like the solo run of its name.
     var level: RunLevel {
         if let daily = config.daily { return daily.kind.level(score: score) }
         return RunLevel(Tier.forScore(score + Tier.thresholds[config.mode.difficulty.startTier]!))

@@ -67,7 +67,7 @@ struct DailyChallengeTests {
         #expect(day.number == 7)
         #expect(DailyDay(year: 2027, month: 1, day: 1).number == 32)
         #expect(day.key == "2026-12-07")
-        #expect(DailyChallenge(kind: .psycho, day: day).title == "Psycho #7")
+        #expect(DailyChallenge(kind: .expert, day: day).title == "Daily Expert #7")
     }
 
     @Test func theDayIsThePlayersOwnDate() {
@@ -79,10 +79,10 @@ struct DailyChallengeTests {
     }
 
     @Test func eachDayAndKindHasItsOwnGames() {
-        let regular = DailyChallenge(kind: .regular, day: day)
-        #expect(regular.seed == DailyChallenge(kind: .regular, day: day).seed)
-        #expect(regular.seed != DailyChallenge(kind: .psycho, day: day).seed)
-        #expect(regular.seed != DailyChallenge(kind: .regular, day: DailyDay(year: 2026, month: 12, day: 8)).seed)
+        let classic = DailyChallenge(kind: .classic, day: day)
+        #expect(classic.seed == DailyChallenge(kind: .classic, day: day).seed)
+        #expect(classic.seed != DailyChallenge(kind: .expert, day: day).seed)
+        #expect(classic.seed != DailyChallenge(kind: .classic, day: DailyDay(year: 2026, month: 12, day: 8)).seed)
     }
 
     @Test func everyoneGetsTheSameGamesAndLayouts() {
@@ -102,52 +102,58 @@ struct DailyChallengeTests {
         }
     }
 
-    @Test func regularStartsAtTierThreeAndStopsAtSix() {
-        let kind = DailyKind.regular
-        #expect(kind.level(score: 0).number == 3)
-        #expect(kind.level(score: 7).number == 3)
-        #expect(kind.level(score: 8).number == 4)
-        #expect(kind.level(score: 24).number == 6)
-        #expect(kind.level(score: 200).number == 6)
-        #expect(kind.level(score: 200).speed == 1)
-        let run = session(.regular)
-        #expect(run.tier == .three)
+    @Test func classicStartsAtTierOneAndClimbsLikeASoloRun() {
+        let kind = DailyKind.classic
+        #expect(kind.startTier == .one)
+        #expect(kind.level(score: 0).number == 1)
+        #expect(kind.level(score: 7).number == 1)
+        #expect(kind.level(score: 8).number == 2)
+        #expect(kind.level(score: 18).number == 3)
+        #expect(kind.level(score: 60).number == 6)
+        #expect(kind.level(score: 500).number == 6)
+        #expect(kind.level(score: 500).speed == 1)
+        // The same climb as a Classic run.
+        for score in 0...80 { #expect(kind.level(score: score).tier == Tier.forScore(score)) }
+        let run = session(.classic)
+        #expect(run.tier == .one)
         #expect(run.context().rules == MiniGameRules())
     }
 
-    @Test func psychoStartsAtTierSixAndGoesPastIt() {
-        let kind = DailyKind.psycho
-        #expect(kind.level(score: 0).number == 6)
-        #expect(kind.level(score: 4).number == 6)
-        #expect(kind.level(score: 5).number == 7)
-        #expect(kind.level(score: 1000).number == RunLevel.top)
+    @Test func expertStartsAtTierFourWithExpertsRules() {
+        let kind = DailyKind.expert
+        #expect(kind.startTier == .four)
+        #expect(kind.level(score: 0).number == 4)
+        #expect(kind.level(score: 13).number == 4)
+        #expect(kind.level(score: 14).number == 5)
+        #expect(kind.level(score: 30).number == 6)
+        #expect(kind.level(score: 1000).number == 6)
 
-        let run = session(.psycho)
-        #expect(run.level.number == 6 && run.tier == .six)
+        let run = session(.expert)
+        #expect(run.level.number == 4 && run.tier == .four)
         #expect(run.context().rules.expert)
-        for _ in 0..<4 { play(run, .success) }
-        run.advance(by: run.config.readyDuration + 0.01)
+        #expect(run.context().rules == RunMode(style: .timed, difficulty: .expert).rules)
+        for _ in 0..<13 { play(run, .success) }
+        #expect(run.tier == .four)
+        if run.phase == .ready { run.advance(by: run.config.readyDuration + 0.01) }
         run.finish(round: run.round, result: .success)
-        #expect(run.level.number == 7)
+        #expect(run.level.number == 5)
         run.advance(by: run.config.interstitialDuration + 0.01)
-        // The games keep tier 6's settings, so the splash's tier is still 6; the card shows the level.
-        #expect(run.phase == .tierUp(.six))
+        #expect(run.phase == .tierUp(.five))
         run.advance(by: run.config.tierUpDuration + 0.01)
         #expect(run.phase == .ready)
-        #expect(run.difficulty == Tier.six.difficulty)
-        #expect(run.level.speed > 1)
-        #expect(run.currentReward == RunLevel(7).reward(run.current.reward))
-        #expect(run.currentPenalty == Tier.six.failurePenalty + 1)
+        #expect(run.difficulty == Tier.five.difficulty)
+        #expect(run.level.speed == 1)
+        #expect(run.currentPenalty == Tier.five.failurePenalty)
         // Each game is logged at the level it was played at.
-        #expect(run.history.rounds.map(\.level) == [6, 6, 6, 6, 6])
+        #expect(run.history.rounds.map(\.level) == Array(repeating: 4, count: 14))
         play(run, .failure)
-        #expect(run.history.rounds.last?.level == 7)
-        #expect(run.history.levelsPlayed == [6, 7])
+        #expect(run.history.rounds.last?.level == 5)
+        #expect(run.history.levelsPlayed == [4, 5])
     }
 
     @Test func aDayHasThreeTriesAndKeepsTheBest() {
         let defaults = emptyDefaults()
-        let challenge = DailyChallenge(kind: .regular, day: day)
+        let challenge = DailyChallenge(kind: .classic, day: day)
         #expect(DailyStore.triesLeft(challenge, today: day, in: defaults) == 3)
         for _ in 0..<3 { #expect(DailyStore.beginTry(challenge, today: day, in: defaults)) }
         #expect(!DailyStore.beginTry(challenge, today: day, in: defaults))
@@ -156,20 +162,20 @@ struct DailyChallengeTests {
         #expect(!DailyStore.record(9, for: challenge, in: defaults))
         #expect(DailyStore.record(for: challenge, in: defaults).best == 12)
         // The other challenge has its own tries.
-        #expect(DailyStore.triesLeft(DailyChallenge(kind: .psycho, day: day), today: day, in: defaults) == 3)
+        #expect(DailyStore.triesLeft(DailyChallenge(kind: .expert, day: day), today: day, in: defaults) == 3)
     }
 
     @Test func aNewDayStartsClean() {
         let defaults = emptyDefaults()
-        let challenge = DailyChallenge(kind: .regular, day: day)
+        let challenge = DailyChallenge(kind: .classic, day: day)
         for _ in 0..<3 { DailyStore.beginTry(challenge, today: day, in: defaults) }
         DailyStore.record(12, for: challenge, in: defaults)
 
         let tomorrow = DailyDay(year: 2026, month: 12, day: 8)
-        let next = DailyChallenge(kind: .regular, day: tomorrow)
+        let next = DailyChallenge(kind: .classic, day: tomorrow)
         #expect(DailyStore.triesLeft(next, today: tomorrow, in: defaults) == 3)
         #expect(DailyStore.record(for: next, in: defaults).best == 0)
-        #expect(DailyStore.allTimeBest(.regular, in: defaults) == 12)
+        #expect(DailyStore.allTimeBest(.classic, in: defaults) == 12)
         // Yesterday's challenge can't be played today.
         #expect(DailyStore.triesLeft(challenge, today: tomorrow, in: defaults) == 0)
         #expect(!DailyStore.beginTry(challenge, today: tomorrow, in: defaults))

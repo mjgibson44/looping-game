@@ -64,7 +64,8 @@ enum Tier: Int, CaseIterable, Comparable, Identifiable {
     static func < (a: Tier, b: Tier) -> Bool { a.rawValue < b.rawValue }
 }
 
-/// How hard a run is right now. Levels 1...6 are the tiers. Past 6 (the Psycho daily) there are no
+/// How hard a run is right now. Levels 1...6 are the tiers, and no run goes past 6 at the moment
+/// (the Psycho daily did, before the dailies became Classic and Expert). Past 6 there are no
 /// harder settings to read, so every game keeps its tier 6 settings and the whole game runs faster,
 /// while a win pays less and a loss costs more. It is shown to the player as "Tier 7", "Tier 8"...
 struct RunLevel: Hashable, Comparable {
