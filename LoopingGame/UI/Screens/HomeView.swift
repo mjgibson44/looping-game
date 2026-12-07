@@ -29,15 +29,19 @@ struct HomeView: View {
                 .padding(.horizontal, -24)
             Spacer(minLength: 0)
 
-            // Bests: a card for Classic and one for Expert, each with Timed and Lives, then the dailies
-            // on a card of their own, since they're a different kind of run.
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
+            // Bests: a card for Classic and one for Expert, each with Timed and Lives, then a smaller card
+            // under each for today's daily of the same difficulty (Classic on the left, Expert on the right).
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
                     ForEach(RunDifficulty.allCases) { difficulty in
                         bestsCard(difficulty)
                     }
                 }
-                dailyCard
+                GridRow {
+                    ForEach(DailyKind.allCases) { kind in
+                        dailyCard(kind)
+                    }
+                }
             }
 
             // The four ways to play, in a 2x2 grid at the bottom, all in the accent.
@@ -111,7 +115,6 @@ struct HomeView: View {
     /// The highest best across the four modes, shown in the highlight colour.
     private var topBest: Int { bests.values.max() ?? 0 }
 
-    /// A mode's best score: its style's symbol, its difficulty and the number.
     /// One difficulty's bests: its name, then a row each for Timed and Lives.
     private func bestsCard(_ difficulty: RunDifficulty) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -120,9 +123,7 @@ struct HomeView: View {
                 let mode = RunMode(style: style, difficulty: difficulty)
                 let best = bests[mode] ?? 0
                 bestRow(style.title, symbol: style.symbol, value: best,
-                        color: best == 0 ? Theme.surfaceStrong : best == topBest ? Theme.highlight : Theme.ink) {
-                    EmptyView()
-                }
+                        color: best == 0 ? Theme.surfaceStrong : best == topBest ? Theme.highlight : Theme.ink)
                 .accessibilityElement()
                 .accessibilityLabel("\(mode.title), best \(best)")
             }
@@ -133,33 +134,35 @@ struct HomeView: View {
         .card(cornerRadius: 16)
     }
 
-    /// Today's two challenges side by side: the best of the day's tries, and a pip for each try left.
-    private var dailyCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            cardTitle("Daily challenge")
-            HStack(spacing: 20) {
-                ForEach(DailyKind.allCases) { kind in
-                    let record = dailies[kind] ?? DailyRecord(day: "")
-                    let left = max(0, DailyChallenge.triesPerDay - record.tries)
-                    bestRow(kind.title, symbol: "calendar", value: record.tries > 0 ? record.best : 0,
-                            color: record.tries == 0 ? Theme.surfaceStrong : Theme.ink) {
-                        HStack(spacing: 3) {
-                            ForEach(0..<DailyChallenge.triesPerDay, id: \.self) { index in
-                                Circle()
-                                    .fill(index < left ? Theme.highlight : Theme.surfaceStrong)
-                                    .frame(width: 6, height: 6)
-                            }
-                        }
+    /// Today's daily of one difficulty: a pip for each try left, and the best of the day's tries.
+    private func dailyCard(_ kind: DailyKind) -> some View {
+        let record = dailies[kind] ?? DailyRecord(day: "")
+        let left = max(0, DailyChallenge.triesPerDay - record.tries)
+        return VStack(alignment: .leading, spacing: 6) {
+            cardTitle("Daily \(kind.title)")
+            HStack(spacing: 6) {
+                Image(systemName: "calendar")
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .foregroundStyle(Theme.mutedInk)
+                HStack(spacing: 4) {
+                    ForEach(0..<DailyChallenge.triesPerDay, id: \.self) { index in
+                        Circle()
+                            .fill(index < left ? Theme.highlight : Theme.surfaceStrong)
+                            .frame(width: 7, height: 7)
                     }
-                    .accessibilityElement()
-                    .accessibilityLabel("Daily \(kind.title) challenge, best today \(record.best), \(left) tries left")
                 }
+                Spacer(minLength: 4)
+                Text(record.tries > 0 && record.best > 0 ? "\(record.best)" : "–")
+                    .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
+                    .foregroundStyle(record.tries == 0 ? Theme.surfaceStrong : Theme.ink)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(cornerRadius: 16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Daily \(kind.title) challenge, best today \(record.best), \(left) tries left")
     }
 
     private func cardTitle(_ title: String) -> some View {
@@ -168,15 +171,13 @@ struct HomeView: View {
             .foregroundStyle(Theme.mutedInk)
     }
 
-    /// A line in a bests card: a symbol and name, an optional detail, and the number (a dash for none).
-    private func bestRow<Detail: View>(_ title: String, symbol: String, value: Int, color: Color,
-                                       @ViewBuilder detail: () -> Detail) -> some View {
+    /// A line in a bests card: a symbol and name, and the number (a dash for none).
+    private func bestRow(_ title: String, symbol: String, value: Int, color: Color) -> some View {
         HStack(spacing: 6) {
             Label(title, systemImage: symbol)
                 .font(.system(.subheadline, design: .rounded).weight(.semibold))
                 .foregroundStyle(Theme.mutedInk)
                 .lineLimit(1)
-            detail()
             Spacer(minLength: 4)
             Text(value > 0 ? "\(value)" : "–")
                 .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
