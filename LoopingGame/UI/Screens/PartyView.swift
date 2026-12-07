@@ -134,10 +134,9 @@ struct PartyView: View {
                     }
                     .transition(.opacity)
             }
-        case .done:
-            PartyDoneCard(session: session)
-                .transition(.scale(scale: 0.9).combined(with: .opacity))
-        case .board:
+        case .done, .board:
+            // One branch for both, so the scoreboard that fills in while the others finish stays on
+            // screen when the game is over for everyone.
             PartyBoard(session: session)
                 .transition(.opacity)
         case .waiting:
@@ -218,8 +217,6 @@ private struct PartyHUD: View {
                                  fill: left < 5 ? Theme.failure : Theme.highlight,
                                  track: left < 5 ? Theme.failure.opacity(0.18) : Theme.surfaceStrong)
                             .frame(height: 12)
-                    } else {
-                        Color.clear.frame(height: 12)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -691,82 +688,6 @@ private struct PartyIntro: View {
     }
 }
 
-/// A tick or a cross with the points the game scored.
-private struct PartyScoreMark: View {
-    let result: PartyResult
-
-    @State private var appeared = false
-
-    private var color: Color { result.won ? Theme.success : Theme.failure }
-
-    var body: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(color.opacity(0.18))
-                    .frame(width: 140, height: 140)
-                    .scaleEffect(appeared ? 1 : 0.5)
-                Circle()
-                    .fill(color)
-                    .frame(width: 98, height: 98)
-                Image(systemName: result.won ? "checkmark" : "xmark")
-                    .font(.system(size: 46, weight: .heavy))
-                    .foregroundStyle(Theme.background)
-                    .scaleEffect(appeared ? 1 : 0.3)
-            }
-            Text("+\(result.points)")
-                .font(.system(size: 48, weight: .heavy, design: .rounded).monospacedDigit())
-                .foregroundStyle(color)
-        }
-        .onAppear {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { appeared = true }
-        }
-    }
-}
-
-/// Finished the game; the others are still playing.
-private struct PartyDoneCard: View {
-    let session: PartySession
-
-    var body: some View {
-        VStack(spacing: 12) {
-            if let result = session.lastResult {
-                PartyScoreMark(result: result)
-                if result.points != result.base {
-                    Text(breakdown(result))
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(Theme.mutedInk)
-                }
-                if session.settings.usesHeadStart {
-                    Text("Next game: tier \(session.myTier.rawValue)")
-                        .font(.headline)
-                        .foregroundStyle(Theme.mutedInk)
-                }
-            }
-            let progress = session.progress
-            let left = progress.playing - progress.finished
-            HStack(spacing: 8) {
-                if left > 0 { ProgressView() }
-                Text(left > 0 ? "Waiting for \(PartyText.players(left))" : "Everyone's in")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.mutedInk)
-            }
-            .padding(.top, 6)
-        }
-        .padding(.horizontal, 24)
-    }
-
-    /// "60 × 2 (double) × 1.4 (tier 3)".
-    private func breakdown(_ result: PartyResult) -> String {
-        var parts = ["\(result.base)"]
-        if PartyRules.lateMultiplier(index: session.gameIndex, length: session.settings.length) > 1 { parts.append("2 double") }
-        if session.settings.usesHeadStart, let tier = Tier(rawValue: result.tier), tier != .one {
-            parts.append(String(format: "%.1f tier %d", PartyRules.tierMultiplier(tier), tier.rawValue))
-        }
-        return parts.joined(separator: " × ")
-    }
-}
-
 /// Sitting a game out: back from another app, or arrived while a match was on.
 private struct PartyWaiting: View {
     let session: PartySession
@@ -789,18 +710,21 @@ private struct PartyWaiting: View {
     }
 }
 
-/// The scoreboard between games.
+/// The scoreboard. It comes up the moment this player finishes a game and fills in as the others
+/// finish theirs; once everyone is in it stays up for a few seconds before the next game.
 private struct PartyBoard: View {
     let session: PartySession
 
     private var index: Int { session.gameIndex }
+    /// Others are still on this game.
+    private var isLive: Bool { session.phase == .done }
 
     private var gameTitle: String {
         guard let plan = session.plan, plan.games.indices.contains(index) else { return "Game \(index + 1)" }
         return MiniGameRegistry.descriptor(for: plan.games[index]).title
     }
 
-    /// The best score in the game just played.
+    /// The best score in the game so far.
     private var best: (name: String, points: Int)? {
         let results = session.table.results(game: index)
         guard let top = session.boardPlayers.compactMap({ id in results[id].map { (id, $0) } })
@@ -815,7 +739,10 @@ private struct PartyBoard: View {
             VStack(spacing: 4) {
                 Text(gameTitle)
                     .font(.system(.title2, design: .rounded).weight(.heavy))
-                if let best {
+                if let mine = session.table.result(player: session.me, game: index) {
+                    PartyOwnResult(result: mine, detail: breakdown(mine))
+                }
+                if let best, !isLive {
                     Label("\(best.name) · \(best.points) of 100", systemImage: "rosette")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.mutedInk)
@@ -826,15 +753,33 @@ private struct PartyBoard: View {
                 PartyTeamScores(session: session, game: index)
             }
             PartyStandings(session: session, game: index, showsAll: false)
-            Text(next)
-                .font(.subheadline.weight(.heavy))
-                .foregroundStyle(session.isHolding ? Theme.failure : Theme.mutedInk)
-                .multilineTextAlignment(.center)
+            HStack(spacing: 8) {
+                if isLive { ProgressView() }
+                Text(next)
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(session.isHolding ? Theme.failure : Theme.mutedInk)
+                    .multilineTextAlignment(.center)
+            }
         }
         .padding(.horizontal, 16)
     }
 
+    /// "60 × 2 double × 1.4 tier 3", when the points aren't simply the game's score.
+    private func breakdown(_ result: PartyResult) -> String? {
+        guard result.points != result.base else { return nil }
+        var parts = ["\(result.base)"]
+        if PartyRules.lateMultiplier(index: index, length: session.settings.length) > 1 { parts.append("2 double") }
+        if session.settings.usesHeadStart, let tier = Tier(rawValue: result.tier), tier != .one {
+            parts.append(String(format: "%.1f tier %d", PartyRules.tierMultiplier(tier), tier.rawValue))
+        }
+        return parts.joined(separator: " × ")
+    }
+
     private var next: String {
+        if isLive {
+            let left = session.stillPlaying.count
+            return left > 0 ? "\(PartyText.players(left)) still playing" : "Everyone's in"
+        }
         if session.isHolding { return "Waiting for players to come back" }
         let upcoming = index + 1
         let count = session.gameCount
@@ -847,6 +792,42 @@ private struct PartyBoard: View {
             return "Level! Sudden death next"
         }
         return "Final scores next"
+    }
+}
+
+/// How this player's game went, above the scoreboard: a tick or a cross and the points it scored.
+private struct PartyOwnResult: View {
+    let result: PartyResult
+    let detail: String?
+
+    @State private var appeared = false
+
+    private var color: Color { result.won ? Theme.success : Theme.failure }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 10) {
+                Image(systemName: result.won ? "checkmark" : "xmark")
+                    .font(.system(size: 20, weight: .heavy))
+                    .foregroundStyle(Theme.background)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(color))
+                    .scaleEffect(appeared ? 1 : 0.4)
+                Text("+\(result.points)")
+                    .font(.system(size: 40, weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(color)
+            }
+            if let detail {
+                Text(detail)
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Theme.mutedInk)
+            }
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { appeared = true }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(result.won ? "Won" : "Lost"), \(result.points) points")
     }
 }
 
@@ -884,38 +865,59 @@ private struct PartyTeamScores: View {
 }
 
 /// The players in order of points. With little room it shows the top three, you and the players
-/// either side of you.
+/// either side of you. While a game is on, a player still on it shows as playing and their points
+/// drop in when they finish.
 private struct PartyStandings: View {
     let session: PartySession
     /// The game whose points to show beside each total; nil shows totals only.
     let game: Int?
     let showsAll: Bool
 
-    var body: some View {
+    private struct Line: Identifiable {
+        /// The player's ID, so a row slides to its new place when the order changes.
+        let id: String
+        let standing: PartyStanding
+        /// Places were left out above this row.
+        let skipsBefore: Bool
+        let isFirst: Bool
+    }
+
+    private var lines: [Line] {
         let standings = session.standings
         let mine = standings.firstIndex { $0.id == session.me }
-        let rows = showsAll ? Array(standings.indices)
-            : PartyRules.boardRows(count: standings.count, mine: mine)
+        let places = showsAll ? Array(standings.indices) : PartyRules.boardRows(count: standings.count, mine: mine)
+        var result: [Line] = []
+        for (position, place) in places.enumerated() {
+            result.append(Line(id: standings[place].id, standing: standings[place],
+                              skipsBefore: position > 0 && places[position - 1] != place - 1,
+                              isFirst: position == 0))
+        }
+        return result
+    }
+
+    var body: some View {
+        let rows = lines
+        let playing = session.stillPlaying
         VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element) { position, place in
-                if position > 0 {
-                    if rows[position - 1] != place - 1 {
-                        // Places left out.
+            ForEach(rows) { line in
+                VStack(spacing: 0) {
+                    if line.skipsBefore {
                         Image(systemName: "ellipsis")
                             .font(.caption.weight(.heavy))
                             .foregroundStyle(Theme.mutedInk)
                             .frame(maxWidth: .infinity, minHeight: 18)
-                    } else {
+                    } else if !line.isFirst {
                         Divider().padding(.leading, 44)
                     }
+                    row(line.standing, isPlaying: playing.contains(line.id))
                 }
-                row(standings[place])
             }
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cornerRadius))
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: rows.map(\.id))
     }
 
-    private func row(_ standing: PartyStanding) -> some View {
+    private func row(_ standing: PartyStanding, isPlaying: Bool) -> some View {
         let isMe = standing.id == session.me
         let result = game.flatMap { session.table.result(player: standing.id, game: $0) }
         let team = session.settings.format == .teams ? session.lineup.first(where: { $0.id == standing.id })?.team : nil
@@ -943,16 +945,31 @@ private struct PartyStandings: View {
             }
             Spacer(minLength: 4)
             if game != nil {
-                Text(result.map { "+\($0.points)" } ?? "–")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(result?.won == true ? Theme.ink : Theme.mutedInk)
+                if let result {
+                    Text("+\(result.points)")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(result.won ? Theme.ink : Theme.mutedInk)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                } else if isPlaying {
+                    Text("Playing")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(Theme.accent)
+                        .accessibilityLabel("Still playing")
+                } else {
+                    Text("–")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.mutedInk)
+                }
             }
             Text("\(standing.total)")
                 .font(.system(.headline, design: .rounded).weight(.heavy).monospacedDigit())
+                .contentTransition(.numericText(value: Double(standing.total)))
                 .frame(minWidth: 52, alignment: .trailing)
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 40)
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: result?.points)
+        .animation(.spring, value: standing.total)
         .accessibilityElement(children: .combine)
     }
 }

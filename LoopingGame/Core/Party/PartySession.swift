@@ -4,8 +4,9 @@ import Observation
 struct PartyConfig {
     /// "Teams · 15 games", before the first game.
     var introDuration: TimeInterval = 3
-    /// Each game is shown frozen this long, on every phone at once, before it starts.
-    var countdownDuration: TimeInterval = 3
+    /// Each game is shown frozen this long, on every phone at once, before it starts: the same
+    /// Ready beat as a solo run.
+    var countdownDuration: TimeInterval = RunConfig().readyDuration
     /// The scoreboard between games.
     var boardDuration: TimeInterval = 4
     /// Host: how long past the longest cap to wait for a result that is on its way.
@@ -280,6 +281,13 @@ final class PartySession {
         let results = table.results(game: gameIndex)
         let playing = expected.filter { results[$0] == nil }.count
         return (results.count, results.count + playing)
+    }
+
+    /// The players still on the game being played, for the scoreboard that fills in as they finish.
+    var stillPlaying: Set<PartyPlayerID> {
+        guard case .game(let index) = stage else { return [] }
+        let results = table.results(game: index)
+        return Set(expected.filter { results[$0] == nil })
     }
 
     /// Host, in the lobby: the match can start.

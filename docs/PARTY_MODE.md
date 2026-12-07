@@ -20,7 +20,7 @@ and compare scores. Home → Multiplayer → Party → Host a party or Join a pa
 - **Length:** Quick 9, Standard 15 or Long 21 games. The tier starts at 1 and climbs a step every
   2, 3 or 4 games, to tier 5 (tier 6 for Long).
 - Every phone draws the same games and layouts from the match's seed (`PartyPlan`). Each game is
-  shown frozen for 3 seconds and then starts on every phone at once.
+  shown frozen for the same Ready beat as a solo run and then starts on every phone at once.
 - A game is scored 0 to 100 like a Points duel (`PointsScoring`, `docs/DUEL_SCORING.md`). The last
   third of the match counts double. A game ends as a loss 5 seconds after the time a win would
   have to beat, so nobody holds the party up.
@@ -30,7 +30,9 @@ and compare scores. Home → Multiplayer → Party → Host a party or Join a pa
 - **Head start** (free-for-all, host's choice): each player starts at a tier set by their solo best
   (`PartyRules.startTier`), moves up a tier on a win and down one on a loss, and scores more at
   harder tiers (×1 at tier 1 to ×2 at tier 6).
-- Between games a scoreboard shows the top three, you and the players either side of you.
+- The scoreboard comes up the moment you finish a game and fills in as the others finish theirs,
+  with "Playing" beside anyone still on it. It shows the top three, you and the players either side
+  of you.
 - The menu (top right) has Resume and Leave party for everyone, and Restart match and Back to lobby
   for the host. Leaving, restarting and ending a match ask first. The match never pauses.
 

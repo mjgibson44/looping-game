@@ -15,8 +15,12 @@ struct HomeView: View {
     @State private var showsSetup = false
     @State private var showsMultiplayer = false
     @State private var showsDaily = false
+    /// Today's record for each daily challenge.
+    @State private var dailies: [DailyKind: DailyRecord] = [:]
     /// Tries left today across both daily challenges.
-    @State private var dailyTries = 0
+    private var dailyTries: Int {
+        dailies.values.reduce(0) { $0 + max(0, DailyChallenge.triesPerDay - $1.tries) }
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -28,12 +32,18 @@ struct HomeView: View {
                 .padding(.horizontal, -24)
             Spacer(minLength: 0)
 
-            Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
                 ForEach(RunDifficulty.allCases) { difficulty in
                     GridRow {
                         ForEach(RunStyle.allCases) { style in
                             scoreCard(RunMode(style: style, difficulty: difficulty))
                         }
+                    }
+                }
+                // Today's two challenges: the best of the day's tries, and a pip for each try left.
+                GridRow {
+                    ForEach(DailyKind.allCases) { kind in
+                        dailyCard(kind)
                     }
                 }
             }
@@ -63,7 +73,9 @@ struct HomeView: View {
         .onAppear {
             lastMode = RunModeStore.last
             bests = Dictionary(uniqueKeysWithValues: RunMode.all.map { ($0, HighScoreStore.best(for: $0)) })
-            dailyTries = DailyKind.allCases.reduce(0) { $0 + DailyStore.triesLeft(DailyChallenge(kind: $1)) }
+            dailies = Dictionary(uniqueKeysWithValues: DailyKind.allCases.map {
+                ($0, DailyStore.record(for: DailyChallenge(kind: $0)))
+            })
         }
         .sheet(isPresented: $showsDaily) {
             DailySetupView { challenge in
@@ -113,20 +125,54 @@ struct HomeView: View {
     /// A mode's best score: its style's symbol, its difficulty and the number.
     private func scoreCard(_ mode: RunMode) -> some View {
         let best = bests[mode] ?? 0
-        return VStack(alignment: .leading, spacing: 0) {
+        return panel(best > 0 ? "\(best)" : "–",
+                     color: best == 0 ? Theme.surfaceStrong : best == topBest ? Theme.highlight : Theme.ink) {
             Label(mode.difficulty.title, systemImage: mode.style.symbol)
-                .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                .foregroundStyle(Theme.mutedInk)
-            Spacer(minLength: 4)
-            Text(best > 0 ? "\(best)" : "–")
-                .font(.system(size: 44, weight: .heavy, design: .rounded).monospacedDigit())
-                .foregroundStyle(best == 0 ? Theme.surfaceStrong : best == topBest ? Theme.highlight : Theme.ink)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: 132, alignment: .leading)
-        .card(cornerRadius: 18)
         .accessibilityElement()
         .accessibilityLabel("\(mode.title), best \(best)")
+    }
+
+    /// A daily challenge's best score today, and a pip for each try left.
+    private func dailyCard(_ kind: DailyKind) -> some View {
+        let record = dailies[kind] ?? DailyRecord(day: "")
+        let left = max(0, DailyChallenge.triesPerDay - record.tries)
+        return panel(record.tries > 0 ? "\(record.best)" : "–",
+                     color: record.tries == 0 ? Theme.surfaceStrong : Theme.ink) {
+            HStack(spacing: 6) {
+                Label(kind.title, systemImage: kind.symbol)
+                Spacer(minLength: 0)
+                HStack(spacing: 3) {
+                    ForEach(0..<DailyChallenge.triesPerDay, id: \.self) { index in
+                        Circle()
+                            .fill(index < left ? Theme.highlight : Theme.surfaceStrong)
+                            .frame(width: 7, height: 7)
+                    }
+                }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("\(kind.title) challenge, best today \(record.best), \(left) tries left")
+    }
+
+    /// One score panel: a caption over a big number. Six of them share the home screen, so they are
+    /// compact.
+    private func panel<Caption: View>(_ value: String, color: Color,
+                                      @ViewBuilder caption: () -> Caption) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            caption()
+                .font(.system(.footnote, design: .rounded).weight(.semibold))
+                .foregroundStyle(Theme.mutedInk)
+                .lineLimit(1)
+            Spacer(minLength: 2)
+            Text(value)
+                .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit())
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 100, alignment: .leading)
+        .card(cornerRadius: 16)
     }
 
     /// Opens today's two challenges. The dot says there are tries left to play.
