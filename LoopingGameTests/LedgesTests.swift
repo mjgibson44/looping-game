@@ -58,6 +58,93 @@ struct LedgesTests {
         #expect(changes > 200 * (settings.columns - 1) * 7 / 10, "most edges need a move")
     }
 
+    @Test func onlyTheTopTiersFork() {
+        #expect(Tier.allCases.map { LedgesGenerator.settings(for: $0).fork } == [false, false, false, true, true, true])
+        #expect(Tier.allCases.map { LedgesView.visibleColumns(for: puzzle(seed: 1, tier: $0)) } == [2.4, 2.4, 2.4, 3, 3, 3])
+    }
+
+    @Test(arguments: [Tier.four, .five, .six])
+    func forksSplitIntoALaneThatGoesOnAndADeadEnd(tier: Tier) {
+        let settings = LedgesGenerator.settings(for: tier)
+        var upperDeadEnds = 0
+        for seed in UInt64(0)..<200 {
+            let p = puzzle(seed: seed, tier: tier)
+            guard let fork = p.fork else {
+                Issue.record("no fork, seed \(seed)")
+                continue
+            }
+            let count = p.heights.count
+            #expect(fork.column >= max(LedgesTuning.freeEdges + 3, count / 2), "in the second half, seed \(seed)")
+            #expect(fork.wallColumn <= count - 2, "a normal column after the lanes, seed \(seed)")
+            #expect(fork.lowerTop < fork.upperBottom - 1, "a gap between the lanes")
+            let before = p.heights[fork.column - 1]
+            #expect(before > fork.lowerTop && before < fork.upperBottom, "the column before the split is between the lanes")
+            for index in fork.column...fork.wallColumn {
+                #expect(p.levelRange(of: index).contains(p.heights[index]), "the route stays in its lane, seed \(seed)")
+                #expect(!p.levelRange(of: index, dead: true).contains(p.heights[index]))
+            }
+            #expect(p.levelRange(of: fork.wallColumn).contains(p.heights[fork.wallColumn + 1]),
+                    "the column after the lane is in reach from inside it, seed \(seed)")
+            #expect(p.levelRange(of: fork.wallColumn + 1) == 0...(p.levels - 1), "then every level again")
+            #expect(p.levelRange(of: fork.column, dead: true).contains(fork.deadHeight))
+            #expect(abs(fork.deadHeight - before) <= settings.maxStep && abs(p.heights[fork.column] - before) <= settings.maxStep,
+                    "both lanes are in reach")
+            if fork.deadIsUpper { upperDeadEnds += 1 }
+        }
+        #expect(upperDeadEnds > 60 && upperDeadEnds < 140, "either lane can be the dead end")
+    }
+
+    @Test(arguments: [Tier.four, .six])
+    func takingTheDeadEndCrashesIntoTheWall(tier: Tier) {
+        for seed in UInt64(0)..<50 {
+            let p = puzzle(seed: seed, tier: tier)
+            guard let fork = p.fork else { continue }
+            var model = LedgesModel(puzzle: p)
+            while model.outcome == .playing, model.column < fork.column {
+                let target = model.column + 1 == fork.column ? fork.deadHeight : p.heights[model.column + 1]
+                moveTo(&model, target)
+                advance(&model, to: p.edgeTime(after: model.column) + 0.001)
+            }
+            #expect(model.onDeadEnd && model.column == fork.column && model.level == fork.deadHeight, "seed \(seed)")
+            // The dead-end lane's column can't leave its lane.
+            for _ in 0..<6 { model.move(fork.deadIsUpper ? -1 : 1) }
+            #expect(p.levelRange(of: fork.column, dead: true).contains(model.level))
+            advance(&model, to: 20)
+            #expect(model.outcome == .lost && model.crashedEdge == fork.column, "the wall, seed \(seed)")
+        }
+    }
+
+    @Test func aHeightInNeitherLaneCrashesAtTheSplit() {
+        let fork = LedgesFork(column: 2, deadHeight: 5, deadIsUpper: true, lowerTop: 1, upperBottom: 4)
+        let p = LedgesPuzzle(heights: [2, 3, 1, 0, 1, 3], levels: 6, columnTime: 0.5, fork: fork)
+        var model = LedgesModel(puzzle: p)
+        moveTo(&model, 3)
+        advance(&model, to: p.edgeTime(after: 0) + 0.01)
+        #expect(model.column == 1)
+        advance(&model, to: p.edgeTime(after: 1) + 0.01)
+        #expect(model.outcome == .lost && model.crashedEdge == 1, "3 is between the lanes")
+
+        // The low lane clamps to its levels, then the course opens up again.
+        var live = LedgesModel(puzzle: p)
+        moveTo(&live, 3)
+        advance(&live, to: p.edgeTime(after: 0) + 0.01)
+        moveTo(&live, 1)
+        advance(&live, to: p.edgeTime(after: 1) + 0.01)
+        #expect(live.column == 2 && !live.onDeadEnd)
+        let up = live.move(1)
+        #expect(!up, "the low lane tops out at level 1")
+        moveTo(&live, 0)
+        advance(&live, to: p.edgeTime(after: 2) + 0.01)
+        moveTo(&live, 1)
+        advance(&live, to: p.edgeTime(after: 3) + 0.01)
+        #expect(live.column == 4)
+        moveTo(&live, 3)
+        #expect(live.level == 3, "past the wall, every level again")
+        advance(&live, to: p.finishTime + 0.01)
+        #expect(live.outcome == .won)
+        #expect(live.drawnHeight(of: 2, dead: true) == 5, "the other lane stays where it was")
+    }
+
     @Test func roundFitsInsideTheReward() {
         for tier in Tier.allCases {
             let p = puzzle(seed: 1, tier: tier)
