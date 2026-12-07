@@ -149,7 +149,7 @@ struct HomeView: View {
 
     private func dailyTile(_ kind: DailyKind) -> some View {
         let record = dailies[kind] ?? DailyRecord(day: "")
-        let left = max(0, DailyChallenge.triesPerDay - record.tries)
+        let left = max(0, kind.triesPerDay - record.tries)
         return VStack(spacing: 4) {
             Text(kind.shortTitle.uppercased())
                 .font(.system(.caption2, design: .rounded).weight(.heavy))
@@ -160,7 +160,7 @@ struct HomeView: View {
                 .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
                 .foregroundStyle(record.tries == 0 ? Theme.surfaceStrong : Theme.ink)
             HStack(spacing: 4) {
-                ForEach(0..<DailyChallenge.triesPerDay, id: \.self) { index in
+                ForEach(0..<kind.triesPerDay, id: \.self) { index in
                     Circle()
                         .fill(index < left ? Theme.highlight : Theme.surfaceStrong)
                         .frame(width: 7, height: 7)

@@ -253,6 +253,12 @@ struct DailyChallengeTests {
         #expect(DailyStore.record(for: challenge, in: defaults).best == 12)
         // The other challenge has its own tries.
         #expect(DailyStore.triesLeft(DailyChallenge(kind: .expert, day: day), today: day, in: defaults) == 3)
+        #expect(DailyStore.triesLeft(DailyChallenge(kind: .gauntlet, day: day), today: day, in: defaults) == 3)
+        // Puzzle Marathon has one: a second go at the same puzzles would be from memory.
+        let marathon = DailyChallenge(kind: .marathon, day: day)
+        #expect(DailyStore.triesLeft(marathon, today: day, in: defaults) == 1)
+        #expect(DailyStore.beginTry(marathon, today: day, in: defaults))
+        #expect(!DailyStore.beginTry(marathon, today: day, in: defaults))
     }
 
     @Test func aNewDayStartsClean() {

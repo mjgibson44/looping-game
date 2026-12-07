@@ -66,7 +66,7 @@ private struct DailyRow: View {
                             .foregroundStyle(Theme.highlight)
                     }
                     HStack(spacing: 4) {
-                        ForEach(0..<DailyChallenge.triesPerDay, id: \.self) { index in
+                        ForEach(0..<challenge.triesPerDay, id: \.self) { index in
                             Circle()
                                 .fill(index < left ? Theme.ink : Theme.surfaceStrong)
                                 .frame(width: 8, height: 8)
@@ -84,6 +84,6 @@ private struct DailyRow: View {
         .buttonStyle(.plain)
         .disabled(left == 0)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(challenge.title), \(left) of \(DailyChallenge.triesPerDay) tries left, best today \(today.best)")
+        .accessibilityLabel("\(challenge.title), \(left) of \(challenge.triesPerDay) tries left, best today \(today.best)")
     }
 }

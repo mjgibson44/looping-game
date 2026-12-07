@@ -58,6 +58,10 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     /// Every daily is a Lives run, with no clock.
     var mode: RunMode { RunMode(style: .lives, difficulty: difficulty) }
 
+    /// Tries a day. Puzzle Marathon has one, since a second try at the same puzzles would be played
+    /// from memory; the others have three.
+    var triesPerDay: Int { self == .marathon ? 1 : 3 }
+
     /// Lives at the start, which is also the most the run can win back to.
     var lives: Int {
         switch self {
@@ -151,7 +155,7 @@ struct DailyDay: Hashable, Codable {
 /// One day's challenge of one kind: the same games in the same order with the same layouts for
 /// everyone, and a few tries at it.
 struct DailyChallenge: Hashable {
-    static let triesPerDay = 3
+    var triesPerDay: Int { kind.triesPerDay }
 
     let kind: DailyKind
     let day: DailyDay
@@ -220,7 +224,7 @@ enum DailyStore {
     static func triesLeft(_ challenge: DailyChallenge, today: DailyDay = .today,
                           in defaults: UserDefaults = .standard) -> Int {
         guard challenge.day == today else { return 0 }
-        return max(0, DailyChallenge.triesPerDay - record(for: challenge, in: defaults).tries)
+        return max(0, challenge.triesPerDay - record(for: challenge, in: defaults).tries)
     }
 
     /// Uses one of today's tries. False when there are none left.
