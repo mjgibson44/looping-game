@@ -7,7 +7,7 @@ enum RoyaleText {
     /// The top bar's line: "Round 2 · Game 1 of 3 · Tier 2".
     static func caption(_ session: PartySession) -> String {
         guard session.stage != .results else { return "Final standings" }
-        guard let state = session.royale, session.stage != .intro else { return "Royale" }
+        guard let state = session.royale, session.stage != .intro else { return session.settings.format.shortTitle }
         var isBoard = false
         if case .board = session.stage { isBoard = true }
         if isBoard, state.roundJustEnded {
