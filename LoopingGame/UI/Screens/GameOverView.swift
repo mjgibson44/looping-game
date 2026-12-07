@@ -20,7 +20,8 @@ struct GameOverView: View {
         ScrollView {
             VStack(spacing: 24) {
                 header
-                if mode.style == .timed { TimeBankChart(history: history) }
+                // A one-life daily has no bank to chart.
+                if mode.style == .timed, daily?.kind.isOneLife != true { TimeBankChart(history: history) }
                 ForEach(history.levelsPlayed, id: \.self) { level in
                     TierRounds(level: level, rounds: history.rounds.filter { $0.level == level })
                 }
@@ -95,7 +96,7 @@ struct GameOverView: View {
             Text("\(history.rounds.count) \(history.rounds.count == 1 ? "game" : "games") in \(Self.clock(history.playTime))")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mutedInk)
-            if history.suddenDeathStart != nil {
+            if history.suddenDeathStart != nil, daily?.kind.isOneLife != true {
                 let wins = history.suddenDeathWins
                 Label("\(wins) won in sudden death", systemImage: "bolt.fill")
                     .font(.subheadline.weight(.semibold))

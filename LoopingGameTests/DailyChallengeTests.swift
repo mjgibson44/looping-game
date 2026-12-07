@@ -58,7 +58,7 @@ struct DailyChallengeTests {
 
     private func session(_ kind: DailyKind, seed: UInt64 = 1) -> RunSession {
         var config = RunConfig(maxBank: 1000, recordsStats: false)
-        config.daily = DailyChallenge(kind: kind, day: day)
+        config.play(DailyChallenge(kind: kind, day: day))
         return RunSession(config: config, seed: seed)
     }
 
@@ -86,6 +86,8 @@ struct DailyChallengeTests {
     @Test func eachDailyHasItsOwnBoard() {
         #expect(GameCenter.leaderboardID(for: DailyKind.classic) == "com.mgibson.loopinggame.daily.classic")
         #expect(GameCenter.leaderboardID(for: DailyKind.expert) == "com.mgibson.loopinggame.daily.expert")
+        #expect(GameCenter.leaderboardID(for: DailyKind.marathon) == "com.mgibson.loopinggame.daily.marathon")
+        #expect(GameCenter.leaderboardID(for: DailyKind.gauntlet) == "com.mgibson.loopinggame.daily.gauntlet")
         let ids = GameCenter.Leaderboard.runs.map(\.id) + GameCenter.Leaderboard.dailies.map(\.id)
         #expect(Set(ids).count == ids.count)
     }
@@ -102,13 +104,15 @@ struct DailyChallengeTests {
             let a = session(kind, seed: 1)
             let b = session(kind, seed: 2)
             var games: [MiniGameID] = []
+            // One loses where the other wins (where a loss doesn't end the run): what comes next
+            // doesn't depend on how it went.
+            let losses: Set<Int> = kind.isOneLife ? [] : [3, 7]
             for round in 0..<12 {
                 #expect(a.current.id == b.current.id)
                 #expect(a.roundSeed == b.roundSeed)
                 games.append(a.current.id)
-                // One wins where the other loses: what comes next doesn't depend on how it went.
                 play(a, .success)
-                play(b, round % 3 == 0 ? .failure : .success)
+                play(b, losses.contains(round) ? .failure : .success)
             }
             #expect(games == DailyChallenge(kind: kind, day: day).games(12))
         }
@@ -128,7 +132,7 @@ struct DailyChallengeTests {
         for score in 0...80 { #expect(kind.level(score: score).tier == Tier.forScore(score)) }
         let run = session(.classic)
         #expect(run.tier == .one)
-        #expect(run.context().rules == MiniGameRules())
+        #expect(run.context().rules == RunMode(style: .lives, difficulty: .classic).rules)
     }
 
     @Test func expertStartsAtTierFourWithExpertsRules() {
@@ -143,7 +147,7 @@ struct DailyChallengeTests {
         let run = session(.expert)
         #expect(run.level.number == 4 && run.tier == .four)
         #expect(run.context().rules.expert)
-        #expect(run.context().rules == RunMode(style: .timed, difficulty: .expert).rules)
+        #expect(run.context().rules == RunMode(style: .lives, difficulty: .expert).rules)
         for _ in 0..<13 { play(run, .success) }
         #expect(run.tier == .four)
         if run.phase == .ready { run.advance(by: run.config.readyDuration + 0.01) }
@@ -161,6 +165,59 @@ struct DailyChallengeTests {
         play(run, .failure)
         #expect(run.history.rounds.last?.level == 5)
         #expect(run.history.levelsPlayed == [4, 5])
+    }
+
+    @Test func classicAndExpertAreLivesRuns() {
+        let classic = session(.classic)
+        #expect(classic.usesLives && classic.lives == 5 && classic.config.startingLives == 5)
+        #expect(!classic.isSuddenDeath)
+        let expert = session(.expert)
+        #expect(expert.usesLives && expert.lives == 3)
+        #expect(expert.context().rules.hardcore)
+        // A loss costs a life; the last one ends the run.
+        for _ in 0..<2 { play(expert, .failure) }
+        #expect(expert.lives == 1 && expert.phase != .over)
+        play(expert, .failure)
+        #expect(expert.phase == .over)
+    }
+
+    @Test func marathonIsThePuzzlesAndGauntletTheRest() {
+        let marathon = DailyKind.marathon.games
+        let gauntlet = DailyKind.gauntlet.games
+        #expect(marathon.count == 14 && gauntlet.count == 15)
+        #expect(Set(marathon).isDisjoint(with: gauntlet))
+        #expect(Set(marathon).union(gauntlet) == Set(MiniGameID.allCases))
+        #expect(marathon.contains(.pathfinder) && gauntlet.contains(.ledges) && gauntlet.contains(.innerClock))
+        for kind in [DailyKind.marathon, .gauntlet] {
+            let run = session(kind)
+            var seen: Set<MiniGameID> = []
+            for _ in 0..<30 {
+                seen.insert(run.current.id)
+                play(run, .success)
+            }
+            #expect(seen == Set(kind.games))
+            #expect(DailyChallenge(kind: kind, day: day).games(40).allSatisfy(kind.games.contains))
+        }
+    }
+
+    @Test func marathonAndGauntletHaveOneLife() {
+        for kind in [DailyKind.marathon, .gauntlet] {
+            #expect(kind.startTier == .one)
+            let run = session(kind)
+            // Sudden death from the first game: each game has its reward in seconds to be won.
+            #expect(run.isSuddenDeath && !run.usesLives)
+            #expect(run.suddenDeathLimit == run.currentReward)
+            #expect(!run.context().rules.bonuses)
+            for _ in 0..<5 { play(run, .success) }
+            #expect(run.score == 5 && run.phase != .over)
+            play(run, .failure)
+            #expect(run.phase == .over && run.score == 5)
+        }
+        // Running out of a game's time ends it too.
+        let run = session(.gauntlet)
+        run.advance(by: run.config.readyDuration + 0.01)
+        run.advance(by: run.suddenDeathLimit + 0.1)
+        #expect(run.phase == .over)
     }
 
     @Test func aDayHasThreeTriesAndKeepsTheBest() {

@@ -29,19 +29,15 @@ struct HomeView: View {
                 .padding(.horizontal, -24)
             Spacer(minLength: 0)
 
-            // Bests: a card for Classic and one for Expert, each with Timed and Lives, then a smaller card
-            // under each for today's daily of the same difficulty (Classic on the left, Expert on the right).
-            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                GridRow {
+            // Bests: a card for Classic and one for Expert, each with Timed and Lives, then one card for
+            // today's four dailies.
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
                     ForEach(RunDifficulty.allCases) { difficulty in
                         bestsCard(difficulty)
                     }
                 }
-                GridRow {
-                    ForEach(DailyKind.allCases) { kind in
-                        dailyCard(kind)
-                    }
-                }
+                dailyCard
             }
 
             // The four ways to play, in a 2x2 grid at the bottom, all in the accent.
@@ -134,35 +130,46 @@ struct HomeView: View {
         .card(cornerRadius: 16)
     }
 
-    /// Today's daily of one difficulty: a pip for each try left, and the best of the day's tries.
-    private func dailyCard(_ kind: DailyKind) -> some View {
-        let record = dailies[kind] ?? DailyRecord(day: "")
-        let left = max(0, DailyChallenge.triesPerDay - record.tries)
-        return VStack(alignment: .leading, spacing: 6) {
-            cardTitle("Daily \(kind.title)")
-            HStack(spacing: 6) {
-                Image(systemName: "calendar")
-                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                    .foregroundStyle(Theme.mutedInk)
-                HStack(spacing: 4) {
-                    ForEach(0..<DailyChallenge.triesPerDay, id: \.self) { index in
-                        Circle()
-                            .fill(index < left ? Theme.highlight : Theme.surfaceStrong)
-                            .frame(width: 7, height: 7)
-                    }
+    /// Today's dailies side by side: each one's name, the best of the day's tries, and a pip for each
+    /// try left.
+    private var dailyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            cardTitle("Daily #\(DailyDay.today.number)")
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(DailyKind.allCases) { kind in
+                    dailyTile(kind)
                 }
-                Spacer(minLength: 4)
-                Text(record.tries > 0 && record.best > 0 ? "\(record.best)" : "–")
-                    .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
-                    .foregroundStyle(record.tries == 0 ? Theme.surfaceStrong : Theme.ink)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(cornerRadius: 16)
+    }
+
+    private func dailyTile(_ kind: DailyKind) -> some View {
+        let record = dailies[kind] ?? DailyRecord(day: "")
+        let left = max(0, DailyChallenge.triesPerDay - record.tries)
+        return VStack(spacing: 4) {
+            Text(kind.shortTitle.uppercased())
+                .font(.system(.caption2, design: .rounded).weight(.heavy))
+                .foregroundStyle(Theme.mutedInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(record.tries > 0 && record.best > 0 ? "\(record.best)" : "–")
+                .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
+                .foregroundStyle(record.tries == 0 ? Theme.surfaceStrong : Theme.ink)
+            HStack(spacing: 4) {
+                ForEach(0..<DailyChallenge.triesPerDay, id: \.self) { index in
+                    Circle()
+                        .fill(index < left ? Theme.highlight : Theme.surfaceStrong)
+                        .frame(width: 7, height: 7)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Daily \(kind.title) challenge, best today \(record.best), \(left) tries left")
+        .accessibilityLabel("Daily \(kind.title), best today \(record.best), \(left) tries left")
     }
 
     private func cardTitle(_ title: String) -> some View {

@@ -103,7 +103,7 @@ struct RootView: View {
         return room
     }
 
-    /// Debug builds accept `-daily classic|expert` to open straight into today's challenge without
+    /// Debug builds accept `-daily classic|expert|marathon|gauntlet` to open straight into today's challenge without
     /// using a try or saving the score (add `-startingScore <n>` to start further up its climb).
     static var dailyLaunch: DailyChallenge? {
         #if DEBUG
@@ -118,9 +118,8 @@ struct RootView: View {
 
     /// A try at a daily challenge. It keeps its own best, apart from the solo modes' scores.
     static func dailyConfig(for challenge: DailyChallenge) -> RunConfig {
-        var config = runConfig(for: .standard)
-        config.pool = nil
-        config.daily = challenge
+        var config = runConfig(for: challenge.kind.mode)
+        config.play(challenge)
         if dailyLaunch != nil { config.recordsStats = false }
         return config
     }

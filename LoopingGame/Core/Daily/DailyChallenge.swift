@@ -1,30 +1,71 @@
 import Foundation
 
-/// The two challenges set each day. Each climbs through the tiers the way the solo run of the same
-/// name does.
+/// The four challenges set each day. Each climbs through the tiers the way the solo run of its
+/// difficulty does.
 enum DailyKind: String, CaseIterable, Identifiable, Codable {
-    /// Starts at tier 1, like a Classic run.
+    /// A Lives run with 5 lives from tier 1, on every game.
     case classic
-    /// Starts at tier 4 with Expert's rules, like an Expert run.
+    /// A Lives run with 3 lives from tier 4 with Lives Expert's rules, on every game.
     case expert
+    /// Only the puzzle games, from tier 1, with one life.
+    case marathon
+    /// Only the skill games, from tier 1, with one life.
+    case gauntlet
 
     var id: String { rawValue }
 
     /// The solo difficulty it plays like.
     var difficulty: RunDifficulty {
         switch self {
-        case .classic: .classic
+        case .classic, .marathon, .gauntlet: .classic
         case .expert: .expert
         }
     }
 
-    /// "Classic", "Expert".
-    var title: String { difficulty.title }
+    /// "Classic", "Expert", "Puzzle Marathon", "Gauntlet".
+    var title: String {
+        switch self {
+        case .classic, .expert: difficulty.title
+        case .marathon: "Puzzle Marathon"
+        case .gauntlet: "Gauntlet"
+        }
+    }
+
+    /// For the home screen's small cards: "Marathon" in place of "Puzzle Marathon".
+    var shortTitle: String { self == .marathon ? "Marathon" : title }
 
     var symbol: String {
         switch self {
         case .classic: "calendar"
         case .expert: "bolt.fill"
+        case .marathon: "puzzlepiece.fill"
+        case .gauntlet: "hare.fill"
+        }
+    }
+
+    /// The games it draws from.
+    var games: [MiniGameID] {
+        switch self {
+        case .classic, .expert: MiniGameID.allCases
+        case .marathon: MiniGameID.allCases.filter(\.isPuzzle)
+        case .gauntlet: MiniGameID.allCases.filter { !$0.isPuzzle }
+        }
+    }
+
+    /// Classic and Expert are Lives runs. Marathon and Gauntlet have one life: they're Timed runs that
+    /// start in sudden death, so each game must be won within its reward in seconds and the first
+    /// loss ends the run.
+    var isOneLife: Bool { self == .marathon || self == .gauntlet }
+
+    /// The style and difficulty the run plays by.
+    var mode: RunMode { RunMode(style: isOneLife ? .timed : .lives, difficulty: difficulty) }
+
+    /// Lives at the start, which is also the most the run can win back to.
+    var lives: Int {
+        switch self {
+        case .classic: 5
+        case .expert: 3
+        case .marathon, .gauntlet: 1
         }
     }
 
@@ -36,7 +77,24 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
         RunLevel(Tier.forScore(max(0, score) + (Tier.thresholds[startTier] ?? 0)))
     }
 
-    var rules: MiniGameRules { MiniGameRules(expert: difficulty == .expert) }
+    /// Classic and Expert play by their Lives mode's rules. With one life there's no bank to pay
+    /// bonuses into, so the one-life runs offer none.
+    var rules: MiniGameRules { isOneLife ? MiniGameRules(bonuses: false) : mode.rules }
+}
+
+extension MiniGameID {
+    /// Puzzle Marathon's games, which test thinking and memory. The rest test timing and reflexes,
+    /// and make up the Gauntlet. Every new game must be put on one side or the other.
+    var isPuzzle: Bool {
+        switch self {
+        case .cubeCount, .memorySequence, .gridMath, .pictureSelect, .tetrisPlacement, .spotDifference,
+             .numberOrder, .sandwich, .pathfinder, .piano, .flashCount, .gridMemory, .unscramble, .echo:
+            true
+        case .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
+             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .deer, .innerClock:
+            false
+        }
+    }
 }
 
 /// A challenge day. Days change at midnight Pacific Standard Time (08:00 UTC) at the same moment for
@@ -99,7 +157,7 @@ struct DailyChallenge: Hashable {
         self.day = day
     }
 
-    /// "Daily Classic #7", "Daily Expert #7".
+    /// "Daily Classic #7", "Daily Gauntlet #7".
     var title: String { "Daily \(kind.title) #\(day.number)" }
 
     /// What the run's games and their layouts are drawn from: the day and the kind, hashed (FNV-1a)
@@ -116,7 +174,7 @@ struct DailyChallenge: Hashable {
     /// The first games of the day, in order.
     func games(_ count: Int) -> [MiniGameID] {
         var rng = SeededRNG(seed: seed)
-        var selector = GameSelector(pool: MiniGameID.allCases)
+        var selector = GameSelector(pool: kind.games)
         var games: [MiniGameID] = []
         for _ in 0..<count {
             games.append(selector.next(using: &rng))
