@@ -184,10 +184,10 @@ struct DailyChallengeTests {
     @Test func marathonIsThePuzzlesAndGauntletTheRest() {
         let marathon = DailyKind.marathon.games
         let gauntlet = DailyKind.gauntlet.games
-        #expect(marathon.count == 14 && gauntlet.count == 15)
+        #expect(marathon.count == 15 && gauntlet.count == 14)
         #expect(Set(marathon).isDisjoint(with: gauntlet))
         #expect(Set(marathon).union(gauntlet) == Set(MiniGameID.allCases))
-        #expect(marathon.contains(.pathfinder) && gauntlet.contains(.ledges) && gauntlet.contains(.innerClock))
+        #expect(marathon.contains(.pathfinder) && marathon.contains(.innerClock) && gauntlet.contains(.ledges))
         for kind in [DailyKind.marathon, .gauntlet] {
             let run = session(kind)
             var seen: Set<MiniGameID> = []

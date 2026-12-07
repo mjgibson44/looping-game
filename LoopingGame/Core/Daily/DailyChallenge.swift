@@ -88,10 +88,11 @@ extension MiniGameID {
     var isPuzzle: Bool {
         switch self {
         case .cubeCount, .memorySequence, .gridMath, .pictureSelect, .tetrisPlacement, .spotDifference,
-             .numberOrder, .sandwich, .pathfinder, .piano, .flashCount, .gridMemory, .unscramble, .echo:
+             .numberOrder, .sandwich, .pathfinder, .piano, .flashCount, .gridMemory, .unscramble, .echo,
+             .innerClock:
             true
         case .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
-             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .deer, .innerClock:
+             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .deer:
             false
         }
     }
