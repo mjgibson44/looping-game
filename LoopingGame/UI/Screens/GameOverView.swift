@@ -41,6 +41,7 @@ struct GameOverView: View {
                     }
                     .buttonStyle(SecondaryButtonStyle())
                     .accessibilityLabel("Share your score")
+                    if GameCenter.shared.isAuthenticated { leaderboardButton }
                     if triesLeft > 0 {
                         Button(action: onPlayAgain) {
                             Text("Try again").frame(maxWidth: .infinity, minHeight: 56)
@@ -48,15 +49,7 @@ struct GameOverView: View {
                         .buttonStyle(PrimaryButtonStyle())
                     }
                 } else {
-                    if GameCenter.shared.isAuthenticated {
-                        Button {
-                            showsLeaderboard = true
-                        } label: {
-                            Image(systemName: "trophy.fill").frame(minHeight: 56)
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .accessibilityLabel("Leaderboard")
-                    }
+                    if GameCenter.shared.isAuthenticated { leaderboardButton }
                     Button(action: onPlayAgain) {
                         Text("Play again").frame(maxWidth: .infinity, minHeight: 56)
                     }
@@ -67,7 +60,17 @@ struct GameOverView: View {
             .padding(.vertical, 12)
             .background(Theme.background)
         }
-        .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: mode) }
+        .sheet(isPresented: $showsLeaderboard) { LeaderboardView(daily.map { .daily($0.kind) } ?? .run(mode)) }
+    }
+
+    private var leaderboardButton: some View {
+        Button {
+            showsLeaderboard = true
+        } label: {
+            Image(systemName: "trophy.fill").frame(minHeight: 56)
+        }
+        .buttonStyle(SecondaryButtonStyle())
+        .accessibilityLabel("Leaderboard")
     }
 
     private var header: some View {

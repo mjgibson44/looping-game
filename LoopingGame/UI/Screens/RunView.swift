@@ -82,7 +82,14 @@ struct RunView: View {
                         // A daily has a few tries, and starting over would use one: that is done
                         // from the game over screen, where it says how many are left.
                         onRestart: restartAction,
-                        onHome: { session.abandon(); onExit() }
+                        onHome: {
+                            session.abandon()
+                            // A daily try left part way keeps its score, so it goes on today's board too.
+                            if session.config.recordsStats, let daily = session.config.daily {
+                                GameCenter.shared.submit(score: session.score, daily: daily)
+                            }
+                            onExit()
+                        }
                     )
                     .transition(.opacity)
                 }
@@ -110,9 +117,13 @@ struct RunView: View {
             case .result(.failure, _): Haptics.failure()
             case .over:
                 Haptics.failure(.gameOver)
-                // A daily's score isn't a score in the mode's leaderboard.
-                if session.config.recordsStats, session.config.daily == nil {
-                    GameCenter.shared.submit(score: session.score, mode: session.config.mode)
+                // A daily's score goes to today's board for that daily, not the mode's.
+                if session.config.recordsStats {
+                    if let daily = session.config.daily {
+                        GameCenter.shared.submit(score: session.score, daily: daily)
+                    } else {
+                        GameCenter.shared.submit(score: session.score, mode: session.config.mode)
+                    }
                 }
             case .tierUp: Haptics.success(.tierUp)
             case .ready, .playing: break

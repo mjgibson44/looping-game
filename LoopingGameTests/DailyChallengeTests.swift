@@ -70,12 +70,24 @@ struct DailyChallengeTests {
         #expect(DailyChallenge(kind: .expert, day: day).title == "Daily Expert #7")
     }
 
-    @Test func theDayIsThePlayersOwnDate() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Pacific/Auckland")!
-        // 11:30 UTC on the 7th is already the 8th in Auckland.
-        let date = ISO8601DateFormatter().date(from: "2026-12-07T11:30:00Z")!
-        #expect(DailyDay(date: date, calendar: calendar) == DailyDay(year: 2026, month: 12, day: 8))
+    @Test func theDayChangesAtMidnightPacificForEveryone() {
+        func date(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
+        // Midnight Pacific Standard Time is 08:00 UTC, wherever the player is.
+        #expect(DailyDay(date: date("2026-12-08T07:59:00Z")) == DailyDay(year: 2026, month: 12, day: 7))
+        #expect(DailyDay(date: date("2026-12-08T08:00:00Z")) == DailyDay(year: 2026, month: 12, day: 8))
+        // A fixed offset: still 08:00 UTC in summer.
+        #expect(DailyDay(date: date("2027-07-01T07:59:00Z")) == DailyDay(year: 2027, month: 6, day: 30))
+        #expect(DailyDay.nextStart(after: date("2026-12-07T16:34:00Z")) == date("2026-12-08T08:00:00Z"))
+        #expect(DailyDay.nextStart(after: date("2026-12-08T08:00:00Z")) == date("2026-12-09T08:00:00Z"))
+        #expect(DailySetupView.countdown(from: date("2026-12-07T16:34:00Z")) == "15h 26m")
+        #expect(DailySetupView.countdown(from: date("2026-12-08T07:59:30Z")) == "1m")
+    }
+
+    @Test func eachDailyHasItsOwnBoard() {
+        #expect(GameCenter.leaderboardID(for: DailyKind.classic) == "com.mgibson.loopinggame.daily.classic")
+        #expect(GameCenter.leaderboardID(for: DailyKind.expert) == "com.mgibson.loopinggame.daily.expert")
+        let ids = GameCenter.Leaderboard.runs.map(\.id) + GameCenter.Leaderboard.dailies.map(\.id)
+        #expect(Set(ids).count == ids.count)
     }
 
     @Test func eachDayAndKindHasItsOwnGames() {

@@ -27,6 +27,8 @@ There are two ways to upload. Do the one-time setup first, then use either.
      | Expert Timed | `com.mgibson.loopinggame.all.timed.expert` |
      | Expert Lives | `com.mgibson.loopinggame.all.lives.expert` |
 
+   The two daily challenges each have a **Recurring Leaderboard** (+ → Recurring Leaderboard) instead: reference and English name "Daily Classic" / "Daily Expert", IDs `com.mgibson.loopinggame.daily.classic` and `com.mgibson.loopinggame.daily.expert`, Integer, High to Low, range 0–1000, start date any day at **08:00 UTC** (midnight Pacific Standard Time, when `DailyDay` changes), duration 1 day, repeats every 1 day. Add them for review like the others.
+
    Then turn Game Center on for the version under App Store → the version page → Game Center. Testers need to be signed in to Game Center (Settings → Game Center) to see it; in the sandbox the leaderboard works before review.
 5. **App Privacy.** In the app record → App Privacy, answer "No, we do not collect data from this app". The app only stores your best score and per-game stats on the device.
 6. **TestFlight testers.** In the TestFlight tab, create an Internal Testing group and add yourself. Internal testers get builds as soon as processing finishes, with no Beta App Review.

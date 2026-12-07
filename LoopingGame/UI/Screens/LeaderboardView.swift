@@ -1,16 +1,20 @@
 import GameKit
 import SwiftUI
 
-/// A mode's Game Center streak leaderboard, drawn in the app: the top scores and the player's own
-/// rank. A picker at the top switches to another mode's board.
+/// A Game Center leaderboard drawn in the app: a mode's best streaks or today's scores in a daily
+/// challenge, with the top scores and the player's own rank. A picker at the top switches boards.
 struct LeaderboardView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var mode: RunMode
+    @State private var leaderboard: GameCenter.Leaderboard
     @State private var scope = Scope.global
     @State private var state = LoadState.loading
 
+    init(_ leaderboard: GameCenter.Leaderboard) {
+        _leaderboard = State(initialValue: leaderboard)
+    }
+
     init(mode: RunMode) {
-        _mode = State(initialValue: mode)
+        self.init(.run(mode))
     }
 
     enum Scope: String, CaseIterable, Identifiable {
@@ -26,10 +30,14 @@ struct LeaderboardView: View {
         case loaded(GameCenter.Board)
     }
 
-    /// Reloads when either the mode or the scope changes.
+    /// Reloads when either the board or the scope changes.
     private struct Board: Equatable {
-        let mode: RunMode
+        let leaderboard: GameCenter.Leaderboard
         let scope: Scope
+    }
+
+    private var isDaily: Bool {
+        if case .daily = leaderboard { true } else { false }
     }
 
     var body: some View {
@@ -37,7 +45,7 @@ struct LeaderboardView: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .safeAreaInset(edge: .top, spacing: 0) { modePicker }
-                .navigationTitle("Best streaks")
+                .navigationTitle(isDaily ? "Today's scores" : "Best streaks")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -52,18 +60,28 @@ struct LeaderboardView: View {
                     }
                 }
         }
-        .task(id: Board(mode: mode, scope: scope)) { await load() }
+        .task(id: Board(leaderboard: leaderboard, scope: scope)) { await load() }
     }
 
     /// A menu whose whole capsule opens it, not just the title in the middle.
     private var modePicker: some View {
         Menu {
-            Picker("Mode", selection: $mode) {
-                ForEach(RunMode.all) { Text($0.title).tag($0) }
+            Picker("Board", selection: $leaderboard) {
+                ForEach(GameCenter.Leaderboard.runs) {
+                    Text($0.title).tag($0)
+                }
+            }
+            Section("Today") {
+                Picker("Daily", selection: $leaderboard) {
+                    ForEach(GameCenter.Leaderboard.dailies) {
+                        Label($0.title, systemImage: "calendar").tag($0)
+                    }
+                }
             }
         } label: {
             HStack(spacing: 6) {
-                Text(mode.title)
+                if isDaily { Image(systemName: "calendar") }
+                Text(leaderboard.title)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.footnote.weight(.semibold))
             }
@@ -88,7 +106,7 @@ struct LeaderboardView: View {
             message("Couldn't load the leaderboard", detail: error, symbol: "exclamationmark.triangle", retry: true)
         case .loaded(let board):
             if board.entries.isEmpty {
-                message("No scores yet", detail: "Finish a \(mode.title) run to post your streak.", symbol: "trophy", retry: false)
+                message("No scores yet", detail: emptyDetail, symbol: "trophy", retry: false)
             } else {
                 List {
                     if let me = board.localPlayer, !board.entries.contains(where: { $0.isLocalPlayer }) {
@@ -101,6 +119,13 @@ struct LeaderboardView: View {
                 .scrollContentBackground(.hidden)
                 .background(Theme.background)
             }
+        }
+    }
+
+    private var emptyDetail: String {
+        switch leaderboard {
+        case .run(let mode): "Finish a \(mode.title) run to post your streak."
+        case .daily(let kind): "Play today's \(kind.title) challenge to post your score."
         }
     }
 
@@ -142,7 +167,7 @@ struct LeaderboardView: View {
             return
         }
         do {
-            state = .loaded(try await GameCenter.shared.loadBoard(mode: mode, friendsOnly: scope == .friends))
+            state = .loaded(try await GameCenter.shared.loadBoard(leaderboard, friendsOnly: scope == .friends))
         } catch {
             state = .failed(error.localizedDescription)
         }

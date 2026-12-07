@@ -39,9 +39,17 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     var rules: MiniGameRules { MiniGameRules(expert: difficulty == .expert) }
 }
 
-/// A calendar day where the player is. Everyone gets the day's challenges on their own date, the
-/// way a daily crossword works.
+/// A challenge day. Days change at midnight Pacific Standard Time (08:00 UTC) at the same moment for
+/// everyone, so each day's Game Center board (which resets at a fixed moment) only holds scores from
+/// the same games. The offset is fixed, so in summer the games change at 1 AM Pacific.
 struct DailyDay: Hashable, Codable {
+    /// The calendar days are counted in.
+    nonisolated static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: -8 * 3600) ?? .gmt
+        return calendar
+    }()
+
     let year: Int
     let month: Int
     let day: Int
@@ -52,12 +60,18 @@ struct DailyDay: Hashable, Codable {
         self.day = day
     }
 
-    init(date: Date = .now, calendar: Calendar = .current) {
+    init(date: Date = .now, calendar: Calendar = DailyDay.calendar) {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         self.init(year: parts.year ?? 2026, month: parts.month ?? 12, day: parts.day ?? 1)
     }
 
     static var today: DailyDay { DailyDay() }
+
+    /// When the next day's games arrive.
+    static func nextStart(after date: Date = .now) -> Date {
+        calendar.nextDate(after: date, matching: DateComponents(hour: 0, minute: 0, second: 0),
+                          matchingPolicy: .nextTime) ?? date.addingTimeInterval(86_400)
+    }
 
     /// "2026-12-07". Also what the day's games are drawn from, so it must never change.
     var key: String { String(format: "%04d-%02d-%02d", year, month, day) }

@@ -34,12 +34,10 @@ struct DailySetupView: View {
         .presentationBackground(Theme.background)
     }
 
-    /// The time left until the next day's games (local midnight), as "5h 12m", or "12m" in the last hour.
-    static func countdown(from now: Date, calendar: Calendar = .current) -> String {
-        let midnight = calendar.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0, second: 0),
-                                         matchingPolicy: .nextTime) ?? now.addingTimeInterval(86_400)
+    /// The time left until the next day's games, as "5h 12m", or "12m" in the last hour.
+    static func countdown(from now: Date) -> String {
         // Round up, so it never reads 0m while there's still time left.
-        let minutes = max(1, Int((midnight.timeIntervalSince(now) / 60).rounded(.up)))
+        let minutes = max(1, Int((DailyDay.nextStart(after: now).timeIntervalSince(now) / 60).rounded(.up)))
         let hours = minutes / 60
         return hours > 0 ? "\(hours)h \(minutes % 60)m" : "\(minutes)m"
     }

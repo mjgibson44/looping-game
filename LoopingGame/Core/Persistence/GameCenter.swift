@@ -9,6 +9,11 @@ import UIKit
 /// leaderboard, "High score first", integer format, named after the mode ("Expert Lives"). Game Center
 /// scores can't be wiped from the app, so a rules change that resets stats (`StatsMigration`) moves
 /// to new leaderboard IDs.
+///
+/// Each daily challenge has a board too (`leaderboardID(for:)` with a `DailyKind`), set up as a
+/// "Recurring" leaderboard that starts at 08:00 UTC (midnight Pacific Standard Time, when
+/// `DailyDay` changes) and resets every day, "High score first", integer format, named "Daily
+/// Classic" and "Daily Expert". Each score carries the day's number as its context.
 @Observable
 final class GameCenter {
     static let shared = GameCenter()
@@ -19,13 +24,42 @@ final class GameCenter {
         mode == .standard ? "com.mgibson.loopinggame.streak.v3" : "com.mgibson.loopinggame.\(mode.key)"
     }
 
+    /// Today's board for a daily challenge.
+    static func leaderboardID(for kind: DailyKind) -> String {
+        "com.mgibson.loopinggame.daily.\(kind.rawValue)"
+    }
+
+    /// One of the boards: a run mode's best streaks, or today's scores in a daily challenge.
+    enum Leaderboard: Hashable, Identifiable {
+        case run(RunMode)
+        case daily(DailyKind)
+
+        static var runs: [Leaderboard] { RunMode.all.map { .run($0) } }
+        static var dailies: [Leaderboard] { DailyKind.allCases.map { .daily($0) } }
+
+        var id: String {
+            switch self {
+            case .run(let mode): GameCenter.leaderboardID(for: mode)
+            case .daily(let kind): GameCenter.leaderboardID(for: kind)
+            }
+        }
+
+        /// "Expert Lives", "Daily Classic #7".
+        var title: String {
+            switch self {
+            case .run(let mode): mode.title
+            case .daily(let kind): DailyChallenge(kind: kind).title
+            }
+        }
+    }
+
     private(set) var isAuthenticated = false
     private var didStart = false
-    /// Each mode's latest submission while it's on its way, so a board opened right after a run
+    /// Each board's latest submission while it's on its way, so a board opened right after a run
     /// waits for it instead of loading without the new score.
-    @ObservationIgnored private var pendingSubmits: [RunMode: Task<Void, Never>] = [:]
-    /// The highest score submitted to each mode's board since launch.
-    @ObservationIgnored private var submitted: [RunMode: Int] = [:]
+    @ObservationIgnored private var pendingSubmits: [String: Task<Void, Never>] = [:]
+    /// The highest score submitted to each board since launch.
+    @ObservationIgnored private var submitted: [String: Int] = [:]
 
     private init() {}
 
@@ -43,6 +77,10 @@ final class GameCenter {
                 // Re-post the saved bests, so a score from a run that finished offline still shows up.
                 if GKLocalPlayer.local.isAuthenticated {
                     for mode in RunMode.all { GameCenter.shared.submit(score: HighScoreStore.best(for: mode), mode: mode) }
+                    for kind in DailyKind.allCases {
+                        let daily = DailyChallenge(kind: kind)
+                        GameCenter.shared.submit(score: DailyStore.record(for: daily).best, daily: daily)
+                    }
                 }
                 // Keep the floating Game Center badge out of the way of the games.
                 GKAccessPoint.shared.isActive = false
@@ -52,13 +90,23 @@ final class GameCenter {
 
     /// Reports a finished run's streak to its mode's board.
     func submit(score: Int, mode: RunMode) {
+        submit(score: score, context: 0, to: Self.leaderboardID(for: mode))
+    }
+
+    /// Reports a daily try's score to today's board. A try at a day that has since ended isn't sent,
+    /// since the board has moved on to the next day's games.
+    func submit(score: Int, daily: DailyChallenge) {
+        guard daily.day == .today else { return }
+        submit(score: score, context: daily.day.number, to: Self.leaderboardID(for: daily.kind))
+    }
+
+    private func submit(score: Int, context: Int, to id: String) {
         guard isAuthenticated, score > 0 else { return }
-        submitted[mode] = max(submitted[mode] ?? 0, score)
-        let previous = pendingSubmits[mode]
-        let id = Self.leaderboardID(for: mode)
-        pendingSubmits[mode] = Task {
+        submitted[id] = max(submitted[id] ?? 0, score)
+        let previous = pendingSubmits[id]
+        pendingSubmits[id] = Task {
             await previous?.value
-            try? await GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [id])
+            try? await GKLeaderboard.submitScore(score, context: context, player: GKLocalPlayer.local, leaderboardIDs: [id])
         }
     }
 
@@ -84,23 +132,24 @@ final class GameCenter {
         let totalPlayers: Int
     }
 
-    /// The top 50 all-time streaks in a mode, plus the player's own entry.
-    /// Waits for a score just submitted to this mode first. Game Center can take a moment to show
+    /// The top 50 on a board (all-time for a mode, today's for a daily), plus the player's own entry.
+    /// Waits for a score just submitted to this board first. Game Center can take a moment to show
     /// a new score even after accepting it, so while the player's own entry is below what was
     /// submitted it loads again a few times.
-    func loadBoard(mode: RunMode, friendsOnly: Bool) async throws -> Board {
-        await pendingSubmits[mode]?.value
-        var board = try await fetchBoard(mode: mode, friendsOnly: friendsOnly)
+    func loadBoard(_ leaderboard: Leaderboard, friendsOnly: Bool) async throws -> Board {
+        let id = leaderboard.id
+        await pendingSubmits[id]?.value
+        var board = try await fetchBoard(id: id, friendsOnly: friendsOnly)
         for _ in 0..<3 {
-            guard let expected = submitted[mode], (board.localPlayer?.score ?? 0) < expected else { break }
+            guard let expected = submitted[id], (board.localPlayer?.score ?? 0) < expected else { break }
             try await Task.sleep(for: .seconds(1))
-            board = try await fetchBoard(mode: mode, friendsOnly: friendsOnly)
+            board = try await fetchBoard(id: id, friendsOnly: friendsOnly)
         }
         return board
     }
 
-    private func fetchBoard(mode: RunMode, friendsOnly: Bool) async throws -> Board {
-        let id = Self.leaderboardID(for: mode)
+    /// A recurring (daily) board loads its current day; the time scope only applies to the others.
+    private func fetchBoard(id: String, friendsOnly: Bool) async throws -> Board {
         let boards = try await GKLeaderboard.loadLeaderboards(IDs: [id])
         guard let board = boards.first else {
             throw NSError(domain: "Looping", code: 1, userInfo: [
