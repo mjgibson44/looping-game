@@ -34,9 +34,11 @@ struct HomeView: View {
             Spacer(minLength: 0)
 
             Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                ForEach(RunDifficulty.allCases) { difficulty in
+                // Classic down the left and Expert down the right, a row for each style, to match the
+                // dailies' row below.
+                ForEach(RunStyle.allCases) { style in
                     GridRow {
-                        ForEach(RunStyle.allCases) { style in
+                        ForEach(RunDifficulty.allCases) { difficulty in
                             scoreCard(RunMode(style: style, difficulty: difficulty))
                         }
                     }
