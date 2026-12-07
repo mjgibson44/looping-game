@@ -163,8 +163,8 @@ struct FlutterView: View {
     private static let logoBounds = BrandMark.hand.boundingRect.union(BrandMark.cuff.boundingRect)
     private static let sparks = BrandMark.sparks(length: 1)
 
-    /// The bird: the logo's thumbs-up hand and cuff, in the logo's colours, with a flapping wing on its
-    /// back, tilted with its climb or dive. When it crashes the logo's sparks fly off the thumb.
+    /// The bird: the logo's thumbs-up hand and cuff, in the logo's colours, tilted with its climb or
+    /// dive. When it crashes the logo's sparks fly off the thumb.
     private func drawBird(at c: CGPoint, s: CGFloat, in context: inout GraphicsContext) {
         let t = FlutterTuning.self
         let (handColor, cuffColor, sparkColor) = BrandMark.colors(dark: colorScheme == .dark)
@@ -180,28 +180,8 @@ struct FlutterView: View {
         k.scaleBy(x: scale, y: scale)
         k.translateBy(x: -bounds.midX, y: -bounds.midY)
 
-        // A wing from the back of the hand: it beats while flying and holds still after a crash.
-        // Swept up with the wing at +0.9 rad, down at -0.35.
-        let beat = model.outcome == .playing ? sin(model.time * 2 * .pi * 4) : 0.6
-        let angle = 0.275 + 0.625 * beat
-        let root = CGPoint(x: 36, y: 50)
-        // Pointing back from the root: a curved leading edge out to the tip, then three feather tips
-        // scalloped along the trailing edge.
-        var wing = Path()
-        wing.move(to: CGPoint(x: 0, y: -6))
-        wing.addCurve(to: CGPoint(x: -74, y: -16), control1: CGPoint(x: -20, y: -30), control2: CGPoint(x: -56, y: -34))
-        wing.addQuadCurve(to: CGPoint(x: -54, y: 2), control: CGPoint(x: -70, y: 4))
-        wing.addQuadCurve(to: CGPoint(x: -34, y: 8), control: CGPoint(x: -48, y: 16))
-        wing.addQuadCurve(to: CGPoint(x: -14, y: 8), control: CGPoint(x: -26, y: 20))
-        wing.addQuadCurve(to: CGPoint(x: 0, y: 6), control: CGPoint(x: -6, y: 14))
-        wing.closeSubpath()
-        let placed = wing.applying(CGAffineTransform(translationX: root.x, y: root.y).rotated(by: angle))
-        // The far wing, behind the hand, a beat behind and fainter.
-        let far = wing.applying(CGAffineTransform(translationX: root.x + 10, y: root.y - 4).rotated(by: angle * 0.8 + 0.2))
-        k.fill(far, with: .color(cuffColor.opacity(0.5)))
         k.fill(BrandMark.hand, with: .color(handColor))
         k.fill(BrandMark.cuff, with: .color(cuffColor))
-        k.fill(placed, with: .color(cuffColor))
         if model.outcome == .lost {
             k.stroke(Self.sparks, with: .color(sparkColor), style: StrokeStyle(lineWidth: 5.2, lineCap: .round))
         }
