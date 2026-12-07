@@ -1,14 +1,24 @@
 import SwiftUI
 
 /// The Multiplayer menu: Party (host one or join one with its code) or Duel (matched with whoever
-/// is looking).
+/// is looking). The Play menu opens it straight at Party or Duel, with `onBack` to return there.
 struct MultiplayerView: View {
     let onDuel: (DuelConnection, DuelSettings) -> Void
     let onParty: (PartyLaunch) -> Void
+    /// Called by the back button on the Party step, instead of going to this menu's own root.
+    var onBack: (() -> Void)?
 
-    private enum Step { case root, party, join, duel }
+    enum Step { case root, party, join, duel }
 
-    @State private var step = Step.root
+    @State private var step: Step
+
+    init(onDuel: @escaping (DuelConnection, DuelSettings) -> Void, onParty: @escaping (PartyLaunch) -> Void,
+         start: Step = .root, onBack: (() -> Void)? = nil) {
+        self.onDuel = onDuel
+        self.onParty = onParty
+        self.onBack = onBack
+        _step = State(initialValue: start)
+    }
     @State private var codeText = ""
     @State private var error: String?
     @State private var height: CGFloat = 320
@@ -66,6 +76,9 @@ struct MultiplayerView: View {
     @ViewBuilder
     private var party: some View {
         header("Party")
+        if let code = PartyStore.rejoinCode {
+            MenuRow(symbol: "arrow.uturn.backward", title: "Rejoin party \(code)") { enter(.join(code: code)) }
+        }
         MenuRow(symbol: "plus.circle.fill", title: "Host a party") { host() }
         MenuRow(symbol: "number", title: "Join a party") {
             error = nil
@@ -112,7 +125,11 @@ struct MultiplayerView: View {
             Button {
                 error = nil
                 codeFocused = false
-                step = step == .join ? .party : .root
+                if step == .party, let onBack {
+                    onBack()
+                } else {
+                    step = step == .join ? .party : .root
+                }
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.subheadline.weight(.heavy))

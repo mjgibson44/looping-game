@@ -12,9 +12,7 @@ struct HomeView: View {
     @State private var bests: [RunMode: Int] = [:]
     @State private var showsLeaderboard = false
     @State private var showsStats = false
-    @State private var showsSetup = false
-    @State private var showsMultiplayer = false
-    @State private var showsDaily = false
+    @State private var showsPlay = false
     /// Today's record for each daily challenge.
     @State private var dailies: [DailyKind: DailyRecord] = [:]
     /// Tries left today across both daily challenges.
@@ -51,22 +49,26 @@ struct HomeView: View {
                 }
             }
 
-            Button { showsSetup = true } label: {
+            // The one way in: solo modes, the dailies, multiplayer and practice all live in its menu.
+            // The dot says there are daily tries left to play.
+            Button { showsPlay = true } label: {
                 Text("Play")
-                    .font(.system(.title, design: .rounded).weight(.heavy))
+                    .font(.system(size: 34, weight: .heavy, design: .rounded))
                     .foregroundStyle(Theme.background)
-                    .frame(maxWidth: .infinity, minHeight: 68)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.accent))
+                    .frame(maxWidth: .infinity, minHeight: 84)
+                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.accent))
+                    .overlay(alignment: .topTrailing) {
+                        if dailyTries > 0 {
+                            Circle()
+                                .fill(Theme.background)
+                                .frame(width: 12, height: 12)
+                                .padding(14)
+                        }
+                    }
             }
             .buttonStyle(.plain)
             .padding(.top, 4)
-
-            dailyButton
-
-            HStack(spacing: 12) {
-                secondaryButton("Multiplayer") { showsMultiplayer = true }
-                secondaryButton("Practice", action: onPractice)
-            }
+            .accessibilityLabel(dailyTries > 0 ? "Play, \(dailyTries) daily tries left today" : "Play")
 
             iconButtons(spacing: 28)
         }
@@ -80,29 +82,26 @@ struct HomeView: View {
                 ($0, DailyStore.record(for: DailyChallenge(kind: $0)))
             })
         }
-        .sheet(isPresented: $showsDaily) {
-            DailySetupView { challenge in
-                showsDaily = false
+        .sheet(isPresented: $showsPlay) {
+            PlayMenuView(onPlay: { mode in
+                showsPlay = false
+                onPlay(mode)
+            }, onDaily: { challenge in
+                showsPlay = false
                 onDaily(challenge)
-            }
+            }, onDuel: { connection, settings in
+                showsPlay = false
+                onDuel(connection, settings)
+            }, onParty: { launch in
+                showsPlay = false
+                onParty(launch)
+            }, onPractice: {
+                showsPlay = false
+                onPractice()
+            })
         }
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }
         .sheet(isPresented: $showsStats) { StatsView() }
-        .sheet(isPresented: $showsMultiplayer) {
-            MultiplayerView(onDuel: { connection, settings in
-                showsMultiplayer = false
-                onDuel(connection, settings)
-            }, onParty: { launch in
-                showsMultiplayer = false
-                onParty(launch)
-            })
-        }
-        .sheet(isPresented: $showsSetup) {
-            RunSetupView { mode in
-                showsSetup = false
-                onPlay(mode)
-            }
-        }
     }
 
     private var soundButton: some View {
@@ -177,34 +176,6 @@ struct HomeView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 100, alignment: .leading)
         .card(cornerRadius: 16)
-    }
-
-    /// Opens today's two challenges. The dot says there are tries left to play.
-    private var dailyButton: some View {
-        Button { showsDaily = true } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "calendar")
-                Text("Daily challenge")
-                if dailyTries > 0 {
-                    Circle().fill(Theme.highlight).frame(width: 8, height: 8)
-                }
-            }
-            .font(.system(.headline, design: .rounded).weight(.heavy))
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .card()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(dailyTries > 0 ? "Daily challenge, \(dailyTries) tries left today" : "Daily challenge, played")
-    }
-
-    private func secondaryButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(.headline, design: .rounded).weight(.heavy))
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .card()
-        }
-        .buttonStyle(.plain)
     }
 
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
