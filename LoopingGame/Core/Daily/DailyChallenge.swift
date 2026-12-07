@@ -86,16 +86,16 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
 
 extension MiniGameID {
     /// Puzzle Marathon's games, which have something to work out or memorize at your own pace. The
-    /// rest, which are easy to fail on timing or reflexes (Piano, Echo and Block Fit included), make up
-    /// the Gauntlet. Every new game must be put on one side or the other.
+    /// rest, which are easy to fail on timing or reflexes (Piano, Echo, Block Fit, Flash Count and
+    /// Inner Clock included), make up the Gauntlet. Every new game must be put on one side or the other.
     var isPuzzle: Bool {
         switch self {
         case .cubeCount, .memorySequence, .gridMath, .pictureSelect, .spotDifference, .numberOrder,
-             .sandwich, .pathfinder, .flashCount, .gridMemory, .unscramble, .innerClock:
+             .sandwich, .pathfinder, .gridMemory, .unscramble:
             true
         case .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
              .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .deer, .piano, .echo,
-             .tetrisPlacement:
+             .tetrisPlacement, .flashCount, .innerClock:
             false
         }
     }
