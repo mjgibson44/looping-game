@@ -12,7 +12,9 @@ struct HomeView: View {
     @State private var bests: [RunMode: Int] = [:]
     @State private var showsLeaderboard = false
     @State private var showsStats = false
-    @State private var showsPlay = false
+    @State private var showsSolo = false
+    @State private var showsDaily = false
+    @State private var showsMultiplayer = false
     /// Today's record for each daily challenge.
     @State private var dailies: [DailyKind: DailyRecord] = [:]
     /// Tries left today across both daily challenges.
@@ -49,26 +51,19 @@ struct HomeView: View {
                 }
             }
 
-            // The one way in: solo modes, the dailies, multiplayer and practice all live in its menu.
-            // The dot says there are daily tries left to play.
-            Button { showsPlay = true } label: {
-                Text("Play")
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Theme.background)
-                    .frame(maxWidth: .infinity, minHeight: 84)
-                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.accent))
-                    .overlay(alignment: .topTrailing) {
-                        if dailyTries > 0 {
-                            Circle()
-                                .fill(Theme.background)
-                                .frame(width: 12, height: 12)
-                                .padding(14)
-                        }
-                    }
+            // The four ways to play, in a 2x2 grid at the bottom. Solo is the main one, in the accent.
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    playButton("Solo", symbol: "person.fill", primary: true) { showsSolo = true }
+                    playButton("Multiplayer", symbol: "person.3.fill") { showsMultiplayer = true }
+                }
+                GridRow {
+                    playButton("Daily", symbol: "calendar", dot: dailyTries > 0) { showsDaily = true }
+                        .accessibilityLabel(dailyTries > 0 ? "Daily challenge, \(dailyTries) tries left today" : "Daily challenge")
+                    playButton("Practice", symbol: "dumbbell.fill", action: onPractice)
+                }
             }
-            .buttonStyle(.plain)
             .padding(.top, 4)
-            .accessibilityLabel(dailyTries > 0 ? "Play, \(dailyTries) daily tries left today" : "Play")
 
             iconButtons(spacing: 28)
         }
@@ -82,23 +77,26 @@ struct HomeView: View {
                 ($0, DailyStore.record(for: DailyChallenge(kind: $0)))
             })
         }
-        .fullScreenCover(isPresented: $showsPlay) {
-            PlayMenuView(onPlay: { mode in
-                showsPlay = false
+        .sheet(isPresented: $showsSolo) {
+            RunSetupView { mode in
+                showsSolo = false
                 onPlay(mode)
-            }, onDaily: { challenge in
-                showsPlay = false
+            }
+        }
+        .sheet(isPresented: $showsDaily) {
+            DailySetupView { challenge in
+                showsDaily = false
                 onDaily(challenge)
-            }, onDuel: { connection, settings in
-                showsPlay = false
+            }
+        }
+        .sheet(isPresented: $showsMultiplayer) {
+            MultiplayerView(onDuel: { connection, settings in
+                showsMultiplayer = false
                 onDuel(connection, settings)
             }, onParty: { launch in
-                showsPlay = false
+                showsMultiplayer = false
                 onParty(launch)
-            }, onPractice: {
-                showsPlay = false
-                onPractice()
-            }, onClose: { showsPlay = false })
+            })
         }
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }
         .sheet(isPresented: $showsStats) { StatsView() }
@@ -176,6 +174,29 @@ struct HomeView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 100, alignment: .leading)
         .card(cornerRadius: 16)
+    }
+
+    /// One of the four ways to play: a symbol over a name. The primary one is filled with the accent;
+    /// the dot says there's something to play there today.
+    private func playButton(_ title: String, symbol: String, primary: Bool = false, dot: Bool = false,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.title2.weight(.bold))
+                Text(title)
+                    .font(.system(.title3, design: .rounded).weight(.heavy))
+            }
+            .foregroundStyle(primary ? Theme.background : Theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 84)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(primary ? Theme.accent : Theme.surface))
+            .overlay(alignment: .topTrailing) {
+                if dot {
+                    Circle().fill(Theme.highlight).frame(width: 10, height: 10).padding(12)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

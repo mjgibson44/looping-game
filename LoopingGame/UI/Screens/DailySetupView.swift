@@ -1,8 +1,47 @@
 import SwiftUI
 
+/// The Daily menu: today's two challenges, each with the tries left and the best so far.
+struct DailySetupView: View {
+    let onStart: (DailyChallenge) -> Void
+
+    @State private var height: CGFloat = 360
+    private let day = DailyDay.today
+
+    var body: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 4) {
+                Text("Today's challenges")
+                    .font(.system(.title3, design: .rounded).weight(.heavy))
+                Text("The same games in the same order for everyone. \(DailyChallenge.triesPerDay) tries each, your best one counts.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.mutedInk)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, 4)
+            ForEach(DailyKind.allCases) { kind in
+                DailyRow(challenge: DailyChallenge(kind: kind, day: day)) { challenge in
+                    // The try is used when the run starts, so backing out of it doesn't give it back.
+                    guard DailyStore.beginTry(challenge) else { return }
+                    onStart(challenge)
+                }
+            }
+            Text("New games at midnight")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.mutedInk)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 28)
+        .padding(.bottom, 16)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.background)
+    }
+}
+
 /// One of the day's challenges: what it is, a pip for each try left, and the best score today.
-/// Shared with the Play menu.
-struct DailyRow: View {
+private struct DailyRow: View {
     let challenge: DailyChallenge
     let onPick: (DailyChallenge) -> Void
 

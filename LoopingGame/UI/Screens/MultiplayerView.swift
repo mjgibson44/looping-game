@@ -1,24 +1,14 @@
 import SwiftUI
 
 /// The Multiplayer menu: Party (host one or join one with its code) or Duel (matched with whoever
-/// is looking). The Play screen shows it in place, with `onBack` taking its first step back there.
+/// is looking).
 struct MultiplayerView: View {
     let onDuel: (DuelConnection, DuelSettings) -> Void
     let onParty: (PartyLaunch) -> Void
-    /// When set, every step has a back button, and the first step's goes back to the Play screen.
-    var onBack: (() -> Void)?
 
-    enum Step { case root, party, join, duel }
+    private enum Step { case root, party, join, duel }
 
-    @State private var step: Step
-
-    init(onDuel: @escaping (DuelConnection, DuelSettings) -> Void, onParty: @escaping (PartyLaunch) -> Void,
-         start: Step = .root, onBack: (() -> Void)? = nil) {
-        self.onDuel = onDuel
-        self.onParty = onParty
-        self.onBack = onBack
-        _step = State(initialValue: start)
-    }
+    @State private var step = Step.root
     @State private var codeText = ""
     @State private var error: String?
     @State private var height: CGFloat = 320
@@ -29,17 +19,7 @@ struct MultiplayerView: View {
 
     var body: some View {
         if step == .duel {
-            if onBack != nil {
-                VStack(spacing: 0) {
-                    header("Duel")
-                        .padding(.horizontal, 24)
-                        .padding(.top, 28)
-                    DuelSetupView(onMatched: onDuel)
-                }
-                .frame(maxHeight: .infinity, alignment: .top)
-            } else {
-                DuelSetupView(onMatched: onDuel)
-            }
+            DuelSetupView(onMatched: onDuel)
         } else {
             VStack(spacing: 12) {
                 switch step {
@@ -67,7 +47,6 @@ struct MultiplayerView: View {
 
     @ViewBuilder
     private var root: some View {
-        if onBack != nil { header("Multiplayer") }
         if let code = PartyStore.rejoinCode {
             MenuRow(symbol: "arrow.uturn.backward", title: "Rejoin party \(code)") { enter(.join(code: code)) }
         }
@@ -133,11 +112,7 @@ struct MultiplayerView: View {
             Button {
                 error = nil
                 codeFocused = false
-                switch step {
-                case .root: onBack?()
-                case .join: step = .party
-                case .party, .duel: step = .root
-                }
+                step = step == .join ? .party : .root
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.subheadline.weight(.heavy))
