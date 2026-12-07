@@ -3,6 +3,7 @@ import Foundation
 /// You ride the column you're on and move it up and down a level at a time. When its edge
 /// reaches you it must be level with the next column; then you step across, that column becomes
 /// yours to move, and the one behind stays where you left it. Wins once the last edge is crossed.
+/// At a fork your height picks the lane; the dead-end lane ends in a wall.
 struct LedgesModel: Equatable {
     enum Outcome: Equatable { case playing, won, lost }
 
@@ -16,6 +17,8 @@ struct LedgesModel: Equatable {
     private(set) var leftHeights: [Int] = []
     /// The edge you crashed into, if you did.
     private(set) var crashedEdge: Int?
+    /// Whether you took the dead-end lane at the fork.
+    private(set) var onDeadEnd = false
     private(set) var outcome: Outcome = .playing
     /// For drawing the slide: the level before the last move, and when it happened.
     private(set) var previousLevel: Int
@@ -37,7 +40,7 @@ struct LedgesModel: Equatable {
     mutating func move(_ direction: Int) -> Bool {
         guard outcome == .playing, column < lastColumn else { return false }
         let next = level + direction
-        guard (0..<puzzle.levels).contains(next) else { return false }
+        guard puzzle.levelRange(of: column, dead: onDeadEnd).contains(next) else { return false }
         previousLevel = level
         movedAt = time
         level = next
@@ -48,11 +51,15 @@ struct LedgesModel: Equatable {
         guard outcome == .playing else { return }
         time += dt
         while column < lastColumn, time >= puzzle.edgeTime(after: column) {
-            guard level == puzzle.heights[column + 1] else {
+            let next = column + 1
+            var dead = onDeadEnd
+            if let fork = puzzle.fork, next == fork.column, level == fork.deadHeight { dead = true }
+            guard level == height(of: next, dead: dead) else {
                 crashedEdge = column
                 outcome = .lost
                 return
             }
+            onDeadEnd = dead
             leftHeights.append(level)
             column += 1
             previousLevel = level
@@ -60,11 +67,20 @@ struct LedgesModel: Equatable {
         if column == lastColumn, time >= puzzle.finishTime { outcome = .won }
     }
 
-    /// The height to draw for column `index`: yours slides to its new level, the ones behind
-    /// stay where you left them, the ones ahead are fixed.
-    func drawnHeight(of index: Int) -> Double {
+    /// The fixed height of column `index` in a lane, or nil for the dead-end lane's wall.
+    private func height(of index: Int, dead: Bool) -> Int? {
+        guard dead, let fork = puzzle.fork else { return puzzle.heights[index] }
+        return index == fork.column ? fork.deadHeight : nil
+    }
+
+    /// The height to draw for column `index` (in the dead-end lane with `dead`): yours slides to its
+    /// new level, the ones behind stay where you left them, the ones ahead are fixed.
+    func drawnHeight(of index: Int, dead: Bool = false) -> Double {
+        let fixed = Double(height(of: index, dead: dead) ?? 0)
+        let ridden = puzzle.fork?.contains(index) == true ? onDeadEnd : false
+        guard dead == ridden else { return fixed }
         if index < column { return Double(leftHeights[index]) }
-        guard index == column else { return Double(puzzle.heights[index]) }
+        guard index == column else { return fixed }
         let t = min(1, max(0, (time - movedAt) / LedgesTuning.moveTime))
         return Double(previousLevel) + Double(level - previousLevel) * t
     }

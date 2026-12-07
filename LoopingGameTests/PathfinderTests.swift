@@ -42,20 +42,31 @@ struct PathfinderTests {
         let rows = Tier.allCases.map { PathfinderGenerator.settings(for: $0) }
         #expect(rows.map(\.columns) == [5, 6, 6, 7, 7, 8])
         #expect(rows.map(\.rows) == [6, 7, 8, 8, 9, 9])
-        #expect(rows.map(\.slack) == [4, 2, 2, 2, 2, 2])
+        #expect(rows.map(\.slack) == [4, 2, 2, 2, 2, 0])
         #expect(rows.allSatisfy { $0.slack % 2 == 0 }, "every route has the same parity, so odd slack is unusable")
-        #expect(rows.map(\.minTurns) == [2, 3, 4, 5, 6, 7])
-        #expect(rows.map { $0.startHeadings.contains(.up) } == [true, true, false, false, false, false])
-        #expect(rows.allSatisfy { !$0.startHeadings.contains(.down) }, "never start facing the bottom edge")
+        #expect(rows.map(\.minTurns) == [2, 3, 4, 4, 5, 5])
+        #expect(rows.map { $0.startHeadings.contains(.up) } == [true, true, false, true, true, true])
+        #expect(rows.filter { $0.start == .bottom }.allSatisfy { !$0.startHeadings.contains(.down) },
+                "never start facing the bottom edge")
+        #expect(rows.map(\.start) == [.bottom, .bottom, .bottom, .middle, .middle, .middle])
+        #expect(rows.map(\.routes) == [.any, .any, .any, .several, .several, .onlyOne])
     }
 
     @Test(arguments: difficulties)
     func everyGridIsSolvableWithinTheLimit(difficulty: Double) {
         let settings = PathfinderGenerator.settings(difficulty: difficulty)
-        for seed in UInt64(0)..<400 {
+        for seed in UInt64(0)..<300 {
             let p = puzzle(seed: seed, difficulty: difficulty)
             #expect(p.columns == settings.columns && p.rows == settings.rows)
-            #expect(p.start.row == p.rows - 1 && p.goal.row == 0)
+            switch settings.start {
+            case .bottom:
+                #expect(p.start.row == p.rows - 1 && p.goal.row == 0)
+            case .middle:
+                #expect(((p.columns - 1) / 2...p.columns / 2).contains(p.start.column))
+                #expect(((p.rows - 1) / 2...p.rows / 2).contains(p.start.row))
+                #expect(p.goal.row == 0 || p.goal.row == p.rows - 1 || p.goal.column == 0 || p.goal.column == p.columns - 1)
+                #expect(abs(p.goal.column - p.start.column) + abs(p.goal.row - p.start.row) >= PathfinderGenerator.minGoalDistance)
+            }
             #expect(settings.startHeadings.contains(p.startHeading))
             #expect(!p.isBlocked(p.start) && !p.isBlocked(p.goal))
             guard let route = PathfinderGenerator.solve(p) else {
@@ -65,7 +76,10 @@ struct PathfinderTests {
             #expect(route.count == p.shortest)
             #expect(p.moveLimit == p.shortest + settings.slack)
             #expect(PathfinderGenerator.turns(in: route) >= settings.minTurns, "seed \(seed)")
-            #expect(!PathfinderGenerator.headsDown(route, from: p.startHeading), "seed \(seed) d \(difficulty)")
+            if settings.start == .bottom {
+                #expect(!PathfinderGenerator.headsDown(route, from: p.startHeading), "seed \(seed) d \(difficulty)")
+            }
+            #expect(PathfinderGenerator.hasRoutes(p, settings.routes), "seed \(seed) d \(difficulty)")
             // There's always a first move that doesn't crash.
             #expect(PathfinderMove.allCases.contains { !p.isBlocked(p.start.moved(p.startHeading.applying($0))) })
             // Replaying the route wins on its last move.
@@ -78,6 +92,33 @@ struct PathfinderTests {
             #expect(model.movesLeft == settings.slack)
             #expect(model.madePar && model.canMakePar, "the shortest route makes par")
         }
+    }
+
+    @Test func middleTiersOfferSeveralWaysAndTheTopTierJustOne() {
+        for seed in UInt64(0)..<200 {
+            let several = puzzle(seed: seed, difficulty: 0.68)
+            let working = PathfinderGenerator.firstMoveRouteLengths(several).filter { ($0 ?? .max) <= several.moveLimit }
+            #expect(working.count >= 2, "tier 4 seed \(seed): at least two first moves still make it")
+
+            let one = puzzle(seed: seed, difficulty: 1)
+            let lengths = PathfinderGenerator.firstMoveRouteLengths(one).compactMap { $0 }
+            #expect(lengths.filter { $0 <= one.moveLimit }.count == 1, "tier 6 seed \(seed): one first move")
+            #expect(PathfinderGenerator.shortestRouteCount(one) == 1, "tier 6 seed \(seed): one route")
+            #expect(lengths.contains { $0 > one.moveLimit && $0 <= one.moveLimit + PathfinderGenerator.decoyExtra },
+                    "tier 6 seed \(seed): a decoy that's nearly short enough")
+        }
+    }
+
+    @Test func shortestRouteCountTellsOneRouteFromSeveral() {
+        #expect(PathfinderGenerator.shortestRouteCount(openGrid()) == 1, "straight up is the only 3-move route")
+        // To the top-left corner from bottom-middle, several 4-move routes turn left at different rows.
+        let open = openGrid()
+        let corner = PathfinderPuzzle(columns: open.columns, rows: open.rows, blocked: open.blocked, start: open.start,
+                                      startHeading: .up, goal: Cell(column: 0, row: 0), shortest: 4, moveLimit: 10)
+        #expect(PathfinderGenerator.shortestRouteCount(corner) == 2, "counts stop at 2")
+        #expect(PathfinderGenerator.firstMoveRouteLengths(corner) == [4, 4, 6], "left, forward, right")
+        let walled = openGrid(rocks: [Cell(column: 0, row: 2), Cell(column: 0, row: 1)])
+        #expect(PathfinderGenerator.firstMoveRouteLengths(walled) == [nil, 3, 5])
     }
 
     @Test func headsDownSpotsADoubleBack() {

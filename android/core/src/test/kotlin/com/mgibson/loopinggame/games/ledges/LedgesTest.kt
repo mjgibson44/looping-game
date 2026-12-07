@@ -78,6 +78,89 @@ class LedgesTest {
         assertTrue(layouts.size > 45)
     }
 
+    @Test fun onlyTheTopTiersFork() {
+        assertEquals(listOf(false, false, false, true, true, true), Tier.entries.map { LedgesGenerator.settings(it).fork })
+    }
+
+    @Test fun forksSplitIntoALaneThatGoesOnAndADeadEnd() {
+        for (tier in listOf(Tier.FOUR, Tier.FIVE, Tier.SIX)) {
+            val settings = LedgesGenerator.settings(tier)
+            var upperDeadEnds = 0
+            for (seed in 0L until 200L) {
+                val p = puzzle(seed, tier)
+                val fork = p.fork ?: error("no fork, seed $seed")
+                val count = p.heights.size
+                assertTrue(fork.column >= maxOf(LedgesTuning.FREE_EDGES + 3, count / 2), "in the second half, seed $seed")
+                assertTrue(fork.wallColumn <= count - 2, "a normal column after the lanes, seed $seed")
+                assertTrue(fork.lowerTop < fork.upperBottom - 1, "a gap between the lanes")
+                val before = p.heights[fork.column - 1]
+                assertTrue(before > fork.lowerTop && before < fork.upperBottom, "the column before the split is between the lanes")
+                for (index in fork.column..fork.wallColumn) {
+                    assertTrue(p.heights[index] in p.levelRange(index), "the route stays in its lane, seed $seed")
+                    assertFalse(p.heights[index] in p.levelRange(index, dead = true))
+                }
+                assertTrue(p.heights[fork.wallColumn + 1] in p.levelRange(fork.wallColumn), "reachable from the lane, seed $seed")
+                assertEquals(0 until p.levels, p.levelRange(fork.wallColumn + 1), "then every level again")
+                assertTrue(fork.deadHeight in p.levelRange(fork.column, dead = true))
+                assertTrue(abs(fork.deadHeight - before) <= settings.maxStep && abs(p.heights[fork.column] - before) <= settings.maxStep,
+                    "both lanes are in reach")
+                if (fork.deadIsUpper) upperDeadEnds++
+            }
+            assertTrue(upperDeadEnds in 61..139, "either lane can be the dead end")
+        }
+    }
+
+    @Test fun takingTheDeadEndCrashesIntoTheWall() {
+        for (tier in listOf(Tier.FOUR, Tier.SIX)) {
+            for (seed in 0L until 50L) {
+                val p = puzzle(seed, tier)
+                val fork = p.fork ?: continue
+                val model = LedgesModel(p)
+                while (model.outcome == LedgesModel.Outcome.PLAYING && model.column < fork.column) {
+                    val target = if (model.column + 1 == fork.column) fork.deadHeight else p.heights[model.column + 1]
+                    moveTo(model, target)
+                    advance(model, p.edgeTime(model.column) + 0.001)
+                }
+                assertTrue(model.onDeadEnd && model.column == fork.column && model.level == fork.deadHeight, "seed $seed")
+                // The dead-end lane's column can't leave its lane.
+                repeat(6) { model.move(if (fork.deadIsUpper) -1 else 1) }
+                assertTrue(model.level in p.levelRange(fork.column, dead = true))
+                advance(model, 20.0)
+                assertTrue(model.outcome == LedgesModel.Outcome.LOST && model.crashedEdge == fork.column, "the wall, seed $seed")
+            }
+        }
+    }
+
+    @Test fun aHeightInNeitherLaneCrashesAtTheSplit() {
+        val fork = LedgesFork(2, 5, true, 1, 4)
+        val p = LedgesPuzzle(listOf(2, 3, 1, 0, 1, 3), 6, 0.5, fork = fork)
+        val model = LedgesModel(p)
+        moveTo(model, 3)
+        advance(model, p.edgeTime(0) + 0.01)
+        assertEquals(1, model.column)
+        advance(model, p.edgeTime(1) + 0.01)
+        assertTrue(model.outcome == LedgesModel.Outcome.LOST && model.crashedEdge == 1, "3 is between the lanes")
+
+        // The low lane clamps to its levels, then the course opens up again.
+        val live = LedgesModel(p)
+        moveTo(live, 3)
+        advance(live, p.edgeTime(0) + 0.01)
+        moveTo(live, 1)
+        advance(live, p.edgeTime(1) + 0.01)
+        assertTrue(live.column == 2 && !live.onDeadEnd)
+        assertFalse(live.move(1), "the low lane tops out at level 1")
+        moveTo(live, 0)
+        advance(live, p.edgeTime(2) + 0.01)
+        moveTo(live, 1)
+        advance(live, p.edgeTime(3) + 0.01)
+        assertEquals(4, live.column)
+        moveTo(live, 3)
+        assertEquals(3, live.level, "past the wall, every level again")
+        advance(live, p.finishTime + 0.01)
+        assertEquals(LedgesModel.Outcome.WON, live.outcome)
+        assertEquals(5.0, live.drawnHeight(2, dead = true), "the other lane stays where it was")
+    }
+
     // Model
 
     @Test fun aPlayerWhoLinesUpEachEdgeWins() {

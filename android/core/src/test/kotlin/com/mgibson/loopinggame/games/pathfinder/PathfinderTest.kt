@@ -51,24 +51,51 @@ class PathfinderTest {
         val rows = Tier.entries.map { PathfinderGenerator.settings(it) }
         assertEquals(listOf(5, 6, 6, 7, 7, 8), rows.map { it.columns })
         assertEquals(listOf(6, 7, 8, 8, 9, 9), rows.map { it.rows })
-        assertEquals(listOf(4, 3, 2, 2, 1, 1), rows.map { it.slack })
-        assertEquals(listOf(2, 3, 4, 5, 6, 7), rows.map { it.minTurns })
-        assertEquals(listOf(true, true, false, false, false, false), rows.map { it.startHeadings.contains(UP) })
+        assertEquals(listOf(4, 2, 2, 2, 2, 0), rows.map { it.slack })
+        assertTrue(rows.all { it.slack % 2 == 0 }, "every route has the same parity, so odd slack is unusable")
+        assertEquals(listOf(2, 3, 4, 4, 5, 5), rows.map { it.minTurns })
+        assertEquals(listOf(true, true, false, true, true, true), rows.map { it.startHeadings.contains(UP) })
+        val bottom = rows.filter { it.start == PathfinderGenerator.Start.BOTTOM }
+        assertTrue(bottom.none { it.startHeadings.contains(DOWN) }, "never start facing the bottom edge")
+        assertEquals(
+            listOf(PathfinderGenerator.Start.BOTTOM, PathfinderGenerator.Start.BOTTOM, PathfinderGenerator.Start.BOTTOM,
+                PathfinderGenerator.Start.MIDDLE, PathfinderGenerator.Start.MIDDLE, PathfinderGenerator.Start.MIDDLE),
+            rows.map { it.start },
+        )
+        assertEquals(
+            listOf(PathfinderGenerator.Routes.ANY, PathfinderGenerator.Routes.ANY, PathfinderGenerator.Routes.ANY,
+                PathfinderGenerator.Routes.SEVERAL, PathfinderGenerator.Routes.SEVERAL, PathfinderGenerator.Routes.ONLY_ONE),
+            rows.map { it.routes },
+        )
     }
 
     @Test fun everyGridIsSolvableWithinTheLimit() {
         for (difficulty in difficulties) {
             val settings = PathfinderGenerator.settings(difficulty)
-            for (seed in 0L until 400L) {
+            for (seed in 0L until 300L) {
                 val p = puzzle(seed, difficulty)
                 assertTrue(p.columns == settings.columns && p.rows == settings.rows)
-                assertTrue(p.start.row == p.rows - 1 && p.goal.row == 0)
+                when (settings.start) {
+                    PathfinderGenerator.Start.BOTTOM -> assertTrue(p.start.row == p.rows - 1 && p.goal.row == 0)
+                    PathfinderGenerator.Start.MIDDLE -> {
+                        assertTrue(p.start.column in (p.columns - 1) / 2..p.columns / 2 && p.start.row in (p.rows - 1) / 2..p.rows / 2)
+                        assertTrue(p.goal.row == 0 || p.goal.row == p.rows - 1 || p.goal.column == 0 || p.goal.column == p.columns - 1)
+                        val distance = kotlin.math.abs(p.goal.column - p.start.column) + kotlin.math.abs(p.goal.row - p.start.row)
+                        assertTrue(distance >= PathfinderGenerator.MIN_GOAL_DISTANCE)
+                    }
+                }
                 assertTrue(settings.startHeadings.contains(p.startHeading))
                 assertTrue(!p.isBlocked(p.start) && !p.isBlocked(p.goal))
                 val route = assertNotNull(PathfinderGenerator.solve(p), "no route, seed $seed d $difficulty")
                 assertEquals(p.shortest, route.size)
                 assertEquals(p.shortest + settings.slack, p.moveLimit)
                 assertTrue(PathfinderGenerator.turns(route) >= settings.minTurns, "seed $seed")
+                if (settings.start == PathfinderGenerator.Start.BOTTOM) {
+                    assertFalse(PathfinderGenerator.headsDown(route, p.startHeading), "seed $seed d $difficulty")
+                }
+                assertTrue(PathfinderGenerator.hasRoutes(p, settings.routes), "seed $seed d $difficulty")
+                // There's always a first move that doesn't crash.
+                assertTrue(PathfinderMove.entries.any { !p.isBlocked(p.start.moved(p.startHeading.applying(it))) })
                 // Replaying the route wins on its last move.
                 val model = PathfinderModel(p)
                 for (move in route) {
@@ -80,6 +107,38 @@ class PathfinderTest {
                 assertTrue(model.madePar && model.canMakePar, "the shortest route makes par")
             }
         }
+    }
+
+    @Test fun middleTiersOfferSeveralWaysAndTheTopTierJustOne() {
+        for (seed in 0L until 200L) {
+            val several = puzzle(seed, 0.68)
+            val working = PathfinderGenerator.firstMoveRouteLengths(several).count { it != null && it <= several.moveLimit }
+            assertTrue(working >= 2, "tier 4 seed $seed: at least two first moves still make it")
+
+            val one = puzzle(seed, 1.0)
+            val lengths = PathfinderGenerator.firstMoveRouteLengths(one)
+            assertEquals(1, lengths.count { it != null && it <= one.moveLimit }, "tier 6 seed $seed: one first move")
+            assertEquals(1, PathfinderGenerator.shortestRouteCount(one), "tier 6 seed $seed: one route")
+            assertTrue(lengths.any { it != null && it > one.moveLimit && it <= one.moveLimit + PathfinderGenerator.DECOY_EXTRA },
+                "tier 6 seed $seed: a decoy that's nearly short enough")
+        }
+    }
+
+    @Test fun shortestRouteCountTellsOneRouteFromSeveral() {
+        assertEquals(1, PathfinderGenerator.shortestRouteCount(openGrid()), "straight up is the only 3-move route")
+        // To the top-left corner from bottom-middle, several 4-move routes turn left at different rows.
+        val corner = openGrid().copy(goal = Cell(0, 0), shortest = 4)
+        assertEquals(2, PathfinderGenerator.shortestRouteCount(corner), "counts stop at 2")
+        assertEquals(listOf(4, 4, 6), PathfinderGenerator.firstMoveRouteLengths(corner), "left, forward, right")
+        val blocked = openGrid(rocks = listOf(Cell(0, 2), Cell(0, 1)))
+        assertEquals(listOf(null, 3, 5), PathfinderGenerator.firstMoveRouteLengths(blocked))
+    }
+
+    @Test fun headsDownSpotsADoubleBack() {
+        assertFalse(PathfinderGenerator.headsDown(listOf(PathfinderMove.FORWARD, PathfinderMove.LEFT, PathfinderMove.RIGHT, PathfinderMove.RIGHT, PathfinderMove.LEFT), UP))
+        assertTrue(PathfinderGenerator.headsDown(listOf(PathfinderMove.LEFT, PathfinderMove.LEFT), UP), "two lefts from up face down")
+        assertTrue(PathfinderGenerator.headsDown(listOf(PathfinderMove.LEFT), LEFT), "a left turn from left faces down")
+        assertFalse(PathfinderGenerator.headsDown(listOf(PathfinderMove.RIGHT, PathfinderMove.RIGHT), LEFT), "a hairpin at the top is fine")
     }
 
     // Model

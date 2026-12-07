@@ -68,13 +68,14 @@ struct LedgesView: View {
     // MARK: - Drawing
 
     /// Columns visible across the board, and where the car's front bumper is (in columns from the
-    /// left edge): the moment an edge reaches it is the moment the heights must match.
-    private static let visibleColumns = 2.4
+    /// left edge): the moment an edge reaches it is the moment the heights must match. A course with
+    /// a fork shows a little more, so the dead end comes into view 1.5 columns before you must choose.
+    static func visibleColumns(for puzzle: LedgesPuzzle) -> Double { puzzle.fork == nil ? 2.4 : 3.0 }
     private static let playerColumns = 0.5
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let puzzle = model.puzzle
-        let columnWidth = size.width / Self.visibleColumns
+        let columnWidth = size.width / Self.visibleColumns(for: puzzle)
         let playerX = columnWidth * Self.playerColumns
         let floor = size.height
         let top = size.height * 0.16
@@ -92,23 +93,51 @@ struct LedgesView: View {
         }
         context.stroke(guides, with: .color(Theme.mutedInk.opacity(0.18)), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
 
+        // At a fork the high lane's columns float as slabs, their undersides well clear of a car on the
+        // low lane, so the two lanes read apart.
+        let fork = puzzle.fork
+        let slabBottom = fork.map { y(Double($0.upperBottom) - 1.5) } ?? floor
+
         // Columns, flush against each other: the one you ride in the accent colour, the rest neutral.
         for index in puzzle.heights.indices {
             let left = index == 0 ? -columnWidth * 3 : x(puzzle.edgeTime(after: index - 1))
             let right = index == model.lastColumn ? size.width + columnWidth : x(puzzle.edgeTime(after: index))
             guard right > 0, left < size.width else { continue }
-            let rect = CGRect(x: left, y: y(model.drawnHeight(of: index)), width: right - left, height: floor)
-            let shape = Path(rect)
-            let isYours = index == model.column
-            let crashed = model.crashedEdge.map { $0 + 1 == index } ?? false
-            let fill = crashed ? Theme.failure.opacity(0.55)
-                : isYours ? Theme.accent.opacity(0.45)
-                : Theme.mutedInk.opacity(index < model.column ? 0.18 : 0.38)
-            context.fill(shape, with: .color(fill))
+            let crashedHere = model.crashedEdge.map { $0 + 1 == index } ?? false
+            guard let fork, fork.contains(index) else {
+                drawColumn(index, dead: false, left: left, right: right, top: y(model.drawnHeight(of: index)),
+                           bottom: floor, crashed: crashedHere, in: &context)
+                continue
+            }
+            // Both lanes. A crash at the split itself (a height in neither lane) marks both.
+            for dead in [false, true] {
+                let upper = fork.isUpper(dead: dead)
+                let bottom = upper ? slabBottom : floor
+                if dead, index == fork.wallColumn {
+                    // The dead end: a wall filling the lane.
+                    let wall = CGRect(x: left, y: upper ? -1 : slabBottom, width: right - left,
+                                      height: upper ? slabBottom + 1 : floor - slabBottom)
+                    context.fill(Path(wall), with: .color(crashedHere && model.onDeadEnd ? Theme.failure : Theme.ink))
+                    continue
+                }
+                let crashed = crashedHere && (dead == model.onDeadEnd || index == fork.column)
+                drawColumn(index, dead: dead, left: left, right: right, top: y(model.drawnHeight(of: index, dead: dead)),
+                           bottom: bottom, crashed: crashed, in: &context)
+            }
         }
 
-        drawCar(in: &context, frontX: playerX, groundY: y(model.drawnHeight(of: model.column)),
+        drawCar(in: &context, frontX: playerX, groundY: y(model.drawnHeight(of: model.column, dead: model.onDeadEnd)),
                 height: min(levelHeight * 0.75, columnWidth * 0.25))
+    }
+
+    private func drawColumn(_ index: Int, dead: Bool, left: CGFloat, right: CGFloat, top: CGFloat, bottom: CGFloat,
+                            crashed: Bool, in context: inout GraphicsContext) {
+        let inLanes = model.puzzle.fork?.contains(index) == true
+        let isYours = index == model.column && (inLanes ? dead == model.onDeadEnd : true)
+        let fill = crashed ? Theme.failure.opacity(0.55)
+            : isYours ? Theme.accent.opacity(0.45)
+            : Theme.mutedInk.opacity(index < model.column ? 0.18 : 0.38)
+        context.fill(Path(CGRect(x: left, y: top, width: right - left, height: max(0, bottom - top))), with: .color(fill))
     }
 
     /// A flat side-on car driving right along your platform, its front bumper at `frontX`: a body,

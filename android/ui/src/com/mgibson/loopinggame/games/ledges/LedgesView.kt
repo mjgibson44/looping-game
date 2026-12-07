@@ -52,9 +52,10 @@ import kotlin.math.sin
 
 /**
  * Columns visible across the board, and where the car's front bumper is (in columns from the
- * left edge): the moment an edge reaches it is the moment the heights must match.
+ * left edge): the moment an edge reaches it is the moment the heights must match. A course with a
+ * fork shows a little more, so the dead end comes into view 1.5 columns before you must choose.
  */
-private const val VISIBLE_COLUMNS = 2.4f
+private fun visibleColumns(puzzle: LedgesPuzzle): Float = if (puzzle.fork == null) 2.4f else 3.0f
 private const val PLAYER_COLUMNS = 0.5f
 
 @Composable
@@ -134,7 +135,7 @@ private fun EdgePips(game: ModelState<LedgesModel>) {
 private fun DrawScope.drawBoard(model: LedgesModel) {
     val puzzle = model.puzzle
     val width = size.width
-    val columnWidth = width / VISIBLE_COLUMNS
+    val columnWidth = width / visibleColumns(puzzle)
     val playerX = columnWidth * PLAYER_COLUMNS
     val floor = size.height
     val top = size.height * 0.16f
@@ -152,23 +153,51 @@ private fun DrawScope.drawBoard(model: LedgesModel) {
         drawLine(guide, Offset(0f, gy), Offset(width, gy), strokeWidth = 1.dp.toPx(), pathEffect = dash)
     }
 
+    // At a fork the high lane's columns float as slabs, their undersides well clear of a car on the low
+    // lane, so the two lanes read apart.
+    val fork = puzzle.fork
+    val slabBottom = if (fork != null) y(fork.upperBottom - 1.5) else floor
+
     // Columns, flush against each other: the one you ride in the accent colour, the rest neutral.
     for (index in puzzle.heights.indices) {
         val left = if (index == 0) -columnWidth * 3 else x(puzzle.edgeTime(index - 1))
         val right = if (index == model.lastColumn) width + columnWidth else x(puzzle.edgeTime(index))
         if (right <= 0 || left >= width) continue
-        val isYours = index == model.column
-        val crashed = model.crashedEdge?.let { it + 1 == index } ?: false
-        val fill = when {
-            crashed -> Theme.failure.copy(alpha = 0.55f)
-            isYours -> Theme.accent.copy(alpha = 0.45f)
-            else -> Theme.mutedInk.let { it.copy(alpha = it.alpha * if (index < model.column) 0.18f else 0.38f) }
+        val crashedHere = model.crashedEdge?.let { it + 1 == index } ?: false
+        if (fork == null || !fork.contains(index)) {
+            drawColumn(model, index, false, left, right, y(model.drawnHeight(index)), floor, crashedHere)
+            continue
         }
-        val topY = y(model.drawnHeight(index))
-        drawRect(fill, Offset(left, topY), Size(right - left, floor))
+        // Both lanes. A crash at the split itself (a height in neither lane) marks both.
+        for (dead in listOf(false, true)) {
+            val upper = fork.isUpper(dead)
+            if (dead && index == fork.wallColumn) {
+                // The dead end: a wall filling the lane.
+                val colour = if (crashedHere && model.onDeadEnd) Theme.failure else Theme.ink
+                val wallTop = if (upper) -1f else slabBottom
+                val wallBottom = if (upper) slabBottom else floor
+                drawRect(colour, Offset(left, wallTop), Size(right - left, wallBottom - wallTop))
+                continue
+            }
+            val crashed = crashedHere && (dead == model.onDeadEnd || index == fork.column)
+            drawColumn(model, index, dead, left, right, y(model.drawnHeight(index, dead)), if (upper) slabBottom else floor, crashed)
+        }
     }
 
-    drawCar(model, playerX, y(model.drawnHeight(model.column)), min(levelHeight * 0.75f, columnWidth * 0.25f))
+    drawCar(model, playerX, y(model.drawnHeight(model.column, model.onDeadEnd)), min(levelHeight * 0.75f, columnWidth * 0.25f))
+}
+
+private fun DrawScope.drawColumn(
+    model: LedgesModel, index: Int, dead: Boolean, left: Float, right: Float, top: Float, bottom: Float, crashed: Boolean,
+) {
+    val inLanes = model.puzzle.fork?.contains(index) == true
+    val isYours = index == model.column && (!inLanes || dead == model.onDeadEnd)
+    val fill = when {
+        crashed -> Theme.failure.copy(alpha = 0.55f)
+        isYours -> Theme.accent.copy(alpha = 0.45f)
+        else -> Theme.mutedInk.let { it.copy(alpha = it.alpha * if (index < model.column) 0.18f else 0.38f) }
+    }
+    drawRect(fill, Offset(left, top), Size(right - left, max(0f, bottom - top)))
 }
 
 /**
