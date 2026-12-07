@@ -2,7 +2,9 @@ import SwiftUI
 
 struct HomeView: View {
     let onPlay: (RunMode) -> Void
+    let onDaily: (DailyChallenge) -> Void
     let onDuel: (DuelConnection, DuelSettings) -> Void
+    let onParty: (PartyLaunch) -> Void
     let onPractice: () -> Void
 
     @State private var soundOn = Sound.isEnabled
@@ -11,7 +13,10 @@ struct HomeView: View {
     @State private var showsLeaderboard = false
     @State private var showsStats = false
     @State private var showsSetup = false
-    @State private var showsDuelSetup = false
+    @State private var showsMultiplayer = false
+    @State private var showsDaily = false
+    /// Tries left today across both daily challenges.
+    @State private var dailyTries = 0
 
     var body: some View {
         VStack(spacing: 12) {
@@ -43,8 +48,10 @@ struct HomeView: View {
             .buttonStyle(.plain)
             .padding(.top, 4)
 
+            dailyButton
+
             HStack(spacing: 12) {
-                secondaryButton("Duel") { showsDuelSetup = true }
+                secondaryButton("Multiplayer") { showsMultiplayer = true }
                 secondaryButton("Practice", action: onPractice)
             }
 
@@ -56,14 +63,24 @@ struct HomeView: View {
         .onAppear {
             lastMode = RunModeStore.last
             bests = Dictionary(uniqueKeysWithValues: RunMode.all.map { ($0, HighScoreStore.best(for: $0)) })
+            dailyTries = DailyKind.allCases.reduce(0) { $0 + DailyStore.triesLeft(DailyChallenge(kind: $1)) }
+        }
+        .sheet(isPresented: $showsDaily) {
+            DailySetupView { challenge in
+                showsDaily = false
+                onDaily(challenge)
+            }
         }
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }
         .sheet(isPresented: $showsStats) { StatsView() }
-        .sheet(isPresented: $showsDuelSetup) {
-            DuelSetupView { connection, settings in
-                showsDuelSetup = false
+        .sheet(isPresented: $showsMultiplayer) {
+            MultiplayerView(onDuel: { connection, settings in
+                showsMultiplayer = false
                 onDuel(connection, settings)
-            }
+            }, onParty: { launch in
+                showsMultiplayer = false
+                onParty(launch)
+            })
         }
         .sheet(isPresented: $showsSetup) {
             RunSetupView { mode in
@@ -110,6 +127,24 @@ struct HomeView: View {
         .card(cornerRadius: 18)
         .accessibilityElement()
         .accessibilityLabel("\(mode.title), best \(best)")
+    }
+
+    /// Opens today's two challenges. The dot says there are tries left to play.
+    private var dailyButton: some View {
+        Button { showsDaily = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "calendar")
+                Text("Daily challenge")
+                if dailyTries > 0 {
+                    Circle().fill(Theme.highlight).frame(width: 8, height: 8)
+                }
+            }
+            .font(.system(.headline, design: .rounded).weight(.heavy))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .card()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(dailyTries > 0 ? "Daily challenge, \(dailyTries) tries left today" : "Daily challenge, played")
     }
 
     private func secondaryButton(_ title: String, action: @escaping () -> Void) -> some View {

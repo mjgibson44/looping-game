@@ -7,18 +7,22 @@ struct GameOverView: View {
     let score: Int
     let isNewBest: Bool
     let history: RunHistory
+    /// The daily challenge the run was a try at, if it was one.
+    var daily: DailyChallenge?
     let onPlayAgain: () -> Void
     let onExit: () -> Void
 
     @State private var showsLeaderboard = false
+
+    private var triesLeft: Int { daily.map { DailyStore.triesLeft($0) } ?? 0 }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
                 header
                 if mode.style == .timed { TimeBankChart(history: history) }
-                ForEach(history.tiersPlayed) { tier in
-                    TierRounds(tier: tier, rounds: history.rounds.filter { $0.tier == tier })
+                ForEach(history.levelsPlayed, id: \.self) { level in
+                    TierRounds(level: level, rounds: history.rounds.filter { $0.level == level })
                 }
             }
             .padding(.horizontal, 16)
@@ -31,19 +35,33 @@ struct GameOverView: View {
                     Text("Home").frame(maxWidth: .infinity, minHeight: 56)
                 }
                 .buttonStyle(SecondaryButtonStyle())
-                if GameCenter.shared.isAuthenticated {
-                    Button {
-                        showsLeaderboard = true
-                    } label: {
-                        Image(systemName: "trophy.fill").frame(minHeight: 56)
+                if let daily {
+                    ShareLink(item: "Two Thumbs Up \(daily.title): \(score)") {
+                        Image(systemName: "square.and.arrow.up").frame(minHeight: 56)
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    .accessibilityLabel("Leaderboard")
+                    .accessibilityLabel("Share your score")
+                    if triesLeft > 0 {
+                        Button(action: onPlayAgain) {
+                            Text("Try again").frame(maxWidth: .infinity, minHeight: 56)
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                    }
+                } else {
+                    if GameCenter.shared.isAuthenticated {
+                        Button {
+                            showsLeaderboard = true
+                        } label: {
+                            Image(systemName: "trophy.fill").frame(minHeight: 56)
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .accessibilityLabel("Leaderboard")
+                    }
+                    Button(action: onPlayAgain) {
+                        Text("Play again").frame(maxWidth: .infinity, minHeight: 56)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
                 }
-                Button(action: onPlayAgain) {
-                    Text("Play again").frame(maxWidth: .infinity, minHeight: 56)
-                }
-                .buttonStyle(PrimaryButtonStyle())
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -56,16 +74,21 @@ struct GameOverView: View {
         VStack(spacing: 6) {
             Text(headline)
                 .font(.system(.title, design: .rounded).weight(.heavy))
-            Text(mode.title)
+            Text(daily?.title ?? mode.title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.mutedInk)
             Text("\(score)")
                 .font(.system(size: 96, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(isNewBest ? Theme.highlight : Theme.ink)
-            Text(isNewBest ? "New best!" : "Best: \(HighScoreStore.best(for: mode))")
+            Text(bestLine)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(isNewBest ? Theme.highlight : Theme.mutedInk)
+            if daily != nil {
+                Text(triesLeft == 0 ? "No tries left today" : triesLeft == 1 ? "1 try left today" : "\(triesLeft) tries left today")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.mutedInk)
+            }
             Text("\(history.rounds.count) \(history.rounds.count == 1 ? "game" : "games") in \(Self.clock(history.playTime))")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mutedInk)
@@ -76,6 +99,13 @@ struct GameOverView: View {
                     .foregroundStyle(Theme.failure)
             }
         }
+    }
+
+    private var bestLine: String {
+        if let daily {
+            return isNewBest ? "Best today!" : "Best today: \(DailyStore.record(for: daily).best)"
+        }
+        return isNewBest ? "New best!" : "Best: \(HighScoreStore.best(for: mode))"
     }
 
     private var headline: String {
@@ -121,12 +151,12 @@ private struct TimeBankChart: View {
                                 .padding(4)
                         }
                 }
-                ForEach(history.tierStarts) { start in
+                ForEach(history.levelStarts) { start in
                     RuleMark(x: .value("Tier", start.playTime))
                         .foregroundStyle(Theme.mutedInk.opacity(0.7))
                         .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
                         .annotation(position: .top, alignment: .leading, spacing: 2) {
-                            Text("T\(start.tier.rawValue)")
+                            Text("T\(start.level)")
                                 .font(.caption2.weight(.bold))
                                 .foregroundStyle(Theme.mutedInk)
                         }
@@ -165,13 +195,14 @@ private struct TimeBankChart: View {
 
 /// The games played at one tier, in order.
 private struct TierRounds: View {
-    let tier: Tier
+    /// The tier's number, or past tier 6 the level's (`RunLevel`).
+    let level: Int
     let rounds: [RunHistory.Round]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Tier \(tier.rawValue)")
+                Text("Tier \(level)")
                     .font(.headline)
                 Spacer()
                 Text("\(rounds.filter { $0.outcome == .win }.count) of \(rounds.count) won")

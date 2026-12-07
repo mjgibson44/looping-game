@@ -14,7 +14,7 @@ struct LoopingGameApp: App {
 }
 
 struct RootView: View {
-    private enum Screen { case home, run, duel, practice }
+    private enum Screen { case home, run, duel, party, practice }
 
     /// Debug builds accept `-pool <id,id,...>` to run only some games (handy for testing one game in a real run),
     /// and `-startingTime <seconds>` to start with a smaller bank (handy for reaching sudden death).
@@ -80,6 +80,39 @@ struct RootView: View {
         #endif
     }
 
+    /// Debug builds accept `-partyBots <n>` to open straight into a party lobby with that many bots.
+    static var partyBotsLaunch: Int? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-partyBots"), index + 1 < arguments.count else { return nil }
+        return Int(arguments[index + 1])
+        #else
+        return nil
+        #endif
+    }
+
+    /// Debug builds accept `-daily regular|psycho` to open straight into today's challenge without
+    /// using a try or saving the score (add `-startingScore <n>` to start further up its climb).
+    static var dailyLaunch: DailyChallenge? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-daily"), index + 1 < arguments.count,
+              let kind = DailyKind(rawValue: arguments[index + 1]) else { return nil }
+        return DailyChallenge(kind: kind)
+        #else
+        return nil
+        #endif
+    }
+
+    /// A try at a daily challenge. It keeps its own best, apart from the solo modes' scores.
+    static func dailyConfig(for challenge: DailyChallenge) -> RunConfig {
+        var config = runConfig(for: .standard)
+        config.pool = nil
+        config.daily = challenge
+        if dailyLaunch != nil { config.recordsStats = false }
+        return config
+    }
+
     /// Debug builds accept `-run` to open straight into a Classic Timed run (for store screenshots).
     static var runLaunch: Bool {
         #if DEBUG
@@ -91,7 +124,8 @@ struct RootView: View {
 
     @State private var screen = practiceLaunch != nil ? Screen.practice
         : duelBotLaunch != nil ? Screen.duel
-        : runLaunch ? Screen.run : Screen.home
+        : partyBotsLaunch != nil ? Screen.party
+        : runLaunch || dailyLaunch != nil ? Screen.run : Screen.home
     @State private var mode = runLaunch ? RunMode.standard : RunModeStore.last
     @State private var duel: (connection: DuelConnection, settings: DuelSettings)? = {
         #if DEBUG
@@ -100,19 +134,32 @@ struct RootView: View {
         return nil
     }()
 
+    @State private var daily = dailyLaunch
+    @State private var party: PartyRoom? = partyBotsLaunch.map { PartyRoom(.bots($0)) }
+
     var body: some View {
         Group {
             switch screen {
             case .home:
-                HomeView(onPlay: { mode = $0; screen = .run },
+                HomeView(onPlay: { daily = nil; mode = $0; screen = .run },
+                         onDaily: { daily = $0; screen = .run },
                          onDuel: { duel = ($0, $1); screen = .duel },
+                         onParty: { party = PartyRoom($0); screen = .party },
                          onPractice: { screen = .practice })
             case .run:
-                RunView(config: Self.runConfig(for: mode), onExit: { screen = .home })
+                RunView(config: daily.map(Self.dailyConfig(for:)) ?? Self.runConfig(for: mode),
+                        onExit: { screen = .home })
             case .duel:
                 if let duel {
                     DuelView(connection: duel.connection, settings: duel.settings, onExit: {
                         self.duel = nil
+                        screen = .home
+                    })
+                }
+            case .party:
+                if let party {
+                    PartyView(room: party, onExit: {
+                        self.party = nil
                         screen = .home
                     })
                 }

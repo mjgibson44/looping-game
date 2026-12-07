@@ -42,6 +42,7 @@ struct RunView: View {
                     session.current.makeView(session.context())
                         .id(session.round)
                         .environment(\.gameLoopPaused, isReady || session.isPaused)
+                        .environment(\.gameSpeed, session.level.speed)
                         .allowsHitTesting(!isReady && !session.isPaused)
                         .overlay {
                             if isReady { ReadyBadge(game: session.current) }
@@ -55,8 +56,8 @@ struct RunView: View {
                                lives: session.usesLives ? session.lives : nil,
                                maxLives: session.config.startingLives)
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
-                case .tierUp(let tier):
-                    TierUpCard(tier: tier)
+                case .tierUp:
+                    TierUpCard(level: session.level)
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 case .over:
                     GameOverView(
@@ -64,6 +65,7 @@ struct RunView: View {
                         score: session.score,
                         isNewBest: session.isNewBest,
                         history: session.history,
+                        daily: config.daily,
                         onPlayAgain: playAgain,
                         onExit: onExit
                     )
@@ -77,8 +79,10 @@ struct RunView: View {
                 if session.isPaused {
                     PauseMenu(
                         onResume: { session.resume() },
-                        onRestart: playAgain,
-                        onHome: { session.stopClock(); onExit() }
+                        // A daily has a few tries, and starting over would use one: that is done
+                        // from the game over screen, where it says how many are left.
+                        onRestart: config.daily == nil ? playAgain : nil,
+                        onHome: { session.abandon(); onExit() }
                     )
                     .transition(.opacity)
                 }
@@ -106,7 +110,8 @@ struct RunView: View {
             case .result(.failure, _): Haptics.failure()
             case .over:
                 Haptics.failure(.gameOver)
-                if session.config.recordsStats {
+                // A daily's score isn't a score in the mode's leaderboard.
+                if session.config.recordsStats, session.config.daily == nil {
                     GameCenter.shared.submit(score: session.score, mode: session.config.mode)
                 }
             case .tierUp: Haptics.success(.tierUp)
@@ -118,6 +123,8 @@ struct RunView: View {
 
 extension RunView {
     private func playAgain() {
+        // Another go at a daily uses another of the day's tries.
+        if let daily = config.daily, config.recordsStats, !DailyStore.beginTry(daily) { return }
         session.stopClock()
         session = RunSession(config: config)
         session.startClock()
@@ -127,7 +134,8 @@ extension RunView {
 /// The pause menu: resume the run, start a new one, or leave for the home screen.
 private struct PauseMenu: View {
     let onResume: () -> Void
-    let onRestart: () -> Void
+    /// Nil hides Restart.
+    let onRestart: (() -> Void)?
     let onHome: () -> Void
 
     var body: some View {
@@ -136,10 +144,12 @@ private struct PauseMenu: View {
                 .font(.system(size: 34, weight: .heavy, design: .rounded))
                 .padding(.bottom, 10)
             PressButton(title: "Resume", systemImage: "play.fill", onPress: onResume)
-            Button(action: onRestart) {
-                Label("Restart", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity, minHeight: 64)
+            if let onRestart {
+                Button(action: onRestart) {
+                    Label("Restart", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity, minHeight: 64)
+                }
+                .buttonStyle(SecondaryButtonStyle())
             }
-            .buttonStyle(SecondaryButtonStyle())
             Button(action: onHome) {
                 Label("Home", systemImage: "house.fill").frame(maxWidth: .infinity, minHeight: 64)
             }
@@ -177,26 +187,36 @@ struct ReadyBadge: View {
     }
 }
 
-/// Shown for a couple of seconds when the streak reaches a new tier.
+/// Shown for a couple of seconds when the streak reaches a new tier, or past tier 6 a new level.
 private struct TierUpCard: View {
-    let tier: Tier
+    let level: RunLevel
 
     var body: some View {
         VStack(spacing: 6) {
-            Text("Tier \(tier.rawValue)")
+            Text("Tier \(level.number)")
                 .font(.system(size: 76, weight: .heavy, design: .rounded))
-            Text("Getting harder")
+            Text(level.over > 0 ? "Getting faster" : "Getting harder")
                 .font(.system(.title2, design: .rounded).weight(.heavy))
                 .foregroundStyle(Theme.mutedInk)
             // The brand bar, one segment per tier.
             HStack(spacing: 6) {
                 ForEach(Tier.allCases) { step in
                     Capsule()
-                        .fill(step <= tier ? Theme.highlight : Theme.surfaceStrong)
+                        .fill(step <= level.tier ? Theme.highlight : Theme.surfaceStrong)
                         .frame(width: 36, height: 12)
                 }
             }
             .padding(.top, 8)
+            // And one per step past tier 6.
+            if level.over > 0 {
+                HStack(spacing: 6) {
+                    ForEach(1...(RunLevel.top - Tier.six.rawValue), id: \.self) { step in
+                        Capsule()
+                            .fill(step <= level.over ? Theme.ink : Theme.surfaceStrong)
+                            .frame(width: 36, height: 12)
+                    }
+                }
+            }
         }
     }
 }
