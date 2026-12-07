@@ -26,6 +26,10 @@ struct PartyConfig {
     var hostlessWait: TimeInterval = 6
     /// A match with too few players left waits this long for someone to come back.
     var holdDuration: TimeInterval = 20
+    /// Multi-duel: the names are shown, then turn green or red, then the verdict, in this long.
+    var duelRevealDuration: TimeInterval = 4.5
+    /// Multi-duel: after a round's last game, the damage and every team's health stay up this long.
+    var duelStandingsDuration: TimeInterval = 6
     /// A banner ("Sam is now the host") stays up this long.
     var noticeDuration: TimeInterval = 3
 }
@@ -128,6 +132,8 @@ final class PartySession {
     private(set) var myTier = Tier.one
     /// How this player's last game went, for the card shown while the others finish.
     private(set) var lastResult: PartyResult?
+    /// Multi-duel: the match as it stands after the games that are over.
+    private(set) var duels: DuelsState?
 
     private let connection: PartyConnection
     private var names: [PartyPlayerID: String] = [:]
@@ -228,6 +234,7 @@ final class PartySession {
         switch settings.format {
         case .teams: myTeam == winningTeam
         case .freeForAll: myStanding?.rank == 1
+        case .duels: duels?.winner?.members.contains(me) ?? false
         }
     }
 
@@ -237,11 +244,13 @@ final class PartySession {
 
     var gameCount: Int { settings.length.games }
     /// The match went past its last game because the teams were level.
-    var isSuddenDeath: Bool { start != nil && gameIndex >= gameCount }
+    var isSuddenDeath: Bool { start != nil && settings.format != .duels && gameIndex >= gameCount }
 
     /// The tier this player plays game `index` at.
     func tier(forGame index: Int) -> Tier {
-        settings.usesHeadStart ? myTier : PartyRules.scheduleTier(index: index, length: settings.length)
+        // Head start and Multi-duel give every player their own tier.
+        settings.usesHeadStart || settings.format == .duels
+            ? myTier : PartyRules.scheduleTier(index: index, length: settings.length)
     }
 
     var currentTier: Tier { tier(forGame: gameIndex) }
@@ -260,20 +269,31 @@ final class PartySession {
     var isViable: Bool {
         let active = activePlayers
         switch settings.format {
-        case .freeForAll: return active.count >= 2
+        case .freeForAll, .duels: return active.count >= 2
         case .teams: return PartyTeam.allCases.allSatisfy { team in active.contains { $0.team == team } }
         }
     }
 
+    /// How long the scoreboard after the current game stays up before the next game.
+    var boardTime: TimeInterval {
+        guard settings.format == .duels, let duels else { return config.boardDuration }
+        let showsStandings = duels.roundJustEnded || duels.warmupJustEnded
+        return config.duelRevealDuration + (showsStandings ? config.duelStandingsDuration : 0)
+    }
+
     /// The match is waiting for players to come back before its next game.
     var isHolding: Bool {
-        if case .board = stage { return stageElapsed > config.boardDuration + 1 && !isViable }
+        if case .board = stage { return stageElapsed > boardTime + 1 && !isViable }
         return false
     }
 
     /// The players the current game is waiting for: everyone here, less anyone sitting it out.
     private var expected: [PartyPlayerID] {
-        activePlayers.map(\.id).filter { id in id == me ? phase != .waiting : !sitting.contains(id) }
+        activePlayers.map(\.id).filter { id in
+            // Multi-duel: only the teams whose duel is still open play the game.
+            guard duels?.plays(id) ?? true else { return false }
+            return id == me ? phase != .waiting : !sitting.contains(id)
+        }
     }
 
     /// How many of the players in this game have finished it, and how many there are.
@@ -297,6 +317,7 @@ final class PartySession {
         switch roster.settings.format {
         case .freeForAll: return present.count >= 2
         case .teams: return PartyTeam.allCases.allSatisfy { team in present.contains { $0.team == team } }
+        case .duels: return DuelsRules.canStart(pairs: present.map(\.pair))
         }
     }
 
@@ -381,7 +402,7 @@ final class PartySession {
         guard stage == .lobby, roster?.settings.format != format else { return }
         updateRoster { roster in
             roster.settings.format = format
-            if format == .teams { Self.deal(&roster) }
+            if format != .freeForAll { Self.deal(&roster) }
         }
     }
 
@@ -402,9 +423,12 @@ final class PartySession {
     }
 
     private static func deal(_ roster: inout PartyRoster) {
-        let teams = PartyRules.dealTeams(roster.players.map { (id: $0.id, rating: $0.rating) })
+        let rated = roster.players.map { (id: $0.id, rating: $0.rating) }
+        let teams = PartyRules.dealTeams(rated)
+        let pairs = DuelsRules.dealPairs(rated)
         for index in roster.players.indices {
             roster.players[index].team = teams[roster.players[index].id] ?? .left
+            roster.players[index].pair = pairs[roster.players[index].id] ?? 0
         }
     }
 
@@ -422,7 +446,12 @@ final class PartySession {
         guard stage == .lobby else { return }
         updateRoster { roster in
             guard let index = roster.players.firstIndex(where: { $0.id == player }) else { return }
-            roster.players[index].team = roster.players[index].team.other
+            if roster.settings.format == .duels {
+                let others = roster.players.filter { $0.id != player }.map(\.pair)
+                roster.players[index].pair = DuelsRules.nextPair(after: roster.players[index].pair, pairs: others)
+            } else {
+                roster.players[index].team = roster.players[index].team.other
+            }
         }
     }
 
@@ -434,11 +463,15 @@ final class PartySession {
         roster.revision += 1
         self.roster = roster
         let settings = roster.settings
-        let lineup = roster.players.sorted { $0.order < $1.order }.filter { isPresent($0.id) }.map { player in
+        let playing = roster.players.sorted { $0.order < $1.order }.filter { isPresent($0.id) }
+        // Multi-duel's teams are lettered in order, whatever gaps players who left have made.
+        let pairs = Set(playing.map(\.pair)).sorted()
+        let lineup = playing.map { player in
             PartyLineupEntry(
                 id: player.id, team: player.team,
-                startTier: settings.usesHeadStart
-                    ? PartyRules.startTier(soloTier: PartySkill.tier(rating: player.rating)).rawValue : 1
+                startTier: settings.usesHeadStart || settings.format == .duels
+                    ? PartyRules.startTier(soloTier: PartySkill.tier(rating: player.rating)).rawValue : 1,
+                pair: pairs.firstIndex(of: player.pair) ?? 0
             )
         }
         let start = PartyStart(match: roster.matchNumber, seed: UInt64.random(in: .min ... .max),
@@ -570,9 +603,9 @@ final class PartySession {
         case .result(let match, let index, let result):
             guard match == start?.match else { return }
             table.record(result, player: sender, game: index)
-        case .board(let match, let index):
+        case .board(let match, let index, let sealed):
             guard fromHost, match == start?.match, Self.rank(.board(index)) > Self.rank(stage) else { return }
-            showBoard(index)
+            showBoard(index, sealed: sealed)
         case .finish(let match):
             guard fromHost, match == start?.match, stage != .results else { return }
             showResults()
@@ -621,7 +654,8 @@ final class PartySession {
             roster.players.append(PartyPlayer(
                 id: player, name: hello.name, rating: hello.rating,
                 team: PartyRules.teamToJoin(roster.players),
-                order: (roster.players.map(\.order).max() ?? -1) + 1
+                order: (roster.players.map(\.order).max() ?? -1) + 1,
+                pair: DuelsRules.pairToJoin(roster.players.map(\.pair))
             ))
         }
         roster.revision += 1
@@ -732,7 +766,7 @@ final class PartySession {
 
     private func begin(_ start: PartyStart) {
         self.start = start
-        plan = PartyPlan(seed: start.seed, count: start.settings.length.games)
+        plan = PartyPlan(seed: start.seed, count: start.settings.plannedGames)
         table = PartyTable()
         stage = .intro
         stageElapsed = 0
@@ -740,7 +774,20 @@ final class PartySession {
         current = nil
         lastResult = nil
         myTier = Tier(rawValue: start.lineup.first { $0.id == me }?.startTier ?? 1) ?? .one
+        refreshDuels()
         phase = .intro
+    }
+
+    /// Multi-duel: works the match out again from the games that are over. This player's tier is
+    /// the one it gives them, so every phone agrees on it.
+    private func refreshDuels() {
+        guard let start, start.settings.format == .duels else {
+            duels = nil
+            return
+        }
+        let state = DuelsState.replay(start: start, table: table, games: table.sealedCount)
+        duels = state
+        if state.team(of: me) != nil { myTier = state.tier(of: me) }
     }
 
     private func beginGame(_ index: Int) {
@@ -750,7 +797,8 @@ final class PartySession {
         gameIndex = index
         lastResult = nil
         sitting = []
-        guard isInLineup, !isAway else {
+        // Multi-duel: a team whose duel is settled, or that sits the round out, watches.
+        guard isInLineup, !isAway, duels?.plays(me) ?? true else {
             phase = .waiting
             return
         }
@@ -763,9 +811,13 @@ final class PartySession {
         phaseRemaining = config.countdownDuration
     }
 
-    private func showBoard(_ index: Int) {
+    private func showBoard(_ index: Int, sealed: [PartyPlayerID: PartyResult]? = nil) {
         // Still playing when the scoreboard comes up: the game ends as it stands.
         if phase == .countdown || phase == .playing { complete(.failure) }
+        if let sealed {
+            table.seal(game: index, results: sealed)
+            refreshDuels()
+        }
         stage = .board(index)
         stageElapsed = 0
         gameIndex = index
@@ -787,6 +839,7 @@ final class PartySession {
         current = nil
         lastResult = nil
         table = PartyTable()
+        duels = nil
         phase = .lobby
     }
 
@@ -800,6 +853,7 @@ final class PartySession {
         guard sync.start.match >= (start?.match ?? 0) else { return }
         if start?.match != sync.start.match { begin(sync.start) }
         table.merge(sync.table)
+        refreshDuels()
         // Head start: the tier follows from the games already played.
         if sync.start.settings.usesHeadStart {
             var tier = Tier(rawValue: sync.start.lineup.first { $0.id == me }?.startTier ?? 1) ?? .one
@@ -832,14 +886,17 @@ final class PartySession {
             if stageElapsed >= config.introDuration { hostStartGame(0) }
         case .game(let index):
             if everyoneIsIn(index) || stageElapsed >= deadline(forGame: index) {
-                connection.send(.board(match: start.match, index: index))
-                showBoard(index)
+                // The host's own game ends first, so its result is among the ones it seals.
+                if phase == .countdown || phase == .playing { complete(.failure) }
+                let sealed = start.settings.format == .duels ? table.results(game: index) : nil
+                connection.send(.board(match: start.match, index: index, sealed: sealed))
+                showBoard(index, sealed: sealed)
             }
         case .board(let index):
-            guard stageElapsed >= config.boardDuration else { return }
+            guard stageElapsed >= boardTime else { return }
             if isViable {
                 hostAfterBoard(index)
-            } else if stageElapsed >= config.boardDuration + config.holdDuration {
+            } else if stageElapsed >= boardTime + config.holdDuration {
                 // Nobody came back.
                 backToLobby()
                 say("Not enough players to carry on")
@@ -856,6 +913,16 @@ final class PartySession {
     private func hostAfterBoard(_ index: Int) {
         guard let start else { return }
         let next = index + 1
+        if start.settings.format == .duels {
+            // The match runs until one team is left.
+            if duels?.isOver ?? true || plan?.games.indices.contains(next) != true {
+                connection.send(.finish(match: start.match))
+                showResults()
+            } else {
+                hostStartGame(next)
+            }
+            return
+        }
         let count = start.settings.length.games
         if next < count {
             hostStartGame(next)
@@ -943,7 +1010,8 @@ final class PartySession {
             players.append(PartyPlayer(
                 id: id, name: id == me ? myName : hellos[id]?.name ?? "Player",
                 rating: id == me ? myRating : hellos[id]?.rating ?? 0,
-                team: PartyRules.teamToJoin(players), order: order
+                team: PartyRules.teamToJoin(players), order: order,
+                pair: DuelsRules.pairToJoin(players.map(\.pair))
             ))
         }
         // Epoch 0, so a real host's roster replaces this one if it turns up after all.

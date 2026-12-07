@@ -694,3 +694,175 @@ struct PartySessionTests {
         #expect(a.phase == .lobby && b.phase == .lobby)
     }
 }
+
+struct PartyDuelsSessionTests {
+    /// A party set to Multi-duel. The solo bests deal p0 with p1, p2 with p3 and p4 with p5.
+    private func duelsParty(players: Int, length: PartyLength = .quick) -> Party {
+        let party = Party(players: players, ratings: [50, 10, 40, 20, 30, 25])
+        party.host.setFormat(.duels)
+        party.host.setLength(length)
+        party.deliver()
+        return party
+    }
+
+    @Test func multiDuelDealsTeamsOfTwoAndNeedsThemFull() {
+        let party = duelsParty(players: 4)
+        func pair(_ id: String) -> Int? { party[3].roster?.player(id)?.pair }
+        #expect(pair("p0") == 0 && pair("p1") == 0, "the strongest with the weakest")
+        #expect(pair("p2") == 1 && pair("p3") == 1)
+        #expect(party.host.canStart)
+
+        // A fifth player has nobody to pair with yet.
+        party.add(rating: 5)
+        party.advance(1.5)
+        #expect(pair("p4") == 2)
+        #expect(!party.host.canStart)
+        // p1 goes over to them, which leaves p0 alone.
+        party[1].switchTeam()
+        party.deliver()
+        #expect(pair("p1") == 2)
+        #expect(!party.host.canStart)
+        // The next to arrive takes the place beside p0.
+        party.add(rating: 5)
+        party.advance(1.5)
+        #expect(pair("p5") == 0)
+        #expect(party.host.canStart)
+
+        // The match letters its teams in order and gives everyone a starting tier from their solo best.
+        party.host.startMatch()
+        party.deliver()
+        for session in party.sessions {
+            #expect(session.phase == .intro)
+            #expect(session.duels?.teams.map(\.members) == [["p0", "p5"], ["p2", "p3"], ["p1", "p4"]])
+            #expect(session.duels?.inWarmup == true)
+        }
+        #expect(party[0].myTier == .three && party[1].myTier == .one && party[2].myTier == .two)
+    }
+
+    @Test func aMultiDuelRunsFromTheWarmupToTheLastTeamStanding() {
+        let party = duelsParty(players: 4)
+        party.host.startMatch()
+        party.deliver()
+        // p0 and p1 always get through; p2 and p3 never do.
+        var games = 0
+        while party.playGame(wins: { $0 < 2 }) {
+            games += 1
+            #expect(party.sessions.allSatisfy { $0.phase == .board })
+            #expect(party.sessions.allSatisfy { $0.duels == party.host.duels })
+            #expect(party.host.table.sealedCount == games)
+        }
+        // Six warmup games, then four rounds of two games: 60 health, 15 a round.
+        #expect(games == DuelsRules.warmupGames + 8)
+        for session in party.sessions {
+            #expect(session.phase == .results)
+            #expect(session.table == party.host.table)
+            #expect(session.duels == party.host.duels)
+        }
+        let state = party.host.duels
+        #expect(state?.isOver == true)
+        #expect(state?.winner?.members == ["p0", "p1"])
+        #expect(state?.team(1)?.health == 0 && state?.team(0)?.health == 60)
+        #expect(state?.tier(of: "p0") == .six && state?.tier(of: "p1") == .six)
+        #expect(state?.tier(of: "p2") == .one && state?.tier(of: "p3") == .one)
+        #expect(party[0].didWin && party[1].didWin && !party[2].didWin && !party[3].didWin)
+        // Every game after the warmup was played at the level the warmup set.
+        #expect(party.host.table.result(player: "p0", game: 6)?.tier == 6)
+        #expect(party.host.table.result(player: "p2", game: 6)?.tier == 1)
+    }
+
+    @Test func aTeamSittingARoundOutWatchesAndIsNotWaitedFor() throws {
+        let party = duelsParty(players: 6, length: .standard)
+        party.host.startMatch()
+        party.deliver()
+        for _ in 0..<DuelsRules.warmupGames { #expect(party.playGame { _ in true }) }
+        #expect(party.sessions.allSatisfy { $0.duels?.warmupJustEnded == true })
+
+        // Round 1: two teams duel and the third sits out.
+        party.advance(until: { party.sessions.contains { $0.phase == .playing } })
+        let state = try #require(party.host.duels)
+        let bye = try #require(state.bye)
+        #expect(state.round == 1 && state.duels.count == 1)
+        let sitting = Set(state.team(bye)?.members ?? [])
+        #expect(sitting.count == 2)
+        for session in party.sessions {
+            #expect(session.phase == (sitting.contains(session.me) ? .waiting : .playing))
+        }
+        #expect(party.host.stillPlaying.count == 4)
+
+        #expect(party.playGame { _ in true })
+        #expect(party.sessions.allSatisfy { $0.phase == .board }, "nobody waits for the team sitting out")
+        #expect(party.host.table.results(game: DuelsRules.warmupGames).count == 4)
+        #expect(party.sessions.allSatisfy { $0.duels == party.host.duels })
+        #expect(party.host.duels?.lastOutcomes.count == 1)
+    }
+
+    @Test func aResultThatMissesTheHostsCloseCountsOnNoPhone() {
+        let party = duelsParty(players: 4)
+        party.host.startMatch()
+        party.deliver()
+        party.advance(until: { party.sessions.allSatisfy { $0.phase == .playing } })
+        for index in 0..<3 { party[index].finish(play: party[index].play, result: .success) }
+        party.deliver()
+        // p3's phone hangs. The host stops waiting and closes the game with the results it has.
+        party.advance(until: { party.host.phase == .board }, only: [0, 1, 2])
+        #expect(party.host.phase == .board)
+        // p3 heard the close, ended its game and sent a result that nobody takes, itself included.
+        #expect(party[3].phase == .board)
+        for session in party.sessions {
+            #expect(session.table.result(player: "p3", game: 0) == nil)
+            #expect(session.table.results(game: 0).count == 3)
+            #expect(session.table == party.host.table)
+            #expect(session.duels == party.host.duels)
+            #expect(session.duels?.warmupPlayed == 1)
+        }
+        #expect(party.host.duels?.tier(of: "p0") == .four, "up one from tier 3")
+        #expect(party.host.duels?.tier(of: "p3") == .two, "no result leaves the tier alone")
+        #expect(party[3].myTier == .two)
+    }
+
+    @Test func aPlayerWhoDropsComesBackToTheSameMultiDuel() {
+        let party = duelsParty(players: 4)
+        party.host.startMatch()
+        party.deliver()
+        for _ in 0..<3 { party.playGame { $0 % 2 == 0 } }
+        party.links[3].drop()
+        #expect(party[3].phase == .disconnected)
+        // The warmup goes on without them.
+        #expect(party.playGame(only: [0, 1, 2], wins: { _ in true }))
+        #expect(party.host.table.results(game: 3).count == 3)
+
+        party[3].rejoin()
+        party.advance(1.5)
+        #expect(party[3].phase != .disconnected && party[3].phase != .searching)
+        #expect(party[3].table == party.host.table)
+        #expect(party[3].duels == party.host.duels)
+        #expect(party.host.duels?.warmupPlayed == 4)
+        #expect(party[3].myTier == party.host.duels?.tier(of: "p3"))
+        // And they are back in for the next game.
+        #expect(party.playGame { _ in true })
+        #expect(party.host.table.results(game: 4).count == 4)
+        #expect(party.sessions.allSatisfy { $0.duels == party.host.duels })
+    }
+
+    @Test func aMultiDuelCarriesOnUnderANewHost() {
+        let party = duelsParty(players: 6)
+        party.host.startMatch()
+        party.deliver()
+        for _ in 0..<2 { party.playGame { _ in true } }
+        party[0].leave()
+        party.deliver()
+        #expect(party[1].isHost)
+        // The new host closes the games from here on, and everyone still agrees.
+        let rest = [1, 2, 3, 4, 5]
+        for played in 3...8 {
+            #expect(party.playGame(only: rest, wins: { $0 % 2 == 0 }))
+            for index in rest {
+                #expect(party[index].table.sealedCount == played)
+                #expect(party[index].duels == party[1].duels)
+            }
+        }
+        #expect(party[1].duels?.inWarmup == false && (party[1].duels?.round ?? 0) >= 1)
+        // p0's team is still in, a player short.
+        #expect(party[1].duels?.team(of: "p1")?.members == ["p0", "p1"])
+    }
+}

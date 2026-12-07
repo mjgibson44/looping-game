@@ -9,6 +9,9 @@ enum PartyFormat: String, CaseIterable, Identifiable, Codable {
     case freeForAll
     /// Two teams; each game adds each team's average to its total.
     case teams
+    /// Multi-duel: teams of two with levels set by a warmup, best-of-three duels between teams,
+    /// and health lost with each duel lost (`DuelsRules`).
+    case duels
 
     var id: String { rawValue }
 
@@ -16,6 +19,7 @@ enum PartyFormat: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .freeForAll: "Everyone for themselves"
         case .teams: "Teams"
+        case .duels: "Multi-duel"
         }
     }
 
@@ -23,6 +27,7 @@ enum PartyFormat: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .freeForAll: "Free-for-all"
         case .teams: "Teams"
+        case .duels: "Multi-duel"
         }
     }
 
@@ -30,6 +35,7 @@ enum PartyFormat: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .freeForAll: "person.3.fill"
         case .teams: "flag.2.crossed.fill"
+        case .duels: "bolt.heart.fill"
         }
     }
 }
@@ -100,15 +106,21 @@ struct PartySettings: Hashable, Codable {
     /// Head start only applies to free-for-all.
     var usesHeadStart: Bool { format == .freeForAll && headStart }
 
-    /// "Teams · 15 games".
-    var title: String { "\(format.shortTitle) · \(length.games) games" }
+    /// "Teams · 15 games", "Multi-duel · 100 health".
+    var title: String {
+        format == .duels ? "\(format.shortTitle) · \(DuelsRules.health(length)) health"
+            : "\(format.shortTitle) · \(length.games) games"
+    }
+
+    /// The games to draw for a match.
+    var plannedGames: Int { format == .duels ? DuelsRules.maxGames : length.games }
 }
 
 /// The rules of a party match. Everything here is a pure function, so every phone works out the same
 /// answer from the same results.
 enum PartyRules {
     /// Bump when the party messages change, so different builds never land in the same party.
-    static let protocolVersion = 1
+    static let protocolVersion = 2
     /// Game Center's limit for one real-time match.
     static let maxPlayers = 16
     /// Extra games a tied team match can go to, each at tier 6.
@@ -158,6 +170,8 @@ enum PartyRules {
 
     /// What a game adds to a player's total: its 0...100 score times the multipliers.
     static func points(base: Int, tier: Tier, index: Int, settings: PartySettings) -> Int {
+        // A duel is won by players getting through, so its points are just the game's score.
+        guard settings.format != .duels else { return base }
         let tierShare = settings.usesHeadStart ? tierMultiplier(tier) : 1
         return Int((Double(base) * tierShare * Double(lateMultiplier(index: index, length: settings.length))).rounded())
     }
@@ -271,17 +285,37 @@ struct PartyStanding: Equatable, Identifiable {
 struct PartyTable: Codable, Equatable {
     /// By game index, then by player.
     private(set) var games: [Int: [PartyPlayerID: PartyResult]] = [:]
+    /// Games whose results are final (Multi-duel): the host closed them with the results it had,
+    /// and a result that turns up later no longer counts. Who meets whom next depends on these
+    /// games, so every phone must hold exactly the same results for them.
+    private(set) var sealed: Set<Int> = []
 
-    /// Records a result. A game's first result for a player stands; a repeat is ignored.
+    /// Records a result. A game's first result for a player stands; a repeat is ignored, and so is
+    /// anything for a sealed game.
     @discardableResult
     mutating func record(_ result: PartyResult, player: PartyPlayerID, game: Int) -> Bool {
-        guard games[game]?[player] == nil else { return false }
+        guard !sealed.contains(game), games[game]?[player] == nil else { return false }
         games[game, default: [:]][player] = result
         return true
     }
 
-    /// Takes in every result of `other` that this table lacks.
+    /// Closes a game with the host's results for it, replacing whatever this phone had.
+    mutating func seal(game: Int, results: [PartyPlayerID: PartyResult]) {
+        guard !sealed.contains(game) else { return }
+        games[game] = results
+        sealed.insert(game)
+    }
+
+    /// How many games from the first on are sealed without a gap.
+    var sealedCount: Int {
+        var count = 0
+        while sealed.contains(count) { count += 1 }
+        return count
+    }
+
+    /// Takes in every result of `other` that this table lacks, and the games it has sealed.
     mutating func merge(_ other: PartyTable) {
+        for game in other.sealed.sorted() { seal(game: game, results: other.games[game] ?? [:]) }
         for (game, results) in other.games {
             for (player, result) in results { record(result, player: player, game: game) }
         }

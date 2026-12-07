@@ -10,6 +10,8 @@ struct PartyPlayer: Codable, Equatable, Identifiable {
     /// Joining order: 0 for the player who made the party. The earliest joiner still here takes
     /// over as host when the host goes.
     let order: Int
+    /// Multi-duel: the team of two they are on (0 is Team A).
+    var pair = 0
 }
 
 /// The party as the host sees it: who is in, who the host is and what they picked. The host sends
@@ -43,8 +45,10 @@ struct PartyRoster: Codable, Equatable {
 struct PartyLineupEntry: Codable, Equatable, Identifiable {
     let id: PartyPlayerID
     let team: PartyTeam
-    /// Head start: the tier they start at. 1 without it.
+    /// Head start and Multi-duel: the tier they start at. 1 otherwise.
     let startTier: Int
+    /// Multi-duel: their team of two.
+    var pair = 0
 }
 
 /// Everything a phone needs to begin a match.
@@ -102,8 +106,9 @@ enum PartyMessage: Codable, Equatable {
     case game(match: Int, index: Int)
     /// A player, to everyone: how their game went.
     case result(match: Int, index: Int, result: PartyResult)
-    /// Host: game `index` is over; show the scoreboard.
-    case board(match: Int, index: Int)
+    /// Host: game `index` is over; show the scoreboard. In Multi-duel `sealed` holds the game's
+    /// final results, which every phone takes in place of its own.
+    case board(match: Int, index: Int, sealed: [PartyPlayerID: PartyResult]?)
     /// Host: the match is over; show the results.
     case finish(match: Int)
     /// Host, to one player: the match they have walked into.

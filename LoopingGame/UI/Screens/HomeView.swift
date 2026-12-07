@@ -26,7 +26,8 @@ struct HomeView: View {
         VStack(spacing: 12) {
             // The logo sits in the middle of the space above the cards, and runs the full width of the
             // screen so its hands can fly in from the sides.
-            Spacer(minLength: 0)
+            // A little room above, so the sparks aren't cut off on a small screen.
+            Spacer(minLength: 8)
             BrandMark(animatesEntrance: true)
                 .frame(minHeight: 96, maxHeight: 150)
                 .padding(.horizontal, -24)

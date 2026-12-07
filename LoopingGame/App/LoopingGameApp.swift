@@ -91,6 +91,18 @@ struct RootView: View {
         #endif
     }
 
+    /// The party `-partyBots <n>` opens. Add `-partyFormat freeForAll|teams|duels` to pick its format.
+    static var partyBotsRoom: PartyRoom? {
+        guard let count = partyBotsLaunch else { return nil }
+        let room = PartyRoom(.bots(count))
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "-partyFormat"), index + 1 < arguments.count,
+           let format = PartyFormat(rawValue: arguments[index + 1]) {
+            room.session.setFormat(format)
+        }
+        return room
+    }
+
     /// Debug builds accept `-daily regular|psycho` to open straight into today's challenge without
     /// using a try or saving the score (add `-startingScore <n>` to start further up its climb).
     static var dailyLaunch: DailyChallenge? {
@@ -135,7 +147,7 @@ struct RootView: View {
     }()
 
     @State private var daily = dailyLaunch
-    @State private var party: PartyRoom? = partyBotsLaunch.map { PartyRoom(.bots($0)) }
+    @State private var party: PartyRoom? = partyBotsRoom
 
     var body: some View {
         Group {

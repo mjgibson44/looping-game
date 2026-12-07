@@ -15,8 +15,8 @@ and compare scores. Home → Multiplayer → Party → Host a party or Join a pa
 
 ## A match
 
-- **Formats:** Everyone for themselves, or Teams (Team Left and Team Right, dealt by solo best in a
-  snake so both get a mix of skill).
+- **Formats:** Everyone for themselves, Teams (Team Left and Team Right, dealt by solo best in a
+  snake so both get a mix of skill), or Multi-duel (its own section below).
 - **Length:** Quick 9, Standard 15 or Long 21 games. The tier starts at 1 and climbs a step every
   2, 3 or 4 games, to tier 5 (tier 6 for Long).
 - Every phone draws the same games and layouts from the match's seed (`PartyPlan`). Each game is
@@ -35,6 +35,39 @@ and compare scores. Home → Multiplayer → Party → Host a party or Join a pa
   of you.
 - The menu (top right) has Resume and Leave party for everyone, and Restart match and Back to lobby
   for the host. Leaving, restarting and ending a match ask first. The match never pauses.
+
+## Multi-duel
+
+A third format: teams of two, each with health, that duel each other until one team is left
+(`PartyDuels.swift`: `DuelsRules`, `DuelsState`).
+
+- **Teams:** 4 to 16 players in teams of two (Team A, Team B...), dealt by solo best with the
+  strongest beside the weakest. Switch team moves a player to the next team with a place free, or
+  to a new one. A match needs at least two teams and every team full.
+- **Warmup:** 6 games that everyone plays. Each player starts at the tier their solo best gives
+  (`PartyRules.startTier`), moves up a tier on a win and down one on a loss, and plays the rest of
+  the match at the tier they end on. That is the handicap: a level is as hard for a strong player
+  as for a new one.
+- **Rounds:** the teams still in are paired at random (the same on every phone, from the match's
+  seed), never against the team they have just played while there is another way to pair them.
+  With an odd number of teams, the one that has sat out least sits the round out. Each pair plays
+  a best of 3 games; every duel plays the same game at the same time.
+- **A game** goes to the team with more players who beat the level. Level on players, the team
+  with more points for the game takes it; level on that too, nobody does. A duel that is 2–0 after
+  two games is over, and its teams watch any third game.
+- **Damage:** losing a duel 2–1 costs 10 health, losing it without taking a game costs 15. A duel
+  that ends level goes to the points scored over its games; dead level hurts nobody. The lobby's
+  length setting picks the health: 60, 100 or 150.
+- **The end:** a team with no health is out and watches. The last team standing wins. A match
+  stops after 40 rounds at the latest, to the team with the most health.
+- **Screens:** while a game is on, everyone who has finished sees who is still playing but not how
+  anyone did. Once all are in, the names turn green or red one at a time, then the verdict. After a
+  round's last game (and after the warmup) every team's health is shown, with the damage the round
+  did and who plays whom next.
+- **Agreeing on the results:** who meets whom next depends on the results, so in Multi-duel the
+  host closes each game by sending the results it has with the scoreboard message, and every phone
+  takes those in place of its own (`PartyTable.seal`). A result that arrives after that counts on
+  no phone. A new host carries on the same way.
 
 ## When things go wrong
 
@@ -67,5 +100,5 @@ toggle under Party). What only real phones can show:
 
 ## Trying it
 
-`-partyBots 5` opens a lobby with five bots. Each bot is a real `PartySession` on an in-memory
+`-partyBots 5` opens a lobby with five bots (add `-partyFormat duels` for Multi-duel). Each bot is a real `PartySession` on an in-memory
 party, so everything but the playing is the real code.
