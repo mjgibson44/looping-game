@@ -52,13 +52,11 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Classic and Expert are Lives runs. Marathon and Gauntlet have one life: they're Timed runs that
-    /// start in sudden death, so each game must be won within its reward in seconds and the first
-    /// loss ends the run.
+    /// Marathon and Gauntlet have one life: the first loss ends the run.
     var isOneLife: Bool { self == .marathon || self == .gauntlet }
 
-    /// The style and difficulty the run plays by.
-    var mode: RunMode { RunMode(style: isOneLife ? .timed : .lives, difficulty: difficulty) }
+    /// Every daily is a Lives run, with no clock.
+    var mode: RunMode { RunMode(style: .lives, difficulty: difficulty) }
 
     /// Lives at the start, which is also the most the run can win back to.
     var lives: Int {
@@ -77,22 +75,27 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
         RunLevel(Tier.forScore(max(0, score) + (Tier.thresholds[startTier] ?? 0)))
     }
 
-    /// Classic and Expert play by their Lives mode's rules. With one life there's no bank to pay
-    /// bonuses into, so the one-life runs offer none.
-    var rules: MiniGameRules { isOneLife ? MiniGameRules(bonuses: false) : mode.rules }
+    /// Each plays by its Lives mode's rules (no bonuses). Marathon also lets the player study a
+    /// memorize game for as long as they like.
+    var rules: MiniGameRules {
+        var rules = mode.rules
+        rules.untimedStudy = self == .marathon
+        return rules
+    }
 }
 
 extension MiniGameID {
-    /// Puzzle Marathon's games, which test thinking and memory. The rest test timing and reflexes,
-    /// and make up the Gauntlet. Every new game must be put on one side or the other.
+    /// Puzzle Marathon's games, which have something to work out or memorize at your own pace. The
+    /// rest, which are easy to fail on timing or reflexes (Piano, Echo and Block Fit included), make up
+    /// the Gauntlet. Every new game must be put on one side or the other.
     var isPuzzle: Bool {
         switch self {
-        case .cubeCount, .memorySequence, .gridMath, .pictureSelect, .tetrisPlacement, .spotDifference,
-             .numberOrder, .sandwich, .pathfinder, .piano, .flashCount, .gridMemory, .unscramble, .echo,
-             .innerClock:
+        case .cubeCount, .memorySequence, .gridMath, .pictureSelect, .spotDifference, .numberOrder,
+             .sandwich, .pathfinder, .flashCount, .gridMemory, .unscramble, .innerClock:
             true
         case .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
-             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .deer:
+             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .deer, .piano, .echo,
+             .tetrisPlacement:
             false
         }
     }

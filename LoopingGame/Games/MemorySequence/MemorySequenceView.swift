@@ -7,7 +7,8 @@ struct MemorySequenceView: View {
     init(ctx: MiniGameContext) {
         self.ctx = ctx
         var rng = ctx.makeRNG()
-        _model = State(initialValue: MemorySequenceModel(puzzle: MemorySequenceGenerator.generate(difficulty: ctx.difficulty, rng: &rng)))
+        _model = State(initialValue: MemorySequenceModel(puzzle: MemorySequenceGenerator.generate(difficulty: ctx.difficulty, rng: &rng),
+                                                             untimedStudy: ctx.rules.untimedStudy))
     }
 
     private var isShowing: Bool { model.phase == .showing }
@@ -56,7 +57,9 @@ struct MemorySequenceView: View {
                 .frame(maxHeight: 110)
                 .animation(.easeOut(duration: 0.2), value: isShowing)
 
+            // With no time limit there's nothing to count down, but the bar keeps its space.
             studyBar
+                .opacity(ctx.rules.untimedStudy ? 0 : 1)
 
             Button {
                 Haptics.tap()

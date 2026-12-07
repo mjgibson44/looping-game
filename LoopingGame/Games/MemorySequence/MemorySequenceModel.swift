@@ -13,8 +13,12 @@ struct MemorySequenceModel: Equatable {
     private(set) var entry: [PadToken] = []
     private(set) var outcome: Outcome = .playing
 
-    init(puzzle: MemorySequencePuzzle) {
+    /// The study phase lasts until `startEarly()` (Puzzle Marathon), with no time limit.
+    let untimedStudy: Bool
+
+    init(puzzle: MemorySequencePuzzle, untimedStudy: Bool = false) {
         self.puzzle = puzzle
+        self.untimedStudy = untimedStudy
     }
 
     /// 1 when the sequence first appears, falling to 0 when it's hidden.
@@ -26,7 +30,7 @@ struct MemorySequenceModel: Equatable {
     mutating func step(dt: Double) {
         guard phase == .showing else { return }
         elapsed += dt
-        if elapsed >= puzzle.studyDuration { phase = .input }
+        if !untimedStudy, elapsed >= puzzle.studyDuration { phase = .input }
     }
 
     /// The player is ready before the study time runs out: hide the sequence and start input.

@@ -47,8 +47,12 @@ struct GridMemoryModel: Equatable {
     private(set) var wrongTile: Int?
     private(set) var outcome: Outcome = .playing
 
-    init(puzzle: GridMemoryPuzzle) {
+    /// The study phase lasts until `startEarly()` (Puzzle Marathon), with no time limit.
+    let untimedStudy: Bool
+
+    init(puzzle: GridMemoryPuzzle, untimedStudy: Bool = false) {
         self.puzzle = puzzle
+        self.untimedStudy = untimedStudy
         litSet = Set(puzzle.lit)
         decoySet = Set(puzzle.decoys)
     }
@@ -71,7 +75,7 @@ struct GridMemoryModel: Equatable {
     mutating func step(dt: Double) {
         guard phase == .studying else { return }
         elapsed += dt
-        if elapsed >= puzzle.studyDuration { phase = .recall }
+        if !untimedStudy, elapsed >= puzzle.studyDuration { phase = .recall }
     }
 
     /// The player is ready before the study time runs out: flip the tiles over and start recall.

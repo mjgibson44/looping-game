@@ -33,9 +33,6 @@ struct RunConfig {
     /// come from the challenge, and the score is saved as the day's. Nil for an ordinary run.
     /// Set it with `play(_:)`, which also sets the style and lives.
     var daily: DailyChallenge?
-    /// The run is in sudden death from its first game (a one-life daily): no bank, each game must be
-    /// won within its reward in seconds, and the first loss ends the run.
-    var startsInSuddenDeath = false
 
     /// Makes this a try at a daily challenge, with the challenge's style, lives and games.
     mutating func play(_ challenge: DailyChallenge) {
@@ -43,7 +40,6 @@ struct RunConfig {
         mode = challenge.kind.mode
         pool = nil
         startingLives = challenge.kind.lives
-        startsInSuddenDeath = challenge.kind.isOneLife
     }
 }
 
@@ -148,9 +144,8 @@ final class RunSession {
         score = config.startingScore
         winsInARow = config.startingScore
         lives = config.startingLives
-        history = RunHistory(startingBank: config.startsInSuddenDeath ? 0 : config.startingTime)
+        history = RunHistory(startingBank: config.startingTime)
         readyRemaining = config.readyDuration
-        if config.startsInSuddenDeath { startSuddenDeath() }
     }
 
     /// Lives style: no clock, and the run ends when the lives run out.

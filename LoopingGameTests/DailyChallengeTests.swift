@@ -184,10 +184,11 @@ struct DailyChallengeTests {
     @Test func marathonIsThePuzzlesAndGauntletTheRest() {
         let marathon = DailyKind.marathon.games
         let gauntlet = DailyKind.gauntlet.games
-        #expect(marathon.count == 15 && gauntlet.count == 14)
+        #expect(marathon.count == 12 && gauntlet.count == 17)
         #expect(Set(marathon).isDisjoint(with: gauntlet))
         #expect(Set(marathon).union(gauntlet) == Set(MiniGameID.allCases))
         #expect(marathon.contains(.pathfinder) && marathon.contains(.innerClock) && gauntlet.contains(.ledges))
+        #expect(gauntlet.contains(.piano) && gauntlet.contains(.echo) && gauntlet.contains(.tetrisPlacement))
         for kind in [DailyKind.marathon, .gauntlet] {
             let run = session(kind)
             var seen: Set<MiniGameID> = []
@@ -200,24 +201,43 @@ struct DailyChallengeTests {
         }
     }
 
-    @Test func marathonAndGauntletHaveOneLife() {
+    @Test func marathonAndGauntletHaveOneLifeAndNoClock() {
         for kind in [DailyKind.marathon, .gauntlet] {
             #expect(kind.startTier == .one)
             let run = session(kind)
-            // Sudden death from the first game: each game has its reward in seconds to be won.
-            #expect(run.isSuddenDeath && !run.usesLives)
-            #expect(run.suddenDeathLimit == run.currentReward)
+            #expect(run.usesLives && run.lives == 1 && !run.isSuddenDeath)
             #expect(!run.context().rules.bonuses)
+            #expect(run.context().rules.untimedStudy == (kind == .marathon))
+            // No clock: a game can take as long as it takes.
+            run.advance(by: run.config.readyDuration + 0.01)
+            run.advance(by: 600)
+            #expect(run.phase == .playing)
             for _ in 0..<5 { play(run, .success) }
             #expect(run.score == 5 && run.phase != .over)
             play(run, .failure)
             #expect(run.phase == .over && run.score == 5)
         }
-        // Running out of a game's time ends it too.
-        let run = session(.gauntlet)
-        run.advance(by: run.config.readyDuration + 0.01)
-        run.advance(by: run.suddenDeathLimit + 0.1)
-        #expect(run.phase == .over)
+    }
+
+    @Test func marathonsMemorizeGamesWaitForThePlayer() {
+        var rng = SeededRNG(seed: 7)
+        var sequence = MemorySequenceModel(puzzle: MemorySequenceGenerator.generate(difficulty: 1, rng: &rng), untimedStudy: true)
+        var sandwich = SandwichModel(puzzle: SandwichGenerator.make(difficulty: 1, rng: &rng), untimedStudy: true)
+        var grid = GridMemoryModel(puzzle: GridMemoryGenerator.make(difficulty: 1, rng: &rng), untimedStudy: true)
+        for _ in 0..<600 {
+            sequence.step(dt: 0.1)
+            sandwich.step(dt: 0.1)
+            grid.step(dt: 0.1)
+        }
+        #expect(sequence.phase == .showing && sandwich.phase == .studying && grid.phase == .studying)
+        sequence.startEarly()
+        sandwich.startEarly()
+        grid.startEarly()
+        #expect(sequence.phase == .input && sandwich.phase == .building && grid.phase == .recall)
+        // Timed as usual elsewhere.
+        var timed = SandwichModel(puzzle: SandwichGenerator.make(difficulty: 1, rng: &rng))
+        for _ in 0..<600 { timed.step(dt: 0.1) }
+        #expect(timed.phase == .building)
     }
 
     @Test func aDayHasThreeTriesAndKeepsTheBest() {
