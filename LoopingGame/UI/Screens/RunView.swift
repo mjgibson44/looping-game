@@ -81,7 +81,7 @@ struct RunView: View {
                         onResume: { session.resume() },
                         // A daily has a few tries, and starting over would use one: that is done
                         // from the game over screen, where it says how many are left.
-                        onRestart: config.daily == nil ? playAgain : nil,
+                        onRestart: restartAction,
                         onHome: { session.abandon(); onExit() }
                     )
                     .transition(.opacity)
@@ -122,6 +122,12 @@ struct RunView: View {
 }
 
 extension RunView {
+    /// Restart from the pause menu; nil for a daily, whose tries are spent from the game over screen.
+    private var restartAction: (() -> Void)? {
+        guard config.daily == nil else { return nil }
+        return { playAgain() }
+    }
+
     private func playAgain() {
         // Another go at a daily uses another of the day's tries.
         if let daily = config.daily, config.recordsStats, !DailyStore.beginTry(daily) { return }

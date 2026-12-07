@@ -125,8 +125,10 @@ struct PartyTableTests {
 
     @Test func aGamesFirstResultStands() {
         var table = PartyTable()
-        #expect(table.record(result(80), player: "a", game: 0))
-        #expect(!table.record(result(10), player: "a", game: 0))
+        let first = table.record(result(80), player: "a", game: 0)
+        let second = table.record(result(10), player: "a", game: 0)
+        #expect(first)
+        #expect(!second)
         #expect(table.total("a") == 80)
         #expect(table.result(player: "a", game: 1) == nil)
     }
@@ -504,10 +506,13 @@ struct PartySessionTests {
         // The host's phone freezes: it stays connected but says nothing more.
         party.advance(party.config.hostSilenceLimit - 2, only: [1, 2])
         #expect(party[1].roster?.hostID == "p0")
+        // The frozen phone still receives messages in this harness (only its clock stops), so it
+        // hears the handover at once: compare with the roster from before it, not with p0's.
+        let epochBefore = party[1].roster?.epoch ?? 0
         party.advance(2.5, only: [1, 2])
         #expect(party[1].isHost)
         #expect(party[2].roster?.hostID == "p1")
-        #expect((party[1].roster?.epoch ?? 0) > (party[0].roster?.epoch ?? 0))
+        #expect((party[1].roster?.epoch ?? 0) > epochBefore)
 
         // The old host wakes up: it is told the news and plays on as an ordinary player.
         party.advance(1.5)
