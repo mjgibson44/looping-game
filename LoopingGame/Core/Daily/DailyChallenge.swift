@@ -73,10 +73,19 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
 
     var startTier: Tier { difficulty.startTier }
 
-    /// The level a run with this many wins is on: the solo run's climb (tier 2 after 8 wins from
-    /// tier 1, and so on), counted from the starting tier, up to tier 6.
+    /// Wins at which a one-life daily reaches tiers 2 to 6: about three times as fast as a solo run's
+    /// 8, 18, 30, 44 and 60, since one life ends most runs early.
+    static let oneLifeThresholds = [3, 7, 11, 16, 21]
+
+    /// The level a run with this many wins is on, up to tier 6. Classic and Expert climb like the
+    /// solo run (tier 2 after 8 wins from tier 1, and so on), counted from the starting tier; the
+    /// one-life dailies climb faster (`oneLifeThresholds`).
     func level(score: Int) -> RunLevel {
-        RunLevel(Tier.forScore(max(0, score) + (Tier.thresholds[startTier] ?? 0)))
+        let score = max(0, score)
+        if isOneLife {
+            return RunLevel(1 + Self.oneLifeThresholds.filter { score >= $0 }.count)
+        }
+        return RunLevel(Tier.forScore(score + (Tier.thresholds[startTier] ?? 0)))
     }
 
     /// Each plays by its Lives mode's rules (no bonuses). Marathon also lets the player study a
