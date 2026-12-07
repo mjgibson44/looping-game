@@ -35,7 +35,7 @@ iOS (iPhone, portrait, iOS 18+) SwiftUI game. You get a time bank (60s to start,
   - `Theme`: colours and `Haptics`
   - `BrandMark`: the logo, two thumbs up with a spark over each, drawn in a `Canvas`. On the home screen its hands fly in from the sides and slam together once per launch (a tap replays it; Reduce Motion skips it). `scripts/make_app_icon.swift` draws the same shapes for the app icon
 - `LoopingGame/UI/Screens/`:
-  - `PlayMenuView`: what the home screen's one Play button opens, in sections: Solo (the 4 modes), Daily (`DailyRow`), Multiplayer (opens `MultiplayerView` at Party or Duel in place) and Practice. `MenuRow` (in `MenuRow.swift`) is its row, shared with `MultiplayerView` and `DuelSetupView`
+  - `PlayMenuView`: what the home screen's one Play button opens, full screen with an X to close: four big tiles, Solo (the 4 modes), Daily challenge (`DailyRow`), Multiplayer (`MultiplayerView` in place, with back buttons) and Practice. `MenuRow` (in `MenuRow.swift`) is its row, shared with `MultiplayerView` and `DuelSetupView`
   - `RunView`: HUD, plus a result card and game over
   - `GameOverView`: score, a Swift Charts graph of time left, and the games played grouped by tier
   - `PracticeView`: play any game alone with a difficulty slider and seed. Use it for manual testing.
