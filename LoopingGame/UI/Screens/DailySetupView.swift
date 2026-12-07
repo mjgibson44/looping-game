@@ -56,7 +56,8 @@ private struct DailyRow: View {
                 Image(systemName: challenge.kind.symbol)
                     .font(.title3.weight(.bold))
                     .frame(width: 28)
-                Text(challenge.title)
+                // The menu is already titled "Today's challenges", so no "Daily" here.
+                Text("\(challenge.kind.title) #\(challenge.day.number)")
                     .font(.system(.title3, design: .rounded).weight(.heavy))
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 6) {

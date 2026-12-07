@@ -184,12 +184,14 @@ struct DailyChallengeTests {
     @Test func marathonIsThePuzzlesAndGauntletTheRest() {
         let marathon = DailyKind.marathon.games
         let gauntlet = DailyKind.gauntlet.games
-        #expect(marathon.count == 10 && gauntlet.count == 19)
+        #expect(marathon.count == 10 && gauntlet.count == 13)
         #expect(Set(marathon).isDisjoint(with: gauntlet))
-        #expect(Set(marathon).union(gauntlet) == Set(MiniGameID.allCases))
         #expect(marathon.contains(.pathfinder) && gauntlet.contains(.ledges))
-        #expect(gauntlet.contains(.flashCount) && gauntlet.contains(.innerClock))
-        #expect(gauntlet.contains(.piano) && gauntlet.contains(.echo) && gauntlet.contains(.tetrisPlacement))
+        // These are only in the Classic and Expert dailies.
+        let neither: Set<MiniGameID> = [.deer, .piano, .echo, .tetrisPlacement, .flashCount, .innerClock]
+        #expect(Set(marathon).union(gauntlet).union(neither) == Set(MiniGameID.allCases))
+        #expect(Set(marathon).union(gauntlet).isDisjoint(with: neither))
+        #expect(Set(DailyKind.classic.games) == Set(MiniGameID.allCases))
         for kind in [DailyKind.marathon, .gauntlet] {
             let run = session(kind)
             var seen: Set<MiniGameID> = []

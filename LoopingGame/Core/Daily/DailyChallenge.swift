@@ -47,8 +47,8 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     var games: [MiniGameID] {
         switch self {
         case .classic, .expert: MiniGameID.allCases
-        case .marathon: MiniGameID.allCases.filter(\.isPuzzle)
-        case .gauntlet: MiniGameID.allCases.filter { !$0.isPuzzle }
+        case .marathon: MiniGameID.allCases.filter { $0.challengeGroup == .puzzle }
+        case .gauntlet: MiniGameID.allCases.filter { $0.challengeGroup == .skill }
         }
     }
 
@@ -97,19 +97,28 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Which one-life daily a game belongs to.
+enum ChallengeGroup {
+    /// Puzzle Marathon: something to work out or memorize at your own pace.
+    case puzzle
+    /// Gauntlet: skill and reflexes.
+    case skill
+}
+
 extension MiniGameID {
-    /// Puzzle Marathon's games, which have something to work out or memorize at your own pace. The
-    /// rest, which are easy to fail on timing or reflexes (Piano, Echo, Block Fit, Flash Count and
-    /// Inner Clock included), make up the Gauntlet. Every new game must be put on one side or the other.
-    var isPuzzle: Bool {
+    /// Puzzle Marathon's and Gauntlet's games. Nil for the games that are only in the Classic and
+    /// Expert dailies: ones that are easy to fail on a single beat of timing or memory (Piano, Echo,
+    /// Block Fit, Flash Count, Inner Clock) and Oh Deer. Every new game must be placed here.
+    var challengeGroup: ChallengeGroup? {
         switch self {
         case .cubeCount, .memorySequence, .gridMath, .pictureSelect, .spotDifference, .numberOrder,
              .sandwich, .pathfinder, .gridMemory, .unscramble:
-            true
+            .puzzle
         case .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
-             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .deer, .piano, .echo,
-             .tetrisPlacement, .flashCount, .innerClock:
-            false
+             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker:
+            .skill
+        case .deer, .piano, .echo, .tetrisPlacement, .flashCount, .innerClock:
+            nil
         }
     }
 }
