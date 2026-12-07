@@ -206,12 +206,22 @@ struct DailyChallengeTests {
 
     @Test func marathonAndGauntletClimbAboutThreeTimesAsFast() {
         for kind in [DailyKind.marathon, .gauntlet] {
-            let levels = [0, 2, 3, 6, 7, 10, 11, 15, 16, 20, 21, 100].map { kind.level(score: $0).number }
+            let levels = [0, 2, 3, 6, 7, 10, 11, 15, 16, 20, 21, 25].map { kind.level(score: $0).number }
             #expect(levels == [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6])
             let run = session(kind)
             for _ in 0..<3 { play(run, .success) }
             #expect(run.tier == .two)
         }
+    }
+
+    @Test func gauntletGoesPastTierSixButMarathonDoesNot() {
+        let gauntlet = [26, 30, 31, 46, 51, 500].map { DailyKind.gauntlet.level(score: $0).number }
+        #expect(gauntlet == [7, 7, 8, 11, 12, 12])
+        #expect(DailyKind.gauntlet.level(score: 26).tier == .six)
+        #expect(DailyKind.gauntlet.level(score: 26).speed > 1)
+        #expect(DailyKind.marathon.level(score: 500).number == 6)
+        #expect(DailyKind.classic.level(score: 500).number == 6)
+        #expect(DailyKind.expert.level(score: 500).number == 6)
     }
 
     @Test func marathonAndGauntletHaveOneLifeAndNoClock() {

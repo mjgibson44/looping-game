@@ -76,14 +76,20 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     /// Wins at which a one-life daily reaches tiers 2 to 6: about three times as fast as a solo run's
     /// 8, 18, 30, 44 and 60, since one life ends most runs early.
     static let oneLifeThresholds = [3, 7, 11, 16, 21]
+    /// Gauntlet keeps climbing past tier 6: a level every this many wins (level 7 at 26 wins), up
+    /// to `RunLevel.top`. Each runs every game 8% faster on tier 6's settings. Marathon stops at
+    /// tier 6, since speed doesn't make a puzzle harder.
+    static let gauntletWinsPerLevelPastSix = 5
 
-    /// The level a run with this many wins is on, up to tier 6. Classic and Expert climb like the
-    /// solo run (tier 2 after 8 wins from tier 1, and so on), counted from the starting tier; the
-    /// one-life dailies climb faster (`oneLifeThresholds`).
+    /// The level a run with this many wins is on. Classic and Expert climb like the solo run (tier 2
+    /// after 8 wins from tier 1, and so on), counted from the starting tier, to tier 6; the one-life
+    /// dailies climb faster (`oneLifeThresholds`), and Gauntlet goes on past tier 6.
     func level(score: Int) -> RunLevel {
         let score = max(0, score)
         if isOneLife {
-            return RunLevel(1 + Self.oneLifeThresholds.filter { score >= $0 }.count)
+            let tier = 1 + Self.oneLifeThresholds.filter { score >= $0 }.count
+            guard self == .gauntlet, let six = Self.oneLifeThresholds.last, score >= six else { return RunLevel(tier) }
+            return RunLevel(6 + (score - six) / Self.gauntletWinsPerLevelPastSix)
         }
         return RunLevel(Tier.forScore(score + (Tier.thresholds[startTier] ?? 0)))
     }
