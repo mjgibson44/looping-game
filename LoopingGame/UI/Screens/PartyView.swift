@@ -1008,10 +1008,10 @@ private struct PartyResults: View {
 
     @ViewBuilder
     private var awards: some View {
-        let awards = session.awards
-        if !awards.isEmpty {
+        let list = session.awards
+        if !list.isEmpty {
             VStack(spacing: 0) {
-                ForEach(Array(awards.enumerated()), id: \.element.id) { index, award in
+                ForEach(Array(list.enumerated()), id: \.element.id) { index, award in
                     if index > 0 { Divider().padding(.leading, 44) }
                     HStack(spacing: 10) {
                         Image(systemName: award.kind.symbol)

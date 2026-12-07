@@ -179,9 +179,9 @@ enum DailyStore {
     static func beginTry(_ challenge: DailyChallenge, today: DailyDay = .today,
                          in defaults: UserDefaults = .standard) -> Bool {
         guard triesLeft(challenge, today: today, in: defaults) > 0 else { return false }
-        var record = record(for: challenge, in: defaults)
-        record.tries += 1
-        save(record, kind: challenge.kind, in: defaults)
+        var entry = record(for: challenge, in: defaults)
+        entry.tries += 1
+        save(entry, kind: challenge.kind, in: defaults)
         return true
     }
 
@@ -189,10 +189,10 @@ enum DailyStore {
     @discardableResult
     static func record(_ score: Int, for challenge: DailyChallenge, in defaults: UserDefaults = .standard) -> Bool {
         if score > allTimeBest(challenge.kind, in: defaults) { defaults.set(score, forKey: bestKey(challenge.kind)) }
-        var record = record(for: challenge, in: defaults)
-        guard score > record.best else { return false }
-        record.best = score
-        save(record, kind: challenge.kind, in: defaults)
+        var entry = record(for: challenge, in: defaults)
+        guard score > entry.best else { return false }
+        entry.best = score
+        save(entry, kind: challenge.kind, in: defaults)
         return true
     }
 

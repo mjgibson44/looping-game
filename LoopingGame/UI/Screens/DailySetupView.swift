@@ -46,7 +46,7 @@ private struct DailyRow: View {
     let onPick: (DailyChallenge) -> Void
 
     var body: some View {
-        let record = DailyStore.record(for: challenge)
+        let today = DailyStore.record(for: challenge)
         let left = DailyStore.triesLeft(challenge)
         Button { onPick(challenge) } label: {
             HStack(spacing: 12) {
@@ -63,8 +63,8 @@ private struct DailyRow: View {
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 6) {
-                    if record.tries > 0 {
-                        Label("\(record.best)", systemImage: "flame.fill")
+                    if today.tries > 0 {
+                        Label("\(today.best)", systemImage: "flame.fill")
                             .font(.system(.headline, design: .rounded).weight(.bold).monospacedDigit())
                             .foregroundStyle(Theme.highlight)
                     }
@@ -87,6 +87,6 @@ private struct DailyRow: View {
         .buttonStyle(.plain)
         .disabled(left == 0)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(challenge.title), \(left) of \(DailyChallenge.triesPerDay) tries left, best today \(record.best)")
+        .accessibilityLabel("\(challenge.title), \(left) of \(DailyChallenge.triesPerDay) tries left, best today \(today.best)")
     }
 }
