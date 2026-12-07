@@ -28,14 +28,6 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// "Starts at tier 1".
-    var detail: String {
-        switch self {
-        case .classic: "Starts at tier \(startTier.rawValue)"
-        case .expert: "Starts at tier \(startTier.rawValue), with Expert's rules"
-        }
-    }
-
     var startTier: Tier { difficulty.startTier }
 
     /// The level a run with this many wins is on: the solo run's climb (tier 2 after 8 wins from

@@ -9,16 +9,9 @@ struct DailySetupView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            VStack(spacing: 4) {
-                Text("Today's challenges")
-                    .font(.system(.title3, design: .rounded).weight(.heavy))
-                Text("The same games in the same order for everyone. \(DailyChallenge.triesPerDay) tries each, your best one counts.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mutedInk)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.bottom, 4)
+            Text("Today's challenges")
+                .font(.system(.title3, design: .rounded).weight(.heavy))
+                .padding(.bottom, 4)
             ForEach(DailyKind.allCases) { kind in
                 DailyRow(challenge: DailyChallenge(kind: kind, day: day)) { challenge in
                     // The try is used when the run starts, so backing out of it doesn't give it back.
@@ -26,9 +19,11 @@ struct DailySetupView: View {
                     onStart(challenge)
                 }
             }
-            Text("New games at midnight")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.mutedInk)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text("New games in \(Self.countdown(from: context.date))")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Theme.mutedInk)
+            }
         }
         .padding(.horizontal, 24)
         .padding(.top, 28)
@@ -37,6 +32,16 @@ struct DailySetupView: View {
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)
+    }
+
+    /// The time left until the next day's games (local midnight), as "5h 12m", or "12m" in the last hour.
+    static func countdown(from now: Date, calendar: Calendar = .current) -> String {
+        let midnight = calendar.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0, second: 0),
+                                         matchingPolicy: .nextTime) ?? now.addingTimeInterval(86_400)
+        // Round up, so it never reads 0m while there's still time left.
+        let minutes = max(1, Int((midnight.timeIntervalSince(now) / 60).rounded(.up)))
+        let hours = minutes / 60
+        return hours > 0 ? "\(hours)h \(minutes % 60)m" : "\(minutes)m"
     }
 }
 
@@ -53,14 +58,8 @@ private struct DailyRow: View {
                 Image(systemName: challenge.kind.symbol)
                     .font(.title3.weight(.bold))
                     .frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(challenge.title)
-                        .font(.system(.title3, design: .rounded).weight(.heavy))
-                    Text(challenge.kind.detail)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.mutedInk)
-                        .multilineTextAlignment(.leading)
-                }
+                Text(challenge.title)
+                    .font(.system(.title3, design: .rounded).weight(.heavy))
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 6) {
                     if today.tries > 0 {
@@ -80,7 +79,7 @@ private struct DailyRow: View {
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 68)
+            .frame(maxWidth: .infinity, minHeight: 60)
             .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
             .opacity(left > 0 ? 1 : 0.5)
         }
