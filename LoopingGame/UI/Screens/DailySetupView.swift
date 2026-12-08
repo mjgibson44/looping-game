@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Daily menu: today's two challenges, each with the tries left and the best so far.
+/// The Daily menu: today's four challenges, each with its score once it's been played.
 struct DailySetupView: View {
     let onStart: (DailyChallenge) -> Void
 
@@ -43,7 +43,7 @@ struct DailySetupView: View {
     }
 }
 
-/// One of the day's challenges: what it is, a pip for each try left, and the best score today.
+/// One of the day's challenges: what it is, and the score once it's been played (then it's greyed out).
 private struct DailyRow: View {
     let challenge: DailyChallenge
     let onPick: (DailyChallenge) -> Void
@@ -60,19 +60,10 @@ private struct DailyRow: View {
                 Text("\(challenge.kind.title) #\(challenge.day.number)")
                     .font(.system(.title3, design: .rounded).weight(.heavy))
                 Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 6) {
-                    if today.tries > 0 {
-                        Label("\(today.best)", systemImage: "flame.fill")
-                            .font(.system(.headline, design: .rounded).weight(.bold).monospacedDigit())
-                            .foregroundStyle(Theme.highlight)
-                    }
-                    HStack(spacing: 4) {
-                        ForEach(0..<challenge.triesPerDay, id: \.self) { index in
-                            Circle()
-                                .fill(index < left ? Theme.ink : Theme.surfaceStrong)
-                                .frame(width: 8, height: 8)
-                        }
-                    }
+                if today.tries > 0 {
+                    Label("\(today.best)", systemImage: "flame.fill")
+                        .font(.system(.headline, design: .rounded).weight(.bold).monospacedDigit())
+                        .foregroundStyle(Theme.highlight)
                 }
             }
             .foregroundStyle(Theme.ink)
@@ -85,6 +76,6 @@ private struct DailyRow: View {
         .buttonStyle(.plain)
         .disabled(left == 0)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(challenge.title), \(left) of \(challenge.triesPerDay) tries left, best today \(today.best)")
+        .accessibilityLabel(left > 0 ? challenge.title : "\(challenge.title), played, scored \(today.best)")
     }
 }

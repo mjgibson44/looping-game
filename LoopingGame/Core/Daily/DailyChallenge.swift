@@ -58,10 +58,6 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     /// Every daily is a Lives run, with no clock.
     var mode: RunMode { RunMode(style: .lives, difficulty: difficulty) }
 
-    /// Tries a day. Puzzle Marathon has one, since a second try at the same puzzles would be played
-    /// from memory; the others have three.
-    var triesPerDay: Int { self == .marathon ? 1 : 3 }
-
     /// Lives at the start, which is also the most the run can win back to.
     var lives: Int {
         switch self {
@@ -177,9 +173,10 @@ struct DailyDay: Hashable, Codable {
 }
 
 /// One day's challenge of one kind: the same games in the same order with the same layouts for
-/// everyone, and a few tries at it.
+/// everyone, and one try at it.
 struct DailyChallenge: Hashable {
-    var triesPerDay: Int { kind.triesPerDay }
+    /// One try a day at every daily: a second go at the same games would be played from memory.
+    static let triesPerDay = 1
 
     let kind: DailyKind
     let day: DailyDay
@@ -219,13 +216,13 @@ struct DailyChallenge: Hashable {
 /// What the player has done with a day's challenge.
 struct DailyRecord: Codable, Equatable {
     var day: String
-    /// Tries started.
+    /// Tries started (one a day).
     var tries = 0
-    /// The best score of the tries so far.
+    /// The day's score.
     var best = 0
 }
 
-/// Saves the tries used and the best score for today's challenges, and the best ever for each kind.
+/// Saves whether today's challenges have been tried and what they scored, and the best ever for each kind.
 enum DailyStore {
     private static func key(_ kind: DailyKind) -> String { "daily.\(kind.rawValue)" }
     private static func bestKey(_ kind: DailyKind) -> String { "daily.best.\(kind.rawValue)" }
@@ -248,7 +245,7 @@ enum DailyStore {
     static func triesLeft(_ challenge: DailyChallenge, today: DailyDay = .today,
                           in defaults: UserDefaults = .standard) -> Int {
         guard challenge.day == today else { return 0 }
-        return max(0, challenge.triesPerDay - record(for: challenge, in: defaults).tries)
+        return max(0, DailyChallenge.triesPerDay - record(for: challenge, in: defaults).tries)
     }
 
     /// Uses one of today's tries. False when there are none left.
@@ -262,15 +259,17 @@ enum DailyStore {
         return true
     }
 
-    /// Saves a try's score. Returns true when it is the best of the day so far.
+    /// Saves the day's score. Returns true when it beats every earlier day's at this kind.
     @discardableResult
     static func record(_ score: Int, for challenge: DailyChallenge, in defaults: UserDefaults = .standard) -> Bool {
-        if score > allTimeBest(challenge.kind, in: defaults) { defaults.set(score, forKey: bestKey(challenge.kind)) }
+        let isNewBest = score > allTimeBest(challenge.kind, in: defaults)
+        if isNewBest { defaults.set(score, forKey: bestKey(challenge.kind)) }
         var entry = record(for: challenge, in: defaults)
-        guard score > entry.best else { return false }
-        entry.best = score
-        save(entry, kind: challenge.kind, in: defaults)
-        return true
+        if score > entry.best {
+            entry.best = score
+            save(entry, kind: challenge.kind, in: defaults)
+        }
+        return isNewBest
     }
 
     static func allTimeBest(_ kind: DailyKind, in defaults: UserDefaults = .standard) -> Int {

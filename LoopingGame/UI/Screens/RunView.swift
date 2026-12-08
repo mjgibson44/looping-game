@@ -133,14 +133,14 @@ struct RunView: View {
 }
 
 extension RunView {
-    /// Restart from the pause menu; nil for a daily, whose tries are spent from the game over screen.
+    /// Restart from the pause menu; nil for a daily, which has one try a day.
     private var restartAction: (() -> Void)? {
         guard config.daily == nil else { return nil }
         return { playAgain() }
     }
 
     private func playAgain() {
-        // Another go at a daily uses another of the day's tries.
+        // A daily has one try, so there's no second go at it.
         if let daily = config.daily, config.recordsStats, !DailyStore.beginTry(daily) { return }
         session.stopClock()
         session = RunSession(config: config)

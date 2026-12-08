@@ -14,8 +14,6 @@ struct GameOverView: View {
 
     @State private var showsLeaderboard = false
 
-    private var triesLeft: Int { daily.map { DailyStore.triesLeft($0) } ?? 0 }
-
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
@@ -41,13 +39,8 @@ struct GameOverView: View {
                     }
                     .buttonStyle(SecondaryButtonStyle())
                     .accessibilityLabel("Share your score")
+                    // One try a day, so no Try again.
                     if GameCenter.shared.isAuthenticated { leaderboardButton }
-                    if triesLeft > 0 {
-                        Button(action: onPlayAgain) {
-                            Text("Try again").frame(maxWidth: .infinity, minHeight: 56)
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                    }
                 } else {
                     if GameCenter.shared.isAuthenticated { leaderboardButton }
                     Button(action: onPlayAgain) {
@@ -87,11 +80,6 @@ struct GameOverView: View {
             Text(bestLine)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(isNewBest ? Theme.highlight : Theme.mutedInk)
-            if daily != nil {
-                Text(triesLeft == 0 ? "No tries left today" : triesLeft == 1 ? "1 try left today" : "\(triesLeft) tries left today")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.mutedInk)
-            }
             Text("\(history.rounds.count) \(history.rounds.count == 1 ? "game" : "games") in \(Self.clock(history.playTime))")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mutedInk)
@@ -106,7 +94,8 @@ struct GameOverView: View {
 
     private var bestLine: String {
         if let daily {
-            return isNewBest ? "Best today!" : "Best today: \(DailyStore.record(for: daily).best)"
+            // The best of every day's try at this daily.
+            return isNewBest ? "New best!" : "Best: \(DailyStore.allTimeBest(daily.kind))"
         }
         return isNewBest ? "New best!" : "Best: \(HighScoreStore.best(for: mode))"
     }
