@@ -82,6 +82,9 @@ final class GameCenter {
                         GameCenter.shared.submit(score: DailyStore.record(for: daily).best, daily: daily)
                     }
                 }
+                #if DEBUG
+                if GKLocalPlayer.local.isAuthenticated { PartyLab.runIfAsked() }
+                #endif
                 // Keep the floating Game Center badge out of the way of the games.
                 GKAccessPoint.shared.isActive = false
             }
