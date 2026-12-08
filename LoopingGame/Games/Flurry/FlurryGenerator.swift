@@ -38,8 +38,10 @@ struct FlurryPuzzle: Equatable {
     /// Field size in abstract units. The view scales it uniformly to fit.
     static let width = 1.0
     static let height = 0.8
-    /// Clear space between two shapes in a lane, and between a shape and its lane's edge (half each side).
+    /// Clear space between two shapes in a lane.
     static let minGap = 0.04
+    /// Clear space between shapes in neighbouring lanes (half of it at each lane edge).
+    static let laneGap = 0.02
 
     /// The answer: how many items are of the target kind.
     var count: Int { items.filter { $0.kind == targetKind }.count }
@@ -148,7 +150,7 @@ enum FlurryGenerator {
             let top = Double(lane) * laneHeight
             for (kind, spawn) in zip(laneKinds[lane], spawns) {
                 let radius = Double.lerp(params.radius.lowerBound, params.radius.upperBound, rng.unit())
-                let inset = radius + FlurryPuzzle.minGap / 2
+                let inset = radius + FlurryPuzzle.laneGap / 2
                 let y = Double.lerp(top + inset, top + laneHeight - inset, rng.unit())
                 let rotation = kind == .circle ? 0 : Double.lerp(-maxRotation, maxRotation, rng.unit())
                 items.append(FlurryItem(kind: kind, lane: lane, y: y, radius: radius, rotation: rotation,

@@ -30,7 +30,7 @@ struct FlurryTests {
         for row in rows {
             #expect(row.radius.lowerBound >= 0.05)  // about 19pt across the screen's width
             // Two of the largest shapes fit a lane with their gaps.
-            #expect(2 * row.radius.upperBound + FlurryPuzzle.minGap <= FlurryPuzzle.laneHeight(lanes: row.lanes) + 1e-9)
+            #expect(2 * row.radius.upperBound + FlurryPuzzle.laneGap <= FlurryPuzzle.laneHeight(lanes: row.lanes) + 1e-9)
             #expect(row.distractorKinds <= FlashCountKind.allCases.count - 2)
         }
     }
@@ -71,8 +71,8 @@ struct FlurryTests {
                 #expect(item.spawn >= 0 && item.spawn <= params.window + 1e-9)
                 // Inside its own lane band, with half a gap to spare.
                 let top = Double(item.lane) * laneHeight
-                #expect(item.y - item.radius >= top + FlurryPuzzle.minGap / 2 - 1e-9, "seed \(seed)")
-                #expect(item.y + item.radius <= top + laneHeight - FlurryPuzzle.minGap / 2 + 1e-9, "seed \(seed)")
+                #expect(item.y - item.radius >= top + FlurryPuzzle.laneGap / 2 - 1e-9, "seed \(seed)")
+                #expect(item.y + item.radius <= top + laneHeight - FlurryPuzzle.laneGap / 2 + 1e-9, "seed \(seed)")
                 if item.kind == .circle { #expect(item.rotation == 0) }
                 #expect(abs(item.rotation) <= FlurryGenerator.maxRotation + 1e-9)
                 if !params.mixedDirections { #expect(item.speed < 0) }
