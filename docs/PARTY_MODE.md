@@ -10,6 +10,12 @@ and compare scores. Home → Multiplayer → Party → Host a party or Join a pa
   players in the same group, so everyone who types the code lands in one `GKMatch`. No App Store
   Connect setup is needed. The host keeps asking Game Center for more players
   (`GKMatchmaker.addPlayers`), which is what lets people arrive one at a time.
+- The search never waits on Game Center for ever (`GameKitPartyConnection`): a request that has
+  found nobody is made again every 45 seconds and when the app comes back to the front; a match
+  whose players don't connect within 20 seconds, or that everyone has left, is given up for a fresh
+  search; the players in a match are read once a second as well as when Game Center reports a
+  change; and what Game Center refuses is shown on the waiting screen and the host's lobby
+  (`PartySession.linkTrouble`) and logged (subsystem `com.mgibson.loopinggame`, category `party`).
 - The host picks the format, the length and (free-for-all) Head start, and presses Start. Players
   can switch team; the host can deal the teams again.
 
@@ -110,7 +116,9 @@ The lobby, a whole match, the host handover and rejoining are tested in memory
 (`LoopingGameTests/PartyTests.swift`) and can be tried with bots (`-partyBots <n>`, or the debug
 toggle under Party). What only real phones can show:
 
-- that Game Center puts everyone with the same code in one match, and how long that takes;
+- that Game Center puts everyone with the same code in one match, and how long that takes (the
+  first try with two phones on build 130, 2026-12-07, never got past "Looking for party" on the
+  joining phone; the search upkeep above was added after it and is itself untested on phones);
 - that a match of 8 or more stays connected;
 - that a player Game Center dropped (it drops a phone whose app is in the background) can get back
   into the same match with Rejoin. Game Center has no call for rejoining a match of more than two,

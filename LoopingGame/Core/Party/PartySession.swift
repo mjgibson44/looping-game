@@ -117,6 +117,10 @@ final class PartySession {
     private(set) var away: Set<PartyPlayerID> = []
     /// This phone's app is in the background.
     private(set) var isAway = false
+    /// What is in the way of finding the party (Game Center's refusal, in words), or nil.
+    private(set) var linkTrouble: String?
+    /// The party has been found and this phone is still connecting to the players in it.
+    private(set) var isLinking = false
 
     // The match
     private(set) var start: PartyStart?
@@ -535,6 +539,8 @@ final class PartySession {
             connection.send(.away(true))
         } else {
             isAway = false
+            // A search does not always outlive the time in the background.
+            connection.refresh()
             connection.send(.away(false))
             if connection.status == .failed {
                 linkLost()
@@ -719,6 +725,7 @@ final class PartySession {
 
     private func peersChanged() {
         peers = connection.peers
+        isLinking = connection.isConnecting
         away.formIntersection(peers)
         // In the lobby a player who drops is simply gone; in a match their place is kept.
         if isHost, stage == .lobby, let roster,
@@ -728,6 +735,8 @@ final class PartySession {
     }
 
     private func statusChanged() {
+        linkTrouble = connection.trouble
+        isLinking = connection.isConnecting
         if connection.status == .failed { linkLost() }
     }
 
