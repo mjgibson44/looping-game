@@ -45,13 +45,14 @@ enum KeepCountGenerator {
     //
     // | Tier | Bar  | Quiet beats | Beat       | Within | Taps |
     // |------|------|-------------|------------|--------|------|
-    // | 1    | 4–6  | 2–3         | 0.50–0.60s | 36%    | 1    |
-    // | 2    | 5–7  | 3–4         | 0.50–0.60s | 34%    | 1    |
-    // | 3    | 6–8  | 4–5         | 0.45–0.60s | 32%    | 1    |
-    // | 4    | 6–8  | 5–6         | 0.45–0.60s | 30%    | 1    |
-    // | 5    | 7–8  | 6–7         | 0.42–0.60s | 28%    | 2    |
-    // | 6    | 8    | 7–8         | 0.40–0.60s | 26%    | 2    |
+    // | 1    | 5–6  | 3–4         | 0.50–0.60s | 28%    | 1    |
+    // | 2    | 6–7  | 4–5         | 0.48–0.60s | 26%    | 1    |
+    // | 3    | 6–8  | 5–6         | 0.45–0.60s | 24%    | 2    |
+    // | 4    | 7–8  | 6–7         | 0.42–0.60s | 22%    | 2    |
+    // | 5    | 8    | 6–8         | 0.40–0.60s | 20%    | 2    |
+    // | 6    | 8    | 7–8         | 0.40–0.60s | 18%    | 2    |
     //
+    // Matt (2026-12-08): harder overall, so the windows are tighter, more beats go quiet and two taps start at tier 3.
     // "Quiet beats" is how many beats of the second bar go by unheard up to the last tap.
     struct Settings: Equatable {
         let beats: ClosedRange<Int>
@@ -65,12 +66,12 @@ enum KeepCountGenerator {
 
     static func settings(for tier: Tier) -> Settings {
         tier.pick(
-            Settings(beats: 4...6, quiet: 2...3, interval: 0.50...0.60, tolerance: 0.36, taps: 1, leadIn: 0.9),
-            Settings(beats: 5...7, quiet: 3...4, interval: 0.50...0.60, tolerance: 0.34, taps: 1, leadIn: 0.7),
-            Settings(beats: 6...8, quiet: 4...5, interval: 0.45...0.60, tolerance: 0.32, taps: 1, leadIn: 0.5),
-            Settings(beats: 6...8, quiet: 5...6, interval: 0.45...0.60, tolerance: 0.30, taps: 1, leadIn: 0.5),
-            Settings(beats: 7...8, quiet: 6...7, interval: 0.42...0.60, tolerance: 0.28, taps: 2, leadIn: 0.5),
-            Settings(beats: 8...8, quiet: 7...8, interval: 0.40...0.60, tolerance: 0.26, taps: 2, leadIn: 0.5)
+            Settings(beats: 5...6, quiet: 3...4, interval: 0.50...0.60, tolerance: 0.28, taps: 1, leadIn: 0.7),
+            Settings(beats: 6...7, quiet: 4...5, interval: 0.48...0.60, tolerance: 0.26, taps: 1, leadIn: 0.5),
+            Settings(beats: 6...8, quiet: 5...6, interval: 0.45...0.60, tolerance: 0.24, taps: 2, leadIn: 0.5),
+            Settings(beats: 7...8, quiet: 6...7, interval: 0.42...0.60, tolerance: 0.22, taps: 2, leadIn: 0.5),
+            Settings(beats: 8...8, quiet: 6...8, interval: 0.40...0.60, tolerance: 0.20, taps: 2, leadIn: 0.5),
+            Settings(beats: 8...8, quiet: 7...8, interval: 0.40...0.60, tolerance: 0.18, taps: 2, leadIn: 0.5)
         )
     }
 
