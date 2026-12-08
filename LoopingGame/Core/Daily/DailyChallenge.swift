@@ -7,39 +7,47 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     case classic
     /// A Lives run with 3 lives from tier 4 with Lives Expert's rules, on every game.
     case expert
-    /// Only the puzzle games, from tier 1, with one life.
-    case marathon
-    /// Only the skill games, from tier 1, with one life.
-    case gauntlet
+    /// Puzzle Precision: only the puzzle games, from tier 1, with one life. (Its raw value is from
+    /// when it was Puzzle Marathon; saved scores and the Game Center board are keyed by it.)
+    case precision = "marathon"
+    /// Reflex Rush: only the skill games, from tier 1, with one life. (Raw value from when it was
+    /// Gauntlet.)
+    case rush = "gauntlet"
 
     var id: String { rawValue }
 
     /// The solo difficulty it plays like.
     var difficulty: RunDifficulty {
         switch self {
-        case .classic, .marathon, .gauntlet: .classic
+        case .classic, .precision, .rush: .classic
         case .expert: .expert
         }
     }
 
-    /// "Classic", "Expert", "Puzzle Marathon", "Gauntlet".
+    /// "Classic", "Expert", "Puzzle Precision", "Reflex Rush".
     var title: String {
         switch self {
         case .classic, .expert: difficulty.title
-        case .marathon: "Puzzle Marathon"
-        case .gauntlet: "Gauntlet"
+        case .precision: "Puzzle Precision"
+        case .rush: "Reflex Rush"
         }
     }
 
-    /// For the home screen's small cards: "Marathon" in place of "Puzzle Marathon".
-    var shortTitle: String { self == .marathon ? "Marathon" : title }
+    /// For the home screen's small cards: "Precision" and "Rush" in place of the full names.
+    var shortTitle: String {
+        switch self {
+        case .classic, .expert: title
+        case .precision: "Precision"
+        case .rush: "Rush"
+        }
+    }
 
     var symbol: String {
         switch self {
         case .classic: "calendar"
         case .expert: "bolt.fill"
-        case .marathon: "puzzlepiece.fill"
-        case .gauntlet: "hare.fill"
+        case .precision: "puzzlepiece.fill"
+        case .rush: "hare.fill"
         }
     }
 
@@ -47,13 +55,13 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     var games: [MiniGameID] {
         switch self {
         case .classic, .expert: MiniGameID.allCases
-        case .marathon: MiniGameID.allCases.filter { $0.challengeGroup == .puzzle }
-        case .gauntlet: MiniGameID.allCases.filter { $0.challengeGroup == .skill }
+        case .precision: MiniGameID.allCases.filter { $0.challengeGroup == .puzzle }
+        case .rush: MiniGameID.allCases.filter { $0.challengeGroup == .skill }
         }
     }
 
-    /// Marathon and Gauntlet have one life: the first loss ends the run.
-    var isOneLife: Bool { self == .marathon || self == .gauntlet }
+    /// Puzzle Precision and Reflex Rush have one life: the first loss ends the run.
+    var isOneLife: Bool { self == .precision || self == .rush }
 
     /// Every daily is a Lives run, with no clock.
     var mode: RunMode { RunMode(style: .lives, difficulty: difficulty) }
@@ -63,7 +71,7 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .classic: 5
         case .expert: 3
-        case .marathon, .gauntlet: 1
+        case .precision, .rush: 1
         }
     }
 
@@ -72,43 +80,43 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     /// Wins at which a one-life daily reaches tiers 2 to 6: about three times as fast as a solo run's
     /// 8, 18, 30, 44 and 60, since one life ends most runs early.
     static let oneLifeThresholds = [3, 7, 11, 16, 21]
-    /// Gauntlet keeps climbing past tier 6: a level every this many wins (level 7 at 26 wins), up
-    /// to `RunLevel.top`. Each runs every game 8% faster on tier 6's settings. Marathon stops at
+    /// Reflex Rush keeps climbing past tier 6: a level every this many wins (level 7 at 26 wins), up
+    /// to `RunLevel.top`. Each runs every game 8% faster on tier 6's settings. Puzzle Precision stops at
     /// tier 6, since speed doesn't make a puzzle harder.
-    static let gauntletWinsPerLevelPastSix = 5
+    static let rushWinsPerLevelPastSix = 5
 
     /// The level a run with this many wins is on. Classic and Expert climb like the solo run (tier 2
     /// after 8 wins from tier 1, and so on), counted from the starting tier, to tier 6; the one-life
-    /// dailies climb faster (`oneLifeThresholds`), and Gauntlet goes on past tier 6.
+    /// dailies climb faster (`oneLifeThresholds`), and Reflex Rush goes on past tier 6.
     func level(score: Int) -> RunLevel {
         let score = max(0, score)
         if isOneLife {
             let tier = 1 + Self.oneLifeThresholds.filter { score >= $0 }.count
-            guard self == .gauntlet, let six = Self.oneLifeThresholds.last, score >= six else { return RunLevel(tier) }
-            return RunLevel(6 + (score - six) / Self.gauntletWinsPerLevelPastSix)
+            guard self == .rush, let six = Self.oneLifeThresholds.last, score >= six else { return RunLevel(tier) }
+            return RunLevel(6 + (score - six) / Self.rushWinsPerLevelPastSix)
         }
         return RunLevel(Tier.forScore(score + (Tier.thresholds[startTier] ?? 0)))
     }
 
-    /// Each plays by its Lives mode's rules (no bonuses). Marathon also lets the player study a
+    /// Each plays by its Lives mode's rules (no bonuses). Puzzle Precision also lets the player study a
     /// memorize game for as long as they like.
     var rules: MiniGameRules {
         var rules = mode.rules
-        rules.untimedStudy = self == .marathon
+        rules.untimedStudy = self == .precision
         return rules
     }
 }
 
 /// Which one-life daily a game belongs to.
 enum ChallengeGroup {
-    /// Puzzle Marathon: something to work out or memorize at your own pace.
+    /// Puzzle Precision: something to work out or memorize at your own pace.
     case puzzle
-    /// Gauntlet: skill and reflexes.
+    /// Reflex Rush: skill and reflexes.
     case skill
 }
 
 extension MiniGameID {
-    /// Puzzle Marathon's and Gauntlet's games. Nil for the games that are only in the Classic and
+    /// Puzzle Precision's and Reflex Rush's games. Nil for the games that are only in the Classic and
     /// Expert dailies: ones that are easy to fail on a single beat of timing or memory (Piano, Echo,
     /// Block Fit, Flash Count, Inner Clock) and Oh Deer. Every new game must be placed here.
     var challengeGroup: ChallengeGroup? {
@@ -186,7 +194,7 @@ struct DailyChallenge: Hashable {
         self.day = day
     }
 
-    /// "Daily Classic #7", "Daily Gauntlet #7".
+    /// "Daily Classic #7", "Daily Reflex Rush #7".
     var title: String { "Daily \(kind.title) #\(day.number)" }
 
     /// What the run's games and their layouts are drawn from: the day and the kind, hashed (FNV-1a)

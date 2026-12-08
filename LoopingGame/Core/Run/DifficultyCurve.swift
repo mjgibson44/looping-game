@@ -64,7 +64,7 @@ enum Tier: Int, CaseIterable, Comparable, Identifiable {
     static func < (a: Tier, b: Tier) -> Bool { a.rawValue < b.rawValue }
 }
 
-/// How hard a run is right now. Levels 1...6 are the tiers; only the Gauntlet daily goes past 6
+/// How hard a run is right now. Levels 1...6 are the tiers; only the Reflex Rush daily goes past 6
 /// (`DailyKind.level(score:)`). Past 6 there are no
 /// harder settings to read, so every game keeps its tier 6 settings and the whole game runs faster,
 /// while a win pays less and a loss costs more. It is shown to the player as "Tier 7", "Tier 8"...
