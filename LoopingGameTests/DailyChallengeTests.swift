@@ -86,8 +86,8 @@ struct DailyChallengeTests {
     @Test func eachDailyHasItsOwnBoard() {
         #expect(GameCenter.leaderboardID(for: DailyKind.classic) == "com.mgibson.loopinggame.daily.classic")
         #expect(GameCenter.leaderboardID(for: DailyKind.expert) == "com.mgibson.loopinggame.daily.expert")
-        #expect(GameCenter.leaderboardID(for: DailyKind.marathon) == "com.mgibson.loopinggame.daily.marathon")
-        #expect(GameCenter.leaderboardID(for: DailyKind.gauntlet) == "com.mgibson.loopinggame.daily.gauntlet")
+        #expect(GameCenter.leaderboardID(for: DailyKind.precision) == "com.mgibson.loopinggame.daily.marathon")
+        #expect(GameCenter.leaderboardID(for: DailyKind.btc) == "com.mgibson.loopinggame.daily.gauntlet")
         let ids = GameCenter.Leaderboard.runs.map(\.id) + GameCenter.Leaderboard.dailies.map(\.id)
         #expect(Set(ids).count == ids.count)
     }
@@ -181,18 +181,18 @@ struct DailyChallengeTests {
         #expect(expert.phase == .over)
     }
 
-    @Test func marathonIsThePuzzlesAndGauntletTheRest() {
-        let marathon = DailyKind.marathon.games
-        let gauntlet = DailyKind.gauntlet.games
-        #expect(marathon.count == 10 && gauntlet.count == 13)
-        #expect(Set(marathon).isDisjoint(with: gauntlet))
-        #expect(marathon.contains(.pathfinder) && gauntlet.contains(.ledges))
+    @Test func precisionIsThePuzzlesAndBTCTheSkills() {
+        let precision = DailyKind.precision.games
+        let btc = DailyKind.btc.games
+        #expect(precision.count == 10 && btc.count == 13)
+        #expect(Set(precision).isDisjoint(with: btc))
+        #expect(precision.contains(.pathfinder) && btc.contains(.ledges))
         // These are only in the Classic and Expert dailies.
         let neither: Set<MiniGameID> = [.deer, .piano, .echo, .tetrisPlacement, .flashCount, .innerClock]
-        #expect(Set(marathon).union(gauntlet).union(neither) == Set(MiniGameID.allCases))
-        #expect(Set(marathon).union(gauntlet).isDisjoint(with: neither))
+        #expect(Set(precision).union(btc).union(neither) == Set(MiniGameID.allCases))
+        #expect(Set(precision).union(btc).isDisjoint(with: neither))
         #expect(Set(DailyKind.classic.games) == Set(MiniGameID.allCases))
-        for kind in [DailyKind.marathon, .gauntlet] {
+        for kind in [DailyKind.precision, .btc] {
             let run = session(kind)
             var seen: Set<MiniGameID> = []
             for _ in 0..<30 {
@@ -204,8 +204,8 @@ struct DailyChallengeTests {
         }
     }
 
-    @Test func marathonAndGauntletClimbAboutThreeTimesAsFast() {
-        for kind in [DailyKind.marathon, .gauntlet] {
+    @Test func precisionAndBTCClimbAboutThreeTimesAsFast() {
+        for kind in [DailyKind.precision, .btc] {
             let levels = [0, 2, 3, 6, 7, 10, 11, 15, 16, 20, 21, 25].map { kind.level(score: $0).number }
             #expect(levels == [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6])
             let run = session(kind)
@@ -214,23 +214,23 @@ struct DailyChallengeTests {
         }
     }
 
-    @Test func gauntletGoesPastTierSixButMarathonDoesNot() {
-        let gauntlet = [26, 30, 31, 46, 51, 500].map { DailyKind.gauntlet.level(score: $0).number }
-        #expect(gauntlet == [7, 7, 8, 11, 12, 12])
-        #expect(DailyKind.gauntlet.level(score: 26).tier == .six)
-        #expect(DailyKind.gauntlet.level(score: 26).speed > 1)
-        #expect(DailyKind.marathon.level(score: 500).number == 6)
+    @Test func btcGoesPastTierSixButPrecisionDoesNot() {
+        let btc = [26, 30, 31, 46, 51, 500].map { DailyKind.btc.level(score: $0).number }
+        #expect(btc == [7, 7, 8, 11, 12, 12])
+        #expect(DailyKind.btc.level(score: 26).tier == .six)
+        #expect(DailyKind.btc.level(score: 26).speed > 1)
+        #expect(DailyKind.precision.level(score: 500).number == 6)
         #expect(DailyKind.classic.level(score: 500).number == 6)
         #expect(DailyKind.expert.level(score: 500).number == 6)
     }
 
-    @Test func marathonAndGauntletHaveOneLifeAndNoClock() {
-        for kind in [DailyKind.marathon, .gauntlet] {
+    @Test func precisionAndBTCHaveOneLifeAndNoClock() {
+        for kind in [DailyKind.precision, .btc] {
             #expect(kind.startTier == .one)
             let run = session(kind)
             #expect(run.usesLives && run.lives == 1 && !run.isSuddenDeath)
             #expect(!run.context().rules.bonuses)
-            #expect(run.context().rules.untimedStudy == (kind == .marathon))
+            #expect(run.context().rules.untimedStudy == (kind == .precision))
             // No clock: a game can take as long as it takes.
             run.advance(by: run.config.readyDuration + 0.01)
             run.advance(by: 600)
@@ -242,7 +242,7 @@ struct DailyChallengeTests {
         }
     }
 
-    @Test func marathonsMemorizeGamesWaitForThePlayer() {
+    @Test func precisionsMemorizeGamesWaitForThePlayer() {
         var rng = SeededRNG(seed: 7)
         var sequence = MemorySequenceModel(puzzle: MemorySequenceGenerator.generate(difficulty: 1, rng: &rng), untimedStudy: true)
         var sandwich = SandwichModel(puzzle: SandwichGenerator.make(difficulty: 1, rng: &rng), untimedStudy: true)
@@ -263,35 +263,47 @@ struct DailyChallengeTests {
         #expect(timed.phase == .building)
     }
 
-    @Test func aDayHasThreeTriesAndKeepsTheBest() {
+    @Test func everyDailyHasOneTryADay() {
+        let defaults = emptyDefaults()
+        for kind in DailyKind.allCases {
+            let challenge = DailyChallenge(kind: kind, day: day)
+            #expect(DailyStore.triesLeft(challenge, today: day, in: defaults) == 1)
+            #expect(DailyStore.beginTry(challenge, today: day, in: defaults))
+            // A second go at the same games would be played from memory.
+            #expect(!DailyStore.beginTry(challenge, today: day, in: defaults))
+            #expect(DailyStore.triesLeft(challenge, today: day, in: defaults) == 0)
+        }
+    }
+
+    @Test func aDayKeepsItsScoreAndTheBestEver() {
         let defaults = emptyDefaults()
         let challenge = DailyChallenge(kind: .classic, day: day)
-        #expect(DailyStore.triesLeft(challenge, today: day, in: defaults) == 3)
-        for _ in 0..<3 { #expect(DailyStore.beginTry(challenge, today: day, in: defaults)) }
-        #expect(!DailyStore.beginTry(challenge, today: day, in: defaults))
-        #expect(DailyStore.triesLeft(challenge, today: day, in: defaults) == 0)
+        DailyStore.beginTry(challenge, today: day, in: defaults)
         #expect(DailyStore.record(12, for: challenge, in: defaults))
-        #expect(!DailyStore.record(9, for: challenge, in: defaults))
         #expect(DailyStore.record(for: challenge, in: defaults).best == 12)
-        // The other challenge has its own tries.
-        #expect(DailyStore.triesLeft(DailyChallenge(kind: .expert, day: day), today: day, in: defaults) == 3)
-        #expect(DailyStore.triesLeft(DailyChallenge(kind: .gauntlet, day: day), today: day, in: defaults) == 3)
-        // Puzzle Marathon has one: a second go at the same puzzles would be from memory.
-        let marathon = DailyChallenge(kind: .marathon, day: day)
-        #expect(DailyStore.triesLeft(marathon, today: day, in: defaults) == 1)
-        #expect(DailyStore.beginTry(marathon, today: day, in: defaults))
-        #expect(!DailyStore.beginTry(marathon, today: day, in: defaults))
+
+        // Another day: the score is kept for that day, and it's a new best only past 12.
+        let tomorrow = DailyDay(year: 2026, month: 12, day: 8)
+        let next = DailyChallenge(kind: .classic, day: tomorrow)
+        #expect(!DailyStore.record(9, for: next, in: defaults))
+        #expect(DailyStore.record(for: next, in: defaults).best == 9)
+        #expect(DailyStore.allTimeBest(.classic, in: defaults) == 12)
+        let dayAfter = DailyChallenge(kind: .classic, day: DailyDay(year: 2026, month: 12, day: 9))
+        #expect(DailyStore.record(15, for: dayAfter, in: defaults))
+        #expect(DailyStore.allTimeBest(.classic, in: defaults) == 15)
+        // Each kind keeps its own.
+        #expect(DailyStore.allTimeBest(.expert, in: defaults) == 0)
     }
 
     @Test func aNewDayStartsClean() {
         let defaults = emptyDefaults()
         let challenge = DailyChallenge(kind: .classic, day: day)
-        for _ in 0..<3 { DailyStore.beginTry(challenge, today: day, in: defaults) }
+        DailyStore.beginTry(challenge, today: day, in: defaults)
         DailyStore.record(12, for: challenge, in: defaults)
 
         let tomorrow = DailyDay(year: 2026, month: 12, day: 8)
         let next = DailyChallenge(kind: .classic, day: tomorrow)
-        #expect(DailyStore.triesLeft(next, today: tomorrow, in: defaults) == 3)
+        #expect(DailyStore.triesLeft(next, today: tomorrow, in: defaults) == 1)
         #expect(DailyStore.record(for: next, in: defaults).best == 0)
         #expect(DailyStore.allTimeBest(.classic, in: defaults) == 12)
         // Yesterday's challenge can't be played today.

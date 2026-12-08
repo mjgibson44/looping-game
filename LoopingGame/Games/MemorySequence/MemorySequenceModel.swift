@@ -13,7 +13,7 @@ struct MemorySequenceModel: Equatable {
     private(set) var entry: [PadToken] = []
     private(set) var outcome: Outcome = .playing
 
-    /// The study phase lasts until `startEarly()` (Puzzle Marathon), with no time limit.
+    /// The study phase lasts until `startEarly()` (Puzzle Precision), with no time limit.
     let untimedStudy: Bool
 
     init(puzzle: MemorySequencePuzzle, untimedStudy: Bool = false) {

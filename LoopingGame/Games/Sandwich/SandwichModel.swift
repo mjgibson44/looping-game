@@ -15,7 +15,7 @@ struct SandwichModel: Equatable {
     private(set) var wrong: SandwichIngredient?
     private(set) var outcome: Outcome = .playing
 
-    /// The study phase lasts until `startEarly()` (Puzzle Marathon), with no time limit.
+    /// The study phase lasts until `startEarly()` (Puzzle Precision), with no time limit.
     let untimedStudy: Bool
 
     init(puzzle: SandwichPuzzle, untimedStudy: Bool = false) {

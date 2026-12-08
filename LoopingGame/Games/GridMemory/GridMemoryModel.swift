@@ -47,7 +47,7 @@ struct GridMemoryModel: Equatable {
     private(set) var wrongTile: Int?
     private(set) var outcome: Outcome = .playing
 
-    /// The study phase lasts until `startEarly()` (Puzzle Marathon), with no time limit.
+    /// The study phase lasts until `startEarly()` (Puzzle Precision), with no time limit.
     let untimedStudy: Bool
 
     init(puzzle: GridMemoryPuzzle, untimedStudy: Bool = false) {

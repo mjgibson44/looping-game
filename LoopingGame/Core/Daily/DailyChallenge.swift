@@ -7,39 +7,47 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     case classic
     /// A Lives run with 3 lives from tier 4 with Lives Expert's rules, on every game.
     case expert
-    /// Only the puzzle games, from tier 1, with one life.
-    case marathon
-    /// Only the skill games, from tier 1, with one life.
-    case gauntlet
+    /// Puzzle Precision: only the puzzle games, from tier 1, with one life. (Its raw value is from
+    /// when it was Puzzle Marathon; saved scores and the Game Center board are keyed by it.)
+    case precision = "marathon"
+    /// Brain-Thumb-Connection: only the skill games, from tier 1, with one life. (Raw value from when it was
+    /// Gauntlet.)
+    case btc = "gauntlet"
 
     var id: String { rawValue }
 
     /// The solo difficulty it plays like.
     var difficulty: RunDifficulty {
         switch self {
-        case .classic, .marathon, .gauntlet: .classic
+        case .classic, .precision, .btc: .classic
         case .expert: .expert
         }
     }
 
-    /// "Classic", "Expert", "Puzzle Marathon", "Gauntlet".
+    /// "Classic", "Expert", "Puzzle Precision", "Brain-Thumb-Connection".
     var title: String {
         switch self {
         case .classic, .expert: difficulty.title
-        case .marathon: "Puzzle Marathon"
-        case .gauntlet: "Gauntlet"
+        case .precision: "Puzzle Precision"
+        case .btc: "Brain-Thumb-Connection"
         }
     }
 
-    /// For the home screen's small cards: "Marathon" in place of "Puzzle Marathon".
-    var shortTitle: String { self == .marathon ? "Marathon" : title }
+    /// For the home screen's small cards: "Precision", and "BTC" for Brain-Thumb-Connection.
+    var shortTitle: String {
+        switch self {
+        case .classic, .expert: title
+        case .precision: "Precision"
+        case .btc: "BTC"
+        }
+    }
 
     var symbol: String {
         switch self {
         case .classic: "calendar"
         case .expert: "bolt.fill"
-        case .marathon: "puzzlepiece.fill"
-        case .gauntlet: "hare.fill"
+        case .precision: "puzzlepiece.fill"
+        case .btc: "hare.fill"
         }
     }
 
@@ -47,27 +55,23 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     var games: [MiniGameID] {
         switch self {
         case .classic, .expert: MiniGameID.allCases
-        case .marathon: MiniGameID.allCases.filter { $0.challengeGroup == .puzzle }
-        case .gauntlet: MiniGameID.allCases.filter { $0.challengeGroup == .skill }
+        case .precision: MiniGameID.allCases.filter { $0.challengeGroup == .puzzle }
+        case .btc: MiniGameID.allCases.filter { $0.challengeGroup == .skill }
         }
     }
 
-    /// Marathon and Gauntlet have one life: the first loss ends the run.
-    var isOneLife: Bool { self == .marathon || self == .gauntlet }
+    /// Puzzle Precision and Brain-Thumb-Connection have one life: the first loss ends the run.
+    var isOneLife: Bool { self == .precision || self == .btc }
 
     /// Every daily is a Lives run, with no clock.
     var mode: RunMode { RunMode(style: .lives, difficulty: difficulty) }
-
-    /// Tries a day. Puzzle Marathon has one, since a second try at the same puzzles would be played
-    /// from memory; the others have three.
-    var triesPerDay: Int { self == .marathon ? 1 : 3 }
 
     /// Lives at the start, which is also the most the run can win back to.
     var lives: Int {
         switch self {
         case .classic: 5
         case .expert: 3
-        case .marathon, .gauntlet: 1
+        case .precision, .btc: 1
         }
     }
 
@@ -76,43 +80,43 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     /// Wins at which a one-life daily reaches tiers 2 to 6: about three times as fast as a solo run's
     /// 8, 18, 30, 44 and 60, since one life ends most runs early.
     static let oneLifeThresholds = [3, 7, 11, 16, 21]
-    /// Gauntlet keeps climbing past tier 6: a level every this many wins (level 7 at 26 wins), up
-    /// to `RunLevel.top`. Each runs every game 8% faster on tier 6's settings. Marathon stops at
+    /// Brain-Thumb-Connection keeps climbing past tier 6: a level every this many wins (level 7 at 26 wins), up
+    /// to `RunLevel.top`. Each runs every game 8% faster on tier 6's settings. Puzzle Precision stops at
     /// tier 6, since speed doesn't make a puzzle harder.
-    static let gauntletWinsPerLevelPastSix = 5
+    static let btcWinsPerLevelPastSix = 5
 
     /// The level a run with this many wins is on. Classic and Expert climb like the solo run (tier 2
     /// after 8 wins from tier 1, and so on), counted from the starting tier, to tier 6; the one-life
-    /// dailies climb faster (`oneLifeThresholds`), and Gauntlet goes on past tier 6.
+    /// dailies climb faster (`oneLifeThresholds`), and Brain-Thumb-Connection goes on past tier 6.
     func level(score: Int) -> RunLevel {
         let score = max(0, score)
         if isOneLife {
             let tier = 1 + Self.oneLifeThresholds.filter { score >= $0 }.count
-            guard self == .gauntlet, let six = Self.oneLifeThresholds.last, score >= six else { return RunLevel(tier) }
-            return RunLevel(6 + (score - six) / Self.gauntletWinsPerLevelPastSix)
+            guard self == .btc, let six = Self.oneLifeThresholds.last, score >= six else { return RunLevel(tier) }
+            return RunLevel(6 + (score - six) / Self.btcWinsPerLevelPastSix)
         }
         return RunLevel(Tier.forScore(score + (Tier.thresholds[startTier] ?? 0)))
     }
 
-    /// Each plays by its Lives mode's rules (no bonuses). Marathon also lets the player study a
+    /// Each plays by its Lives mode's rules (no bonuses). Puzzle Precision also lets the player study a
     /// memorize game for as long as they like.
     var rules: MiniGameRules {
         var rules = mode.rules
-        rules.untimedStudy = self == .marathon
+        rules.untimedStudy = self == .precision
         return rules
     }
 }
 
 /// Which one-life daily a game belongs to.
 enum ChallengeGroup {
-    /// Puzzle Marathon: something to work out or memorize at your own pace.
+    /// Puzzle Precision: something to work out or memorize at your own pace.
     case puzzle
-    /// Gauntlet: skill and reflexes.
+    /// Brain-Thumb-Connection: skill and reflexes.
     case skill
 }
 
 extension MiniGameID {
-    /// Puzzle Marathon's and Gauntlet's games. Nil for the games that are only in the Classic and
+    /// Puzzle Precision's and Brain-Thumb-Connection's games. Nil for the games that are only in the Classic and
     /// Expert dailies: ones that are easy to fail on a single beat of timing or memory (Piano, Echo,
     /// Block Fit, Flash Count, Inner Clock) and Oh Deer. Every new game must be placed here.
     var challengeGroup: ChallengeGroup? {
@@ -177,9 +181,10 @@ struct DailyDay: Hashable, Codable {
 }
 
 /// One day's challenge of one kind: the same games in the same order with the same layouts for
-/// everyone, and a few tries at it.
+/// everyone, and one try at it.
 struct DailyChallenge: Hashable {
-    var triesPerDay: Int { kind.triesPerDay }
+    /// One try a day at every daily: a second go at the same games would be played from memory.
+    static let triesPerDay = 1
 
     let kind: DailyKind
     let day: DailyDay
@@ -189,18 +194,29 @@ struct DailyChallenge: Hashable {
         self.day = day
     }
 
-    /// "Daily Classic #7", "Daily Gauntlet #7".
+    /// "Daily Classic #7", "Daily Brain-Thumb-Connection #7".
     var title: String { "Daily \(kind.title) #\(day.number)" }
 
     /// What the run's games and their layouts are drawn from: the day and the kind, hashed (FNV-1a)
     /// so every phone works out the same number.
     var seed: UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in "\(day.key).\(kind.rawValue)".utf8 {
+        for byte in "\(day.key).\(kind.rawValue)\(rerollSalt)".utf8 {
             hash ^= UInt64(byte)
             hash = hash &* 0x0000_0100_0000_01b3
         }
         return hash
+    }
+
+    /// Debug builds only: when the `dailyReroll` default (or `-dailyReroll <day key>` at launch) names
+    /// this challenge's day, as "2026-12-07", that day's games are a different set on this phone, so a
+    /// tester can play a fresh day. Empty otherwise, and always in release builds.
+    private var rerollSalt: String {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "dailyReroll") == day.key ? ".reroll" : ""
+        #else
+        return ""
+        #endif
     }
 
     /// The first games of the day, in order.
@@ -219,13 +235,13 @@ struct DailyChallenge: Hashable {
 /// What the player has done with a day's challenge.
 struct DailyRecord: Codable, Equatable {
     var day: String
-    /// Tries started.
+    /// Tries started (one a day).
     var tries = 0
-    /// The best score of the tries so far.
+    /// The day's score.
     var best = 0
 }
 
-/// Saves the tries used and the best score for today's challenges, and the best ever for each kind.
+/// Saves whether today's challenges have been tried and what they scored, and the best ever for each kind.
 enum DailyStore {
     private static func key(_ kind: DailyKind) -> String { "daily.\(kind.rawValue)" }
     private static func bestKey(_ kind: DailyKind) -> String { "daily.best.\(kind.rawValue)" }
@@ -248,7 +264,7 @@ enum DailyStore {
     static func triesLeft(_ challenge: DailyChallenge, today: DailyDay = .today,
                           in defaults: UserDefaults = .standard) -> Int {
         guard challenge.day == today else { return 0 }
-        return max(0, challenge.triesPerDay - record(for: challenge, in: defaults).tries)
+        return max(0, DailyChallenge.triesPerDay - record(for: challenge, in: defaults).tries)
     }
 
     /// Uses one of today's tries. False when there are none left.
@@ -262,15 +278,17 @@ enum DailyStore {
         return true
     }
 
-    /// Saves a try's score. Returns true when it is the best of the day so far.
+    /// Saves the day's score. Returns true when it beats every earlier day's at this kind.
     @discardableResult
     static func record(_ score: Int, for challenge: DailyChallenge, in defaults: UserDefaults = .standard) -> Bool {
-        if score > allTimeBest(challenge.kind, in: defaults) { defaults.set(score, forKey: bestKey(challenge.kind)) }
+        let isNewBest = score > allTimeBest(challenge.kind, in: defaults)
+        if isNewBest { defaults.set(score, forKey: bestKey(challenge.kind)) }
         var entry = record(for: challenge, in: defaults)
-        guard score > entry.best else { return false }
-        entry.best = score
-        save(entry, kind: challenge.kind, in: defaults)
-        return true
+        if score > entry.best {
+            entry.best = score
+            save(entry, kind: challenge.kind, in: defaults)
+        }
+        return isNewBest
     }
 
     static func allTimeBest(_ kind: DailyKind, in defaults: UserDefaults = .standard) -> Int {

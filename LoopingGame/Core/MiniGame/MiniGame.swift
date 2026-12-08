@@ -54,7 +54,7 @@ struct MiniGameRules: Equatable {
     /// its own measure (`PointsScoring.measure`) reports it with `MiniGameContext.score` right before
     /// it finishes, and may show a guide for it (a dot in the centre of each gate).
     var scored = false
-    /// Puzzle Marathon: a game with something to memorize leaves it up until the player taps to
+    /// Puzzle Precision: a game with something to memorize leaves it up until the player taps to
     /// start answering (Memory Sequence, Sandwich, Grid Memory), with no study bar.
     var untimedStudy = false
 

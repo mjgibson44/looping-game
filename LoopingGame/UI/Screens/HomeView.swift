@@ -130,8 +130,7 @@ struct HomeView: View {
         .card(cornerRadius: 16)
     }
 
-    /// Today's dailies side by side: each one's name, the best of the day's tries, and a pip for each
-    /// try left.
+    /// Today's dailies side by side: each one's name and the day's score (a dash until it's played).
     private var dailyCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             cardTitle("Daily #\(DailyDay.today.number)")
@@ -149,27 +148,20 @@ struct HomeView: View {
 
     private func dailyTile(_ kind: DailyKind) -> some View {
         let record = dailies[kind] ?? DailyRecord(day: "")
-        let left = max(0, kind.triesPerDay - record.tries)
+        let played = record.tries > 0
         return VStack(spacing: 4) {
             Text(kind.shortTitle.uppercased())
                 .font(.system(.caption2, design: .rounded).weight(.heavy))
                 .foregroundStyle(Theme.mutedInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text(record.tries > 0 && record.best > 0 ? "\(record.best)" : "–")
+            Text(played ? "\(record.best)" : "–")
                 .font(.system(.title3, design: .rounded).weight(.heavy).monospacedDigit())
-                .foregroundStyle(record.tries == 0 ? Theme.surfaceStrong : Theme.ink)
-            HStack(spacing: 4) {
-                ForEach(0..<kind.triesPerDay, id: \.self) { index in
-                    Circle()
-                        .fill(index < left ? Theme.highlight : Theme.surfaceStrong)
-                        .frame(width: 7, height: 7)
-                }
-            }
+                .foregroundStyle(played ? Theme.ink : Theme.surfaceStrong)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Daily \(kind.title), best today \(record.best), \(left) tries left")
+        .accessibilityLabel("Daily \(kind.title), \(played ? "scored \(record.best) today" : "not played yet")")
     }
 
     private func cardTitle(_ title: String) -> some View {
