@@ -6,7 +6,7 @@ struct MultiplayerView: View {
     let onDuel: (DuelConnection, DuelSettings) -> Void
     let onParty: (PartyLaunch) -> Void
 
-    private enum Step { case root, party, join, duel }
+    private enum Step { case root, party, join, duel, lab }
 
     @State private var step = Step.root
     @State private var codeText = ""
@@ -20,10 +20,12 @@ struct MultiplayerView: View {
     var body: some View {
         if step == .duel {
             DuelSetupView(onMatched: onDuel)
+        } else if step == .lab {
+            PartyLabView { step = .root }
         } else {
             VStack(spacing: 12) {
                 switch step {
-                case .root, .duel: root
+                case .root, .duel, .lab: root
                 case .party: party
                 case .join: join
                 }
@@ -60,6 +62,12 @@ struct MultiplayerView: View {
             step = .duel
         } trailing: {
             detail("1 v 1")
+        }
+        // TEMPORARY, see `PartyLab`: out again before the app goes to App Review.
+        MenuRow(symbol: "antenna.radiowaves.left.and.right", title: "Game Center test") {
+            step = .lab
+        } trailing: {
+            detail("temporary")
         }
     }
 

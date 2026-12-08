@@ -129,3 +129,13 @@ toggle under Party). What only real phones can show:
 
 `-partyBots 5` opens a lobby with five bots (add `-partyFormat duels`, `royale` or `royaleDuos` for the other formats). Each bot is a real `PartySession` on an in-memory
 party, so everything but the playing is the real code.
+
+## The Game Center test (temporary)
+
+Build 131 still never paired two phones for a party, while a Duel between the same two phones
+paired. A Duel asks Game Center for exactly 2 players; a party asks for 2 to 16 in a group made
+from the code. To find which request shapes Game Center pairs, the Multiplayer menu has a
+temporary "Game Center test" row (`PartyLab`, `PartyLabView`). Started on two phones, it tries ten
+request shapes one after another, each in its own slot of the wall clock so the phones stay in
+step, and lists what each came to. It ships in TestFlight builds only: take the row and both files
+out again before the app goes to App Review.
