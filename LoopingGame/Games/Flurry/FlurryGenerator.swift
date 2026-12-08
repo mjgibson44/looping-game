@@ -82,7 +82,7 @@ enum FlurryGenerator {
     // | 6    | 9–12    | 12–16 of 4 kinds | 6     | 3.5s   | 1.4–2.0s  | both ways  | 0.050–0.055 |
     //
     // Every shape is ink: the kind is all that tells a target from the rest. Square and diamond only
-    // meet from tier 5. The longest round (lead-in + window + slowest crossing) stays within reward - 3.
+    // meet from tier 5. The longest round (lead-in + window + slowest crossing + win beat) stays within reward - 3.
     static func parameters(difficulty: Double) -> Parameters {
         let tier = Tier(difficulty: difficulty)
         return Parameters(

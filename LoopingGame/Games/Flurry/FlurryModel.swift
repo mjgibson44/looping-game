@@ -11,7 +11,7 @@ struct FlurryModel: Equatable {
     enum Phase: Equatable { case leadIn, flurry, input, reveal, finished }
     enum Outcome: Equatable { case playing, won, lost }
 
-    static let leadInDuration = 1.0
+    static let leadInDuration = 0.8
     static let countdownBeats = 3
     static let winRevealDuration = 0.4
     static let lossRevealDuration = 1.8

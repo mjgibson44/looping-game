@@ -41,8 +41,7 @@ struct FlurryTests {
             let params = FlurryGenerator.parameters(difficulty: tier.difficulty)
             let longest = params.window + params.crossTime.upperBound
             let fixed = FlurryModel.leadInDuration + longest + FlurryModel.winRevealDuration
-            #expect(fixed <= FlurryGame.descriptor.reward - 3 + 0.2, "tier \(tier.rawValue)")
-            #expect(FlurryModel.leadInDuration + longest <= FlurryGame.descriptor.reward - 3, "tier \(tier.rawValue)")
+            #expect(fixed <= FlurryGame.descriptor.reward - 3 + 1e-9, "tier \(tier.rawValue)")
             for seed in UInt64(0)..<100 {
                 #expect(puzzle(seed: seed, difficulty: tier.difficulty).duration <= longest + 1e-9)
             }
