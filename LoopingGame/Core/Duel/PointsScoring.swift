@@ -25,7 +25,7 @@ enum PointsScoring {
         case .pathfinder:
             .speedAndOwn
         case .baseball, .beatTap, .bricks, .tetrisPlacement, .flutter, .ski, .islandGolf, .spaceshipDefense,
-             .stacker, .targetPractice, .deer, .innerClock:
+             .stacker, .targetPractice, .deer, .innerClock, .keepCount:
             .own
         }
     }
