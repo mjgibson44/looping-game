@@ -76,14 +76,15 @@ enum FlurryGenerator {
     //
     // | Tier | Targets | Distractors      | Lanes | Window | Cross     | Directions | Radius      |
     // |------|---------|------------------|-------|--------|-----------|------------|-------------|
-    // | 1    | 4–6     | 3–5 of 1 kind    | 3     | 2.8s   | 2.6–3.0s  | one way    | 0.075–0.090 |
-    // | 2    | 5–8     | 5–7 of 2 kinds   | 4     | 3.0s   | 2.3–2.8s  | one way    | 0.065–0.080 |
-    // | 3    | 6–9     | 7–10 of 2 kinds  | 4     | 3.2s   | 2.0–2.6s  | one way    | 0.065–0.080 |
-    // | 4    | 7–10    | 9–12 of 3 kinds  | 5     | 3.3s   | 1.8–2.4s  | both ways  | 0.055–0.065 |
-    // | 5    | 8–11    | 11–14 of 3 kinds | 5     | 3.4s   | 1.6–2.2s  | both ways  | 0.055–0.065 |
-    // | 6    | 9–12    | 12–16 of 4 kinds | 6     | 3.5s   | 1.4–2.0s  | both ways  | 0.050–0.055 |
+    // | 1    | 4–6     | 3–5 of 1 kind    | 3     | 2.4s   | 1.6–1.9s  | one way    | 0.075–0.090 |
+    // | 2    | 5–8     | 5–7 of 2 kinds   | 4     | 2.6s   | 1.5–1.8s  | one way    | 0.065–0.080 |
+    // | 3    | 6–9     | 7–10 of 2 kinds  | 4     | 2.8s   | 1.4–1.7s  | one way    | 0.065–0.080 |
+    // | 4    | 7–10    | 9–12 of 3 kinds  | 5     | 3.0s   | 1.3–1.6s  | both ways  | 0.055–0.065 |
+    // | 5    | 8–11    | 11–14 of 3 kinds | 5     | 3.2s   | 1.2–1.5s  | both ways  | 0.055–0.065 |
+    // | 6    | 9–12    | 12–16 of 4 kinds | 6     | 3.4s   | 1.1–1.4s  | both ways  | 0.050–0.055 |
     //
-    // Every shape is ink: the kind is all that tells a target from the rest. Square and diamond only
+    // Matt (2026-12-08): the early tiers were far too slow, so every tier crosses in under 2s.
+    // The shapes to count are drawn in the accent orange (Matt's call), the rest in ink. Square and diamond only
     // meet from tier 5. The longest round (lead-in + window + slowest crossing + win beat) stays within reward - 3.
     static func parameters(difficulty: Double) -> Parameters {
         let tier = Tier(difficulty: difficulty)
@@ -92,8 +93,8 @@ enum FlurryGenerator {
             distractors: tier.pick(3...5, 5...7, 7...10, 9...12, 11...14, 12...16),
             distractorKinds: tier.pick(1, 2, 2, 3, 3, 4),
             lanes: tier.pick(3, 4, 4, 5, 5, 6),
-            window: tier.pick(2.8, 3.0, 3.2, 3.3, 3.4, 3.5),
-            crossTime: tier.pick(2.6...3.0, 2.3...2.8, 2.0...2.6, 1.8...2.4, 1.6...2.2, 1.4...2.0),
+            window: tier.pick(2.4, 2.6, 2.8, 3.0, 3.2, 3.4),
+            crossTime: tier.pick(1.6...1.9, 1.5...1.8, 1.4...1.7, 1.3...1.6, 1.2...1.5, 1.1...1.4),
             mixedDirections: tier >= .four,
             radius: tier.pick(0.075...0.09, 0.065...0.08, 0.065...0.08, 0.055...0.065, 0.055...0.065, 0.05...0.055),
             allowsLookalikes: tier >= .five

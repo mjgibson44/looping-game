@@ -19,7 +19,7 @@ struct FlurryView: View {
     /// Always shows the shape to count ("Count the ▲", then "How many ▲?").
     private var headline: Text {
         if showsAnswer { return Text("It was \(puzzle.count)") }
-        let shape = Text(Image(systemName: puzzle.targetKind.symbol))
+        let shape = Text(Image(systemName: puzzle.targetKind.symbol)).foregroundStyle(Theme.accent)
         switch model.phase {
         case .leadIn, .flurry: return Text("Count the \(shape)")
         case .input, .reveal, .finished: return Text("How many \(shape)?")
@@ -188,14 +188,15 @@ private struct FlurryField: View {
                            in context: inout GraphicsContext) {
         guard r > 0.5 else { return }
         let path = FlashCountShapes.path(kind, center: center, radius: r, rotation: rotation)
-        context.fill(path, with: .color(Theme.ink))
+        // The kind to count is orange, everything else ink.
+        context.fill(path, with: .color(kind == puzzle.targetKind ? Theme.accent : Theme.ink))
     }
 
     private func drawBadge(_ number: Int, at center: CGPoint, radius: CGFloat, in context: inout GraphicsContext) {
         let r = max(9, radius * 0.5)
         context.fill(
             Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)),
-            with: .color(Theme.accent)
+            with: .color(Theme.ink)
         )
         let label = Text("\(number)")
             .font(.system(size: r * 1.15, weight: .heavy, design: .rounded))
