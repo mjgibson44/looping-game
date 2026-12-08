@@ -144,7 +144,8 @@ struct PartySettings: Hashable, Codable {
 /// answer from the same results.
 enum PartyRules {
     /// Bump when the party messages change, so different builds never land in the same party.
-    static let protocolVersion = 2
+    /// Version 3: over Game Center a party is a tree of two-player links (`PartyRouter`).
+    static let protocolVersion = 3
     /// Game Center's limit for one real-time match.
     static let maxPlayers = 16
     /// Extra games a tied team match can go to, each at tier 6.

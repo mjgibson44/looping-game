@@ -42,7 +42,8 @@ final class PartyRoom {
             code = PartyCode.random()
             role = .host
         }
-        session = PartySession(connection: GameKitPartyConnection(code: code), role: role, code: code)
+        session = PartySession(connection: GameKitPartyConnection(code: code), role: role, code: code,
+                               config: .overGameCenter)
         isReal = true
     }
 

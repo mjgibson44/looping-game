@@ -7,15 +7,23 @@ and compare scores. Home → Multiplayer → Party → Host a party or Join a pa
 
 - The host gets a 4-letter code (no I or O). Everyone else types it under Join a party.
 - The code picks a Game Center `playerGroup` (`PartyCode.group`), and Game Center only matches
-  players in the same group, so everyone who types the code lands in one `GKMatch`. No App Store
-  Connect setup is needed. The host keeps asking Game Center for more players
-  (`GKMatchmaker.addPlayers`), which is what lets people arrive one at a time.
-- The search never waits on Game Center for ever (`GameKitPartyConnection`): a request that has
-  found nobody is made again every 45 seconds and when the app comes back to the front; a match
-  whose players don't connect within 20 seconds, or that everyone has left, is given up for a fresh
-  search; the players in a match are read once a second as well as when Game Center reports a
-  change; and what Game Center refuses is shown on the waiting screen and the host's lobby
-  (`PartySession.linkTrouble`) and logged (subsystem `com.mgibson.loopinggame`, category `party`).
+  players in the same group. No App Store Connect setup is needed.
+- A party is **not** one Game Center match. Game Center takes longer to make a match the more
+  players it has room for: measured between two phones (build 132), about 6 seconds for a match of
+  exactly 2, 11 for 2 to 4, 20 for 2 to 8 and 40 for 2 to 16. So every link in a party is a match
+  of exactly two (`GameKitPartyConnection`): the phone taking players in (the host) asks in one
+  role and a phone looking for the party in the other (`playerAttributes`), so Game Center only
+  ever pairs a guest with a host, and the host asks again after every pairing. A guest is in
+  about 6 seconds after typing the code; guests who arrive together are let in one after another.
+- The links make a tree, as a rule every guest linked to the host, and a phone that hears a
+  message for someone else passes it on (`PartyRouter`, wire format `PartyWire`). To the session
+  it looks as if every phone reaches every other.
+- Nothing waits on Game Center for ever: a request that has found nobody is made again every 45
+  seconds and when the app comes back to the front; a matched player who doesn't connect within 15
+  seconds is given up; every link carries a line a second and one that is silent for 4 seconds
+  is taken for dead; and what Game Center refuses is shown on the waiting screen and the host's
+  lobby (`PartySession.linkTrouble`) and logged (subsystem `com.mgibson.loopinggame`, category
+  `party`).
 - The host picks the format, the length and (free-for-all) Head start, and presses Start. Players
   can switch team; the host can deal the teams again.
 
@@ -101,14 +109,25 @@ one is left (`PartyRoyale.swift`: `RoyaleRules`, `RoyaleState`).
 - **The host leaves, switches apps or drops:** the earliest joiner still there becomes the host. A
   host that goes on purpose hands over straight away; a host that goes silent is replaced after 5
   seconds, and if the next in line has gone too, the one after takes over 2 seconds later.
-- **Dropped connection:** the player sees Connection lost with a Rejoin button, which looks for the
-  party's code again. Their results are sent again once they are back.
+- **Cut off (over Game Center):** every guest's line runs to the host's phone, so when that phone
+  goes (the app is closed, or it switches apps for more than a few seconds) every guest is cut off
+  at once. A phone with no line left looks for the party again by itself ("Reconnecting"); the
+  game on screen carries on, and once it is back in it says hello afresh and sends its results
+  again. A host that leaves or switches apps names the next host first, and that phone starts
+  taking players in straight away, so the others find it in about 6 seconds each. If nobody was
+  named (the host's phone died), the players take the party over in joining order: the first
+  after looking for 8 seconds plus 6 for every other player (so a host that is still there has
+  let everyone back in first), each later one 45 seconds after the one before
+  (`PartySession.relinkTick`). Two phones taking over at once would split the party, which is
+  what the waits are for.
+- **Dropped connection:** in the in-memory party of the tests and bots a line can fail outright:
+  the player sees Connection lost with a Rejoin button, which looks for the party's code again.
 - **Closed app:** the Multiplayer menu offers "Rejoin party CODE" for 20 minutes.
 - **Too few players left:** the match waits 20 seconds on the scoreboard, then goes back to the
   lobby.
 
-Each phone hears every result directly and keeps its own table, so the scores never depend on one
-phone. The host only keeps the roster and the clock.
+Each phone keeps its own table of everyone's results, so the scores never depend on one phone. The
+host keeps the roster and the clock and, over Game Center, carries the messages.
 
 ## Not proven yet
 
@@ -116,14 +135,14 @@ The lobby, a whole match, the host handover and rejoining are tested in memory
 (`LoopingGameTests/PartyTests.swift`) and can be tried with bots (`-partyBots <n>`, or the debug
 toggle under Party). What only real phones can show:
 
-- that Game Center puts everyone with the same code in one match, and how long that takes (the
-  first try with two phones on build 130, 2026-12-07, never got past "Looking for party" on the
-  joining phone; the search upkeep above was added after it and is itself untested on phones);
-- that a match of 8 or more stays connected;
-- that a player Game Center dropped (it drops a phone whose app is in the background) can get back
-  into the same match with Rejoin. Game Center has no call for rejoining a match of more than two,
-  so this leans on the host still asking for players. If it doesn't work, that player waits for the
-  lobby and the next match.
+- the party of links itself. Builds 130 and 131 asked for one match of 2 to 16 and never paired
+  two phones in the time anyone waited. The pieces the links are made of are measured (build 132's
+  Game Center test, two phones): a match of exactly two pairs in about 6 seconds, the host and
+  guest roles pair, and a phone can hold two matches at once. Not yet seen on phones: a party of
+  three or more, that two guests are never paired with each other, how many links one host's
+  phone holds steadily (a developer forum report says trouble starts past 7 to 10), and the
+  take-over after the host's phone goes;
+- that a phone that was cut off gets back in by itself in a few seconds.
 
 ## Trying it
 

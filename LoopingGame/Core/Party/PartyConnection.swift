@@ -4,15 +4,16 @@ import os
 
 /// The state of this phone's line to the party.
 enum PartyLinkStatus: Equatable {
-    /// Looking for the party (or waiting for anyone else to turn up).
+    /// Looking for the party: at first, or again after every line to it went. A session that was
+    /// in the party says hello afresh once it is `connected` again.
     case searching
     case connected
     /// The line dropped. `reconnect()` looks for the party again.
     case failed
 }
 
-/// This phone's line to everyone else in the party. Every phone can reach every other, so a
-/// message to "everyone" does not pass through the host.
+/// This phone's line to everyone else in the party. Every phone can reach every other. (Over Game
+/// Center that is by passing messages along, see `PartyRouter`, which the session need not know.)
 protocol PartyConnection: AnyObject {
     var localID: PartyPlayerID { get }
     var localName: String { get }
@@ -24,6 +25,8 @@ protocol PartyConnection: AnyObject {
     var trouble: String? { get }
     /// The party has been found and this phone is still connecting to the players in it.
     var isConnecting: Bool { get }
+    /// While this phone is cut off from the party: the player its last line went to.
+    var lastLink: PartyPlayerID? { get }
     /// A message and who sent it.
     var onMessage: ((PartyMessage, PartyPlayerID) -> Void)? { get set }
     var onPeersChanged: (() -> Void)? { get set }
@@ -45,6 +48,7 @@ extension PartyConnection {
     func send(_ message: PartyMessage) { send(message, to: nil) }
     var trouble: String? { nil }
     var isConnecting: Bool { false }
+    var lastLink: PartyPlayerID? { nil }
     func refresh() {}
 }
 
@@ -142,132 +146,280 @@ final class LoopbackPartyConnection: PartyConnection {
         status = .failed
         onStatusChanged?()
     }
+
+    private(set) var lastLink: PartyPlayerID?
+
+    /// Tests: this phone is cut off from the party and looks for it again by itself, as a party
+    /// over Game Center does when its line to the host's phone goes. `relink()` finds the party.
+    func unlink(lost: PartyPlayerID?) {
+        hub.remove(self)
+        lastLink = lost
+        status = .searching
+        onStatusChanged?()
+    }
+
+    func relink() {
+        lastLink = nil
+        start()
+    }
 }
 
 // MARK: - Game Center
 
 private let partyLog = Logger(subsystem: "com.mgibson.loopinggame", category: "party")
 
-/// A party over Game Center. The party's code picks a player group (`PartyCode.group`) and Game
-/// Center only matches players in the same group, so everyone who types the code lands in one
-/// real-time match. The host keeps asking for more players, which is what lets people arrive one at
-/// a time and come back after a drop.
+/// A party over Game Center, as a tree of two-player matches (see `PartyRouter`).
+///
+/// Game Center pairs two phones that ask for a match of exactly two in about 6 seconds, but takes
+/// about 40 over a match with room for sixteen (measured between two phones with build 132), so a
+/// party is never one big match. The party's code picks a player group (`PartyCode.group`), and in
+/// it the phone taking players in (the host) asks in one role and a phone looking for the party in
+/// the other; Game Center only pairs a host with a guest. Each pairing is one link. The host asks
+/// again after every pairing, so players arrive one at a time and can come back after a drop.
+///
+/// A phone with no links that is not taking players in looks for the party, however it came to be
+/// alone: `status` goes back to `.searching` and the session says hello afresh once a link is up.
 ///
 /// Nothing here waits on Game Center for ever. A request that has found nobody is made again every
 /// `searchRefresh` (and when the app comes back to the front), because Game Center can let go of a
-/// request without saying so. A match whose players never connect, or that everyone has left, is
-/// given up for a fresh search. And what Game Center refuses is kept in `trouble` for the waiting
-/// screens, not swallowed.
+/// request without saying so. A link that has been silent for `linkTimeout` is taken for dead:
+/// every link carries a line a second. And what Game Center refuses is kept in `trouble` for the
+/// waiting screens, not swallowed.
 final class GameKitPartyConnection: PartyConnection {
     /// How long a request that has found nobody stands before it is made again.
     private static let searchRefresh: Duration = .seconds(45)
-    /// How long the players Game Center matched get to connect before the match is given up.
-    private static let connectLimit = 20
-    /// How long a host's match can stand with everyone gone before it is given up.
-    private static let emptyLimit = 6
+    /// How long the player Game Center matched gets to connect before the match is given up.
+    private static let connectLimit: TimeInterval = 15
+    /// A link that has carried nothing for this long is dead. Shorter than the session's wait for
+    /// a silent host (`PartyConfig.overGameCenter`), so a phone cut off from the host looks for
+    /// the party again before it thinks of taking the party over.
+    private static let linkTimeout: TimeInterval = 4
+    private static let hostRole: UInt32 = 0xFFFF_0000
+    private static let guestRole: UInt32 = 0x0000_FFFF
+
+    private enum Role {
+        case host, guest
+    }
 
     let code: String
     let localID: PartyPlayerID
     let localName: String
     private(set) var status = PartyLinkStatus.searching
-    private(set) var peers: Set<PartyPlayerID> = []
     private(set) var trouble: String?
     private(set) var isConnecting = false
+    private(set) var lastLink: PartyPlayerID?
     var onMessage: ((PartyMessage, PartyPlayerID) -> Void)?
     var onPeersChanged: (() -> Void)?
     var onStatusChanged: (() -> Void)?
 
-    private var match: GKMatch?
-    private var players: [PartyPlayerID: GKPlayer] = [:]
-    /// The request to Game Center that is out.
-    private var search: Task<Void, Never>?
-    /// Makes the request again: after `searchRefresh`, or after a pause when it failed.
-    private var timer: Task<Void, Never>?
-    /// Watches over the match that was found.
-    private var upkeep: Task<Void, Never>?
-    /// The host's standing request for more players.
-    private var adding: Task<Void, Never>?
+    private var router: PartyRouter
+    /// The match of two behind each link, by the player at its other end.
+    private var links: [PartyPlayerID: GKMatch] = [:]
+    private var linkIDs: [ObjectIdentifier: PartyPlayerID] = [:]
+    /// When each link last carried anything.
+    private var lastHeard: [PartyPlayerID: Date] = [:]
+    /// A match Game Center has made whose other player has not connected yet.
+    private var pending: GKMatch?
     private var isOpen = false
-    /// Goes up with every `start` and `close`, so whatever belongs to an old line is thrown away.
-    private var generation = 0
-    /// Goes up with every request, so an old request's answer is thrown away.
+    private var isStarted = false
+    /// The role of the request that is out, if one is.
+    private var asking: Role?
+    private var search: Task<Void, Never>?
+    /// Makes the request again after `searchRefresh`.
+    private var timer: Task<Void, Never>?
+    /// Watches over the links, twice a second.
+    private var upkeep: Task<Void, Never>?
+    /// Goes up with every request and every cancel, so an old request's answer is thrown away.
     private var attempt = 0
-    /// Requests that failed in a row.
+    /// Requests that failed in a row, and when the next may go out.
     private var failures = 0
+    private var holdUntil = Date.distantPast
     private let delegateProxy = Proxy()
 
     init(code: String) {
         self.code = code
         localID = GKLocalPlayer.local.gamePlayerID
         localName = GKLocalPlayer.local.displayName
+        router = PartyRouter(me: localID)
         delegateProxy.owner = self
     }
 
-    private static func request(code: String) -> GKMatchRequest {
-        let request = GKMatchRequest()
-        request.minPlayers = 2
-        // Never more than this device's Game Center allows, or it refuses the whole request.
-        request.maxPlayers = max(2, min(PartyRules.maxPlayers, GKMatchRequest.maxPlayersAllowedForMatch(of: .peerToPeer)))
-        request.playerGroup = PartyCode.group(for: code)
-        return request
-    }
+    var peers: Set<PartyPlayerID> { router.peers }
+
+    // MARK: Asking Game Center
 
     func start() {
-        generation += 1
+        isStarted = true
         failures = 0
-        status = .searching
-        isConnecting = false
-        onStatusChanged?()
-        ask()
+        holdUntil = .distantPast
+        settle()
+        upkeep?.cancel()
+        upkeep = Task { [weak self] in
+            var ticks = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let self else { return }
+                ticks += 1
+                self.keep(everySecond: ticks.isMultiple(of: 2))
+            }
+        }
     }
 
-    /// Asks Game Center for the party. A request that is still out is dropped for this one.
-    private func ask() {
+    /// The request this phone should have out: for a guest while it takes players in and has room,
+    /// for a host while it has no link to the party.
+    private var wanted: Role? {
+        guard isStarted else { return nil }
+        if isOpen { return router.peers.count + 1 < PartyRules.maxPlayers ? .host : nil }
+        return links.isEmpty ? .guest : nil
+    }
+
+    /// Brings the status and the request that is out into line with how things stand now.
+    private func settle() {
+        let now: PartyLinkStatus = isStarted && (isOpen || !links.isEmpty) ? .connected : .searching
+        if now != status {
+            status = now
+            onStatusChanged?()
+        }
+        // A matched player is connecting: what to ask next is decided once that is settled.
+        guard pending == nil else { return }
+        let wanted = wanted
+        guard asking != wanted else { return }
+        if asking != nil {
+            // A request nobody needs any more is left alone: whoever it finds is still in the
+            // party. One in the wrong role is taken back.
+            guard wanted != nil else { return }
+            cancelSearch()
+        }
+        if let wanted, Date() >= holdUntil { ask(wanted) }
+    }
+
+    private func ask(_ role: Role) {
         attempt += 1
         let attempt = attempt
         let code = code
+        asking = role
+        let request = GKMatchRequest()
+        request.minPlayers = 2
+        request.maxPlayers = 2
+        request.playerGroup = PartyCode.group(for: code)
+        request.playerAttributes = role == .host ? Self.hostRole : Self.guestRole
+        partyLog.info("party \(code, privacy: .public): asking as \(role == .host ? "host" : "guest", privacy: .public) (request \(attempt))")
         search?.cancel()
         timer?.cancel()
-        partyLog.info("party \(code, privacy: .public): asking Game Center (request \(attempt))")
         search = Task { [weak self] in
             do {
-                let match = try await GKMatchmaker.shared().findMatch(for: Self.request(code: code))
-                guard let self, attempt == self.attempt, !Task.isCancelled else {
+                let match = try await GKMatchmaker.shared().findMatch(for: request)
+                guard let self, attempt == self.attempt else {
                     match.disconnect()
                     return
                 }
-                self.adopt(match)
+                await self.connect(match)
             } catch {
-                guard let self, attempt == self.attempt, !Task.isCancelled else { return }
+                guard let self, attempt == self.attempt else { return }
                 self.searchFailed(error)
             }
         }
         timer = Task { [weak self] in
             try? await Task.sleep(for: Self.searchRefresh)
-            guard !Task.isCancelled, let self, attempt == self.attempt, self.match == nil else { return }
+            guard !Task.isCancelled, let self, attempt == self.attempt, self.pending == nil else { return }
             partyLog.info("party \(code, privacy: .public): nobody yet, asking again")
-            GKMatchmaker.shared().cancel()
-            self.ask()
+            self.cancelSearch()
+            self.settle()
         }
+    }
+
+    /// Takes back the request that is out. Matches already made are not touched.
+    private func cancelSearch() {
+        attempt += 1
+        search?.cancel()
+        search = nil
+        timer?.cancel()
+        timer = nil
+        if asking != nil { GKMatchmaker.shared().cancel() }
+        asking = nil
+    }
+
+    /// Game Center made a match: waits for the other player to connect, then it is a link.
+    private func connect(_ match: GKMatch) async {
+        timer?.cancel()
+        timer = nil
+        pending = match
+        match.delegate = delegateProxy
+        failures = 0
+        trouble = nil
+        isConnecting = true
+        onStatusChanged?()
+        partyLog.info("party \(self.code, privacy: .public): matched, \(match.players.count) connected")
+        var waited = 0.0
+        while pending === match, match.players.isEmpty, waited < Self.connectLimit {
+            try? await Task.sleep(for: .milliseconds(200))
+            waited += 0.2
+        }
+        // Linked already (its first message came), or the line was closed.
+        guard pending === match else { return }
+        if match.players.isEmpty {
+            partyLog.info("party \(self.code, privacy: .public): the matched player never connected")
+            pending = nil
+            asking = nil
+            isConnecting = false
+            match.delegate = nil
+            match.disconnect()
+            onStatusChanged?()
+            settle()
+        } else {
+            adopt(match)
+        }
+    }
+
+    /// The pending match's player is connected: it is a link now.
+    private func adopt(_ match: GKMatch) {
+        guard let player = match.players.first else { return }
+        let id = player.gamePlayerID
+        pending = nil
+        asking = nil
+        isConnecting = false
+        if let old = links[id], old !== match {
+            // The same player again: their old line is dead.
+            linkIDs[ObjectIdentifier(old)] = nil
+            old.delegate = nil
+            old.disconnect()
+        }
+        links[id] = match
+        linkIDs[ObjectIdentifier(match)] = id
+        lastHeard[id] = Date()
+        lastLink = nil
+        partyLog.info("party \(self.code, privacy: .public): linked, \(self.links.count) links")
+        route { $0.linkUp(id) }
+        onStatusChanged?()
+        settle()
+    }
+
+    private func drop(_ id: PartyPlayerID, why: String) {
+        guard let match = links.removeValue(forKey: id) else { return }
+        partyLog.info("party \(self.code, privacy: .public): a link is gone (\(why, privacy: .public)), \(self.links.count) left")
+        linkIDs[ObjectIdentifier(match)] = nil
+        lastHeard[id] = nil
+        match.delegate = nil
+        match.disconnect()
+        if links.isEmpty { lastLink = id }
+        route { $0.linkDown(id) }
+        settle()
     }
 
     /// Game Center turned the request down, or gave up on it: says why and asks again after a pause.
     private func searchFailed(_ error: any Error) {
         let cancelled = (error as? GKError)?.code == .cancelled
         partyLog.error("party \(self.code, privacy: .public): request failed: \(String(describing: error), privacy: .public)")
+        asking = nil
+        search = nil
+        timer?.cancel()
+        timer = nil
         if !cancelled {
             failures += 1
             setTrouble(Self.words(for: error))
         }
-        let attempt = attempt
-        let pause = cancelled ? 1 : min(2 * failures, 10)
-        timer?.cancel()
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(pause))
-            guard !Task.isCancelled, let self, attempt == self.attempt, self.match == nil,
-                  self.status == .searching else { return }
-            self.ask()
-        }
+        // `keep` asks again once the pause is over.
+        holdUntil = Date().addingTimeInterval(cancelled ? 1 : Double(min(2 * failures, 10)))
     }
 
     /// Game Center's error in words for the player.
@@ -293,113 +445,66 @@ final class GameKitPartyConnection: PartyConnection {
         onStatusChanged?()
     }
 
-    private func adopt(_ match: GKMatch) {
-        timer?.cancel()
-        timer = nil
-        search = nil
-        self.match = match
-        match.delegate = delegateProxy
-        failures = 0
-        trouble = nil
-        status = .connected
-        isConnecting = match.players.isEmpty
-        partyLog.info("party \(self.code, privacy: .public): matched, \(match.players.count) connected, \(match.expectedPlayerCount) expected")
-        refreshPeers()
-        onStatusChanged?()
-        let generation = generation
-        upkeep?.cancel()
-        upkeep = Task { [weak self] in await self?.keep(match, generation: generation) }
-    }
+    // MARK: Links
 
-    /// Watches over the match once a second: who is in it, whether it is worth keeping, and, for a
-    /// host with room, the request for more players.
-    private func keep(_ match: GKMatch, generation: Int) async {
-        var everJoined = !match.players.isEmpty
-        var emptySeconds = 0
-        while !Task.isCancelled, generation == self.generation, self.match === match, status == .connected {
-            refreshPeers()
+    /// Twice a second: drops the links that have died, and makes sure the right request is out.
+    /// Once a second: a line down every link, so the other end knows this one is alive.
+    private func keep(everySecond: Bool) {
+        let now = Date()
+        for (id, match) in links {
             if match.players.isEmpty {
-                emptySeconds += 1
-                // Players who never connect are no party. Nor, for a host, is a match everyone has
-                // left: nobody new can find it. A guest left alone waits to be made the host.
-                if everJoined ? (isOpen && emptySeconds >= Self.emptyLimit) : emptySeconds >= Self.connectLimit {
-                    partyLog.info("party \(self.code, privacy: .public): match is empty, searching again")
-                    searchAgain()
-                    return
-                }
-            } else {
-                everJoined = true
-                emptySeconds = 0
+                drop(id, why: "disconnected")
+            } else if let heard = lastHeard[id], now.timeIntervalSince(heard) > Self.linkTimeout {
+                drop(id, why: "silent")
             }
-            if isOpen, match.players.count + 1 < PartyRules.maxPlayers { invite(to: match) }
-            try? await Task.sleep(for: .seconds(1))
+        }
+        if everySecond { route { $0.repeatReach() } }
+        settle()
+    }
+
+    /// Runs a change to the routing: sends what it says to send, and hands over what is for this phone.
+    private func route(_ change: (inout PartyRouter) -> [PartyRouter.Output]) {
+        let before = router.peers
+        let outputs = change(&router)
+        for case .send(let wire, let neighbour) in outputs {
+            guard let match = links[neighbour], let data = try? JSONEncoder().encode(wire) else { continue }
+            try? match.sendData(toAllPlayers: data, with: .reliable)
+        }
+        if router.peers != before {
+            partyLog.info("party \(self.code, privacy: .public): \(self.router.peers.count) others in reach")
+            onPeersChanged?()
+        }
+        for case .deliver(let message, let sender) in outputs {
+            onMessage?(message, sender)
         }
     }
 
-    /// Host: asks Game Center for more players for the match, one request at a time.
-    private func invite(to match: GKMatch) {
-        guard adding == nil else { return }
-        let code = code
-        adding = Task { [weak self] in
-            do {
-                try await GKMatchmaker.shared().addPlayers(to: match, matchRequest: Self.request(code: code))
-                try? await Task.sleep(for: .seconds(1))
-            } catch {
-                // Refused, or nobody new: ask again after a pause, not in a tight loop.
-                try? await Task.sleep(for: .seconds(5))
-            }
-            if let self, self.match === match { self.adding = nil }
+    fileprivate func received(_ data: Data, over key: ObjectIdentifier) {
+        if let pending, ObjectIdentifier(pending) == key, !pending.players.isEmpty { adopt(pending) }
+        guard let id = linkIDs[key] else { return }
+        lastHeard[id] = Date()
+        guard let wire = try? JSONDecoder().decode(PartyWire.self, from: data) else { return }
+        route { $0.receive(wire, from: id) }
+    }
+
+    /// A player of the match connected or disconnected, or the match failed.
+    fileprivate func changed(_ key: ObjectIdentifier) {
+        if let pending, ObjectIdentifier(pending) == key {
+            if !pending.players.isEmpty { adopt(pending) }
+        } else if let id = linkIDs[key], links[id]?.players.isEmpty == true {
+            drop(id, why: "disconnected")
         }
-    }
-
-    /// Gives up the match and looks for the party afresh.
-    private func searchAgain() {
-        let hadPeers = !peers.isEmpty
-        dropMatch()
-        status = .searching
-        isConnecting = false
-        if hadPeers { onPeersChanged?() }
-        onStatusChanged?()
-        ask()
-    }
-
-    fileprivate func refreshPeers() {
-        guard let match else { return }
-        players = Dictionary(match.players.map { ($0.gamePlayerID, $0) }, uniquingKeysWith: { first, _ in first })
-        let now = Set(players.keys)
-        if isConnecting, !now.isEmpty {
-            isConnecting = false
-            onStatusChanged?()
-        }
-        guard now != peers else { return }
-        peers = now
-        partyLog.info("party \(self.code, privacy: .public): \(now.count) connected")
-        onPeersChanged?()
-    }
-
-    fileprivate func receive(_ message: PartyMessage, from player: PartyPlayerID) {
-        onMessage?(message, player)
-    }
-
-    fileprivate func failed() {
-        guard status != .failed else { return }
-        partyLog.error("party \(self.code, privacy: .public): the match failed")
-        status = .failed
-        isConnecting = false
-        onStatusChanged?()
     }
 
     func send(_ message: PartyMessage, to player: PartyPlayerID?) {
-        guard let match, let data = try? JSONEncoder().encode(message) else { return }
-        if let player {
-            guard let recipient = players[player] else { return }
-            try? match.send(data, to: [recipient], dataMode: .reliable)
-        } else {
-            try? match.sendData(toAllPlayers: data, with: .reliable)
-        }
+        route { $0.send(message, to: player) }
     }
 
-    func setOpen(_ open: Bool) { isOpen = open }
+    func setOpen(_ open: Bool) {
+        guard open != isOpen else { return }
+        isOpen = open
+        settle()
+    }
 
     func reconnect() {
         close()
@@ -407,13 +512,12 @@ final class GameKitPartyConnection: PartyConnection {
     }
 
     func refresh() {
-        guard status != .failed else { return }
-        if match == nil {
-            // The request may not have outlived the time in the background: make it again.
-            GKMatchmaker.shared().cancel()
-            ask()
-        } else {
-            refreshPeers()
+        guard isStarted else { return }
+        // Time in the background outlasts links and requests alike.
+        keep(everySecond: false)
+        if asking != nil, pending == nil {
+            cancelSearch()
+            settle()
         }
     }
 
@@ -423,28 +527,26 @@ final class GameKitPartyConnection: PartyConnection {
     }
 
     private func close() {
-        generation += 1
-        attempt += 1
-        search?.cancel()
-        search = nil
-        timer?.cancel()
-        timer = nil
-        GKMatchmaker.shared().cancel()
-        dropMatch()
-        isConnecting = false
-        trouble = nil
-    }
-
-    private func dropMatch() {
+        isStarted = false
+        cancelSearch()
         upkeep?.cancel()
         upkeep = nil
-        adding?.cancel()
-        adding = nil
-        match?.delegate = nil
-        match?.disconnect()
-        match = nil
-        players = [:]
-        peers = []
+        if let pending {
+            pending.delegate = nil
+            pending.disconnect()
+        }
+        pending = nil
+        for match in links.values {
+            match.delegate = nil
+            match.disconnect()
+        }
+        links = [:]
+        linkIDs = [:]
+        lastHeard = [:]
+        lastLink = nil
+        router = PartyRouter(me: localID)
+        isConnecting = false
+        trouble = nil
     }
 
     /// GameKit calls the delegate off the main actor; this hops back with only Sendable values.
@@ -452,19 +554,18 @@ final class GameKitPartyConnection: PartyConnection {
         weak var owner: GameKitPartyConnection?
 
         nonisolated func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
-            let sender = player.gamePlayerID
-            Task { @MainActor in
-                guard let message = try? JSONDecoder().decode(PartyMessage.self, from: data) else { return }
-                self.owner?.receive(message, from: sender)
-            }
+            let key = ObjectIdentifier(match)
+            Task { @MainActor in self.owner?.received(data, over: key) }
         }
 
         nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
-            Task { @MainActor in self.owner?.refreshPeers() }
+            let key = ObjectIdentifier(match)
+            Task { @MainActor in self.owner?.changed(key) }
         }
 
         nonisolated func match(_ match: GKMatch, didFailWithError error: (any Error)?) {
-            Task { @MainActor in self.owner?.failed() }
+            let key = ObjectIdentifier(match)
+            Task { @MainActor in self.owner?.changed(key) }
         }
     }
 }

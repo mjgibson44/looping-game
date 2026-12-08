@@ -24,6 +24,14 @@ struct PartyConfig {
     var claimStagger: TimeInterval = 2
     /// A joiner who has found other players but no host makes a party of them after this.
     var hostlessWait: TimeInterval = 6
+    /// A phone cut off from the party looks for it this long, and this much longer for every other
+    /// player the party has (they are let back in one at a time), before it takes the party over.
+    var relinkWait: TimeInterval = 8
+    var relinkWaitPerPlayer: TimeInterval = 6
+    var relinkWaitLimit: TimeInterval = 45
+    /// The first in line takes the party over; each later one waits this much longer, in case
+    /// the one before them has gone too.
+    var relinkStagger: TimeInterval = 45
     /// A match with too few players left waits this long for someone to come back.
     var holdDuration: TimeInterval = 20
     /// Royale: after a round's last game, the round's table and who goes out stay up this long.
@@ -34,6 +42,15 @@ struct PartyConfig {
     var duelStandingsDuration: TimeInterval = 6
     /// A banner ("Sam is now the host") stays up this long.
     var noticeDuration: TimeInterval = 3
+
+    /// For a party over Game Center. There a phone's line to the host can die without a word, and
+    /// the connection gives a silent line 4 seconds; only after that should a quiet host be
+    /// replaced, or phones that are merely cut off would each make themselves the host.
+    static var overGameCenter: PartyConfig {
+        var config = PartyConfig()
+        config.hostSilenceLimit = 8
+        return config
+    }
 }
 
 /// A short banner over the party screen.
@@ -156,6 +173,9 @@ final class PartySession {
     private var beatRemaining: TimeInterval = 0
     private var hostSilence: TimeInterval = 0
     private var hostlessElapsed: TimeInterval = 0
+    /// Cut off from the party, with the connection looking for it again.
+    private var relinks = false
+    private var relinkElapsed: TimeInterval = 0
     private var phaseRemaining: TimeInterval = 0
     private var noticeRemaining: TimeInterval = 0
     private var noticeCount = 0
@@ -400,7 +420,13 @@ final class PartySession {
             break
         }
         guard connection.status != .failed, !isAway else { return }
-        if isHost { hostTick(dt) } else { followerTick(dt) }
+        if relinks {
+            relinkTick(dt)
+        } else if isHost {
+            hostTick(dt)
+        } else {
+            followerTick(dt)
+        }
     }
 
     // MARK: Lobby actions
@@ -520,6 +546,7 @@ final class PartySession {
     /// Looks for the party again after the line dropped.
     func rejoin() {
         guard phase == .disconnected else { return }
+        relinks = false
         needsHello = true
         resendsResults = true
         helloRemaining = 0
@@ -716,6 +743,7 @@ final class PartySession {
     /// the others may have missed.
     private func acknowledged() {
         needsHello = false
+        relinks = false
         guard resendsResults, let start else { return }
         resendsResults = false
         for (game, result) in table.results(of: me) {
@@ -737,11 +765,57 @@ final class PartySession {
     private func statusChanged() {
         linkTrouble = connection.trouble
         isLinking = connection.isConnecting
-        if connection.status == .failed { linkLost() }
+        if connection.status == .failed {
+            linkLost()
+        } else if connection.status == .searching {
+            relink()
+        }
+    }
+
+    /// This phone was in the party and every line to it has gone (over Game Center the party hangs
+    /// together through the host's phone, so that is all it takes). The connection is already
+    /// looking for the party again. The game on screen carries on; once the party is found this
+    /// phone says hello afresh and sends its results again, and if nobody turns up it takes the
+    /// party over when its turn comes (`relinkTick`).
+    private func relink() {
+        guard roster != nil, !relinks, !isHost, phase != .searching, phase != .disconnected else { return }
+        relinks = true
+        relinkElapsed = 0
+        needsHello = true
+        resendsResults = true
+        helloRemaining = 0
+        say("Reconnecting")
+    }
+
+    /// Cut off and looking for the party. Whoever finds it says hello and is let back in. If it
+    /// stays lost, the host has gone and taken the party's lines with it: the players take the
+    /// party over in turn, the party's host first (if it was named after the lines went, say by a
+    /// host that switched apps) and then in joining order. Each waits long enough for the one
+    /// before to have let everyone back in, because two phones that both take over split the party.
+    private func relinkTick(_ dt: TimeInterval) {
+        guard let roster, connection.peers.isEmpty else {
+            relinkElapsed = 0
+            return
+        }
+        relinkElapsed += dt
+        // The phone the last line went to is the one that has gone: it is not in line.
+        let lost = connection.lastLink
+        var order = roster.players.sorted { $0.order < $1.order }.map(\.id)
+            .filter { $0 != roster.hostID && $0 != lost }
+        if roster.hostID != lost { order.insert(roster.hostID, at: 0) }
+        guard let turn = order.firstIndex(of: me) else { return }
+        let others = Double(max(roster.players.count - 2, 0))
+        let wait = min(config.relinkWait + others * config.relinkWaitPerPlayer, config.relinkWaitLimit)
+        guard relinkElapsed >= wait + Double(turn) * config.relinkStagger else { return }
+        relinks = false
+        needsHello = false
+        resendsResults = false
+        claimHost()
     }
 
     private func linkLost() {
         guard phase != .disconnected else { return }
+        relinks = false
         if phase == .countdown || phase == .playing { complete(.failure) }
         // Someone else takes over as host; this phone comes back as an ordinary player.
         if roster?.hostID == me, (roster?.players.count ?? 0) > 1 { roster?.hostID = "" }
