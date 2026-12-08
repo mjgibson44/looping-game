@@ -87,7 +87,7 @@ struct DailyChallengeTests {
         #expect(GameCenter.leaderboardID(for: DailyKind.classic) == "com.mgibson.loopinggame.daily.classic")
         #expect(GameCenter.leaderboardID(for: DailyKind.expert) == "com.mgibson.loopinggame.daily.expert")
         #expect(GameCenter.leaderboardID(for: DailyKind.precision) == "com.mgibson.loopinggame.daily.marathon")
-        #expect(GameCenter.leaderboardID(for: DailyKind.rush) == "com.mgibson.loopinggame.daily.gauntlet")
+        #expect(GameCenter.leaderboardID(for: DailyKind.btc) == "com.mgibson.loopinggame.daily.gauntlet")
         let ids = GameCenter.Leaderboard.runs.map(\.id) + GameCenter.Leaderboard.dailies.map(\.id)
         #expect(Set(ids).count == ids.count)
     }
@@ -181,18 +181,18 @@ struct DailyChallengeTests {
         #expect(expert.phase == .over)
     }
 
-    @Test func precisionIsThePuzzlesAndRushTheSkills() {
+    @Test func precisionIsThePuzzlesAndBTCTheSkills() {
         let precision = DailyKind.precision.games
-        let rush = DailyKind.rush.games
-        #expect(precision.count == 10 && rush.count == 13)
-        #expect(Set(precision).isDisjoint(with: rush))
-        #expect(precision.contains(.pathfinder) && rush.contains(.ledges))
+        let btc = DailyKind.btc.games
+        #expect(precision.count == 10 && btc.count == 13)
+        #expect(Set(precision).isDisjoint(with: btc))
+        #expect(precision.contains(.pathfinder) && btc.contains(.ledges))
         // These are only in the Classic and Expert dailies.
         let neither: Set<MiniGameID> = [.deer, .piano, .echo, .tetrisPlacement, .flashCount, .innerClock]
-        #expect(Set(precision).union(rush).union(neither) == Set(MiniGameID.allCases))
-        #expect(Set(precision).union(rush).isDisjoint(with: neither))
+        #expect(Set(precision).union(btc).union(neither) == Set(MiniGameID.allCases))
+        #expect(Set(precision).union(btc).isDisjoint(with: neither))
         #expect(Set(DailyKind.classic.games) == Set(MiniGameID.allCases))
-        for kind in [DailyKind.precision, .rush] {
+        for kind in [DailyKind.precision, .btc] {
             let run = session(kind)
             var seen: Set<MiniGameID> = []
             for _ in 0..<30 {
@@ -204,8 +204,8 @@ struct DailyChallengeTests {
         }
     }
 
-    @Test func precisionAndRushClimbAboutThreeTimesAsFast() {
-        for kind in [DailyKind.precision, .rush] {
+    @Test func precisionAndBTCClimbAboutThreeTimesAsFast() {
+        for kind in [DailyKind.precision, .btc] {
             let levels = [0, 2, 3, 6, 7, 10, 11, 15, 16, 20, 21, 25].map { kind.level(score: $0).number }
             #expect(levels == [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6])
             let run = session(kind)
@@ -214,18 +214,18 @@ struct DailyChallengeTests {
         }
     }
 
-    @Test func rushGoesPastTierSixButPrecisionDoesNot() {
-        let rush = [26, 30, 31, 46, 51, 500].map { DailyKind.rush.level(score: $0).number }
-        #expect(rush == [7, 7, 8, 11, 12, 12])
-        #expect(DailyKind.rush.level(score: 26).tier == .six)
-        #expect(DailyKind.rush.level(score: 26).speed > 1)
+    @Test func btcGoesPastTierSixButPrecisionDoesNot() {
+        let btc = [26, 30, 31, 46, 51, 500].map { DailyKind.btc.level(score: $0).number }
+        #expect(btc == [7, 7, 8, 11, 12, 12])
+        #expect(DailyKind.btc.level(score: 26).tier == .six)
+        #expect(DailyKind.btc.level(score: 26).speed > 1)
         #expect(DailyKind.precision.level(score: 500).number == 6)
         #expect(DailyKind.classic.level(score: 500).number == 6)
         #expect(DailyKind.expert.level(score: 500).number == 6)
     }
 
-    @Test func precisionAndRushHaveOneLifeAndNoClock() {
-        for kind in [DailyKind.precision, .rush] {
+    @Test func precisionAndBTCHaveOneLifeAndNoClock() {
+        for kind in [DailyKind.precision, .btc] {
             #expect(kind.startTier == .one)
             let run = session(kind)
             #expect(run.usesLives && run.lives == 1 && !run.isSuddenDeath)

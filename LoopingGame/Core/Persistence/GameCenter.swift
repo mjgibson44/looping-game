@@ -13,7 +13,7 @@ import UIKit
 /// Each daily challenge has a board too (`leaderboardID(for:)` with a `DailyKind`), set up as a
 /// "Recurring" leaderboard that starts at 08:00 UTC (midnight Pacific Standard Time, when
 /// `DailyDay` changes) and resets every day, "High score first", integer format, named "Daily
-/// Classic", "Daily Expert", "Daily Puzzle Precision" and "Daily Reflex Rush". Each score carries the day's number as its context.
+/// Classic", "Daily Expert", "Daily Puzzle Precision" and "Daily Brain-Thumb-Connection". Each score carries the day's number as its context.
 @Observable
 final class GameCenter {
     static let shared = GameCenter()
