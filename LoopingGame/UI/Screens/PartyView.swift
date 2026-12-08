@@ -384,22 +384,51 @@ private struct PartySearching: View {
     let session: PartySession
     let onCancel: () -> Void
 
+    /// The search has run long enough that something is probably wrong.
+    @State private var isSlow = false
+
     var body: some View {
         VStack(spacing: 14) {
             ProgressView().controlSize(.large)
             Text("Looking for party \(session.code)")
                 .font(.system(.title2, design: .rounded).weight(.heavy))
-            Text(session.peers.isEmpty
-                 ? "This can take a moment. Check the code with the host if it takes long."
-                 : "Found players. Waiting for the host.")
+            Text(progress)
                 .font(.subheadline)
                 .foregroundStyle(Theme.mutedInk)
                 .multilineTextAlignment(.center)
+            if let trouble = session.linkTrouble {
+                PartyTrouble(text: trouble)
+            }
             Button("Cancel", action: onCancel)
                 .buttonStyle(SecondaryButtonStyle())
                 .padding(.top, 6)
         }
         .padding(.horizontal, 32)
+        .task {
+            try? await Task.sleep(for: .seconds(20))
+            isSlow = !Task.isCancelled
+        }
+    }
+
+    private var progress: String {
+        if !session.peers.isEmpty { return "Found players. Waiting for the host." }
+        if session.isLinking { return "Found the party. Connecting." }
+        if isSlow {
+            return "Still looking. Check the code with the host. Each phone needs its own Game Center account and the same version of the app."
+        }
+        return "This can take a moment."
+    }
+}
+
+/// What Game Center said when it refused, on the screens that wait for it.
+private struct PartyTrouble: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.failure)
+            .multilineTextAlignment(.center)
     }
 }
 
@@ -481,6 +510,14 @@ private struct PartyLobby: View {
                         .background(Capsule().fill(Theme.surface))
                 }
                 .accessibilityLabel("Share the code")
+            }
+            // A host nobody can reach should know why.
+            if let trouble = session.linkTrouble {
+                PartyTrouble(text: trouble)
+            } else if session.isLinking {
+                Text("A player is connecting")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.mutedInk)
             }
         }
     }
