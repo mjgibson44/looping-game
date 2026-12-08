@@ -17,7 +17,7 @@ enum PointsScoring {
     /// would all score the same).
     static func measure(for game: MiniGameID) -> Measure? {
         switch game {
-        case .flashCount, .jumper, .ledges:
+        case .flashCount, .flurry, .jumper, .ledges:
             nil
         case .cubeCount, .echo, .gridMath, .gridMemory, .memorySequence, .numberOrder, .piano,
              .pictureSelect, .sandwich, .spotDifference, .unscramble, .iceColdBeer, .roadCrossing:

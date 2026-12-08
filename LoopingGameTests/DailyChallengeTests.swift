@@ -188,7 +188,7 @@ struct DailyChallengeTests {
         #expect(Set(precision).isDisjoint(with: btc))
         #expect(precision.contains(.pathfinder) && btc.contains(.ledges))
         // These are only in the Classic and Expert dailies.
-        let neither: Set<MiniGameID> = [.deer, .piano, .echo, .tetrisPlacement, .flashCount, .innerClock]
+        let neither: Set<MiniGameID> = [.deer, .piano, .echo, .tetrisPlacement, .flashCount, .flurry, .innerClock]
         #expect(Set(precision).union(btc).union(neither) == Set(MiniGameID.allCases))
         #expect(Set(precision).union(btc).isDisjoint(with: neither))
         #expect(Set(DailyKind.classic.games) == Set(MiniGameID.allCases))
