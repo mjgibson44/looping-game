@@ -76,27 +76,28 @@ enum FlurryGenerator {
     //
     // | Tier | Targets | Distractors      | Lanes | Window | Cross     | Directions | Radius      |
     // |------|---------|------------------|-------|--------|-----------|------------|-------------|
-    // | 1    | 4–6     | 3–5 of 1 kind    | 3     | 2.4s   | 1.6–1.9s  | one way    | 0.075–0.090 |
-    // | 2    | 5–8     | 5–7 of 2 kinds   | 4     | 2.6s   | 1.5–1.8s  | one way    | 0.065–0.080 |
-    // | 3    | 6–9     | 7–10 of 2 kinds  | 4     | 2.8s   | 1.4–1.7s  | one way    | 0.065–0.080 |
-    // | 4    | 7–10    | 9–12 of 3 kinds  | 5     | 3.0s   | 1.3–1.6s  | both ways  | 0.055–0.065 |
-    // | 5    | 8–11    | 11–14 of 3 kinds | 5     | 3.2s   | 1.2–1.5s  | both ways  | 0.055–0.065 |
-    // | 6    | 9–12    | 12–16 of 4 kinds | 6     | 3.4s   | 1.1–1.4s  | both ways  | 0.050–0.055 |
+    // | 1    | 5–7     | 5–7 of 2 kinds   | 4     | 2.4s   | 1.35–1.6s | one way    | 0.065–0.080 |
+    // | 2    | 6–8     | 7–9 of 2 kinds   | 4     | 2.6s   | 1.3–1.55s | one way    | 0.065–0.080 |
+    // | 3    | 7–9     | 8–11 of 3 kinds  | 5     | 2.8s   | 1.25–1.5s | one way    | 0.055–0.065 |
+    // | 4    | 7–10    | 9–12 of 3 kinds  | 5     | 3.0s   | 1.2–1.5s  | both ways  | 0.055–0.065 |
+    // | 5    | 8–11    | 11–14 of 3 kinds | 5     | 3.2s   | 1.15–1.4s | both ways  | 0.055–0.065 |
+    // | 6    | 9–12    | 12–16 of 4 kinds | 6     | 3.4s   | 1.1–1.35s | both ways  | 0.050–0.055 |
     //
     // Matt (2026-12-08): the early tiers were far too slow, so every tier crosses in under 2s.
+    // Matt (2026-12-09): tiers 1 to 3 quite a bit harder again (more shapes, more kinds, more lanes, faster).
     // The shapes to count are drawn in the accent orange (Matt's call), the rest in ink. Square and diamond only
     // meet from tier 5. The longest round (lead-in + window + slowest crossing + win beat) stays within reward - 3.
     static func parameters(difficulty: Double) -> Parameters {
         let tier = Tier(difficulty: difficulty)
         return Parameters(
-            targets: tier.pick(4...6, 5...8, 6...9, 7...10, 8...11, 9...12),
-            distractors: tier.pick(3...5, 5...7, 7...10, 9...12, 11...14, 12...16),
-            distractorKinds: tier.pick(1, 2, 2, 3, 3, 4),
-            lanes: tier.pick(3, 4, 4, 5, 5, 6),
+            targets: tier.pick(5...7, 6...8, 7...9, 7...10, 8...11, 9...12),
+            distractors: tier.pick(5...7, 7...9, 8...11, 9...12, 11...14, 12...16),
+            distractorKinds: tier.pick(2, 2, 3, 3, 3, 4),
+            lanes: tier.pick(4, 4, 5, 5, 5, 6),
             window: tier.pick(2.4, 2.6, 2.8, 3.0, 3.2, 3.4),
-            crossTime: tier.pick(1.6...1.9, 1.5...1.8, 1.4...1.7, 1.3...1.6, 1.2...1.5, 1.1...1.4),
+            crossTime: tier.pick(1.35...1.6, 1.3...1.55, 1.25...1.5, 1.2...1.5, 1.15...1.4, 1.1...1.35),
             mixedDirections: tier >= .four,
-            radius: tier.pick(0.075...0.09, 0.065...0.08, 0.065...0.08, 0.055...0.065, 0.055...0.065, 0.05...0.055),
+            radius: tier.pick(0.065...0.08, 0.065...0.08, 0.055...0.065, 0.055...0.065, 0.055...0.065, 0.05...0.055),
             allowsLookalikes: tier >= .five
         )
     }
