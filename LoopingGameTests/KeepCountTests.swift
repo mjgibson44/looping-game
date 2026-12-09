@@ -37,12 +37,13 @@ struct KeepCountTests {
             #expect(s.beats.contains(p.beats))
             #expect(s.interval.contains(p.interval))
             #expect(p.targets.count == s.taps)
-            #expect(p.targets == p.targets.sorted())
+            #expect(zip(p.targets, p.targets.dropFirst()).allSatisfy { $0 < $1 })
             #expect(p.targets.allSatisfy { $0 > p.audible && $0 <= p.beats })
-            // The second bar's first beat is always heard.
-            #expect(p.audible >= 1)
-            // The quiet beats up to the last tap are in the tier's range.
-            #expect(s.quiet.contains((p.targets.last ?? 0) - p.audible))
+            // The second bar's first two beats are always heard.
+            #expect(p.audible >= 2)
+            #expect(s.heard.contains(p.audible))
+            // Two taps are both in beats 5...8.
+            if p.targets.count > 1 { #expect(p.targets.allSatisfy { KeepCountGenerator.twoTapBeats.contains($0) }) }
             // Windows never reach a neighbouring beat's.
             #expect(p.tolerance < 0.5)
         }
