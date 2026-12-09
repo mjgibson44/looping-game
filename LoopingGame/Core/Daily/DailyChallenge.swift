@@ -10,8 +10,8 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     /// Puzzle Precision: only the puzzle games, from tier 1, with one life. (Its raw value is from
     /// when it was Puzzle Marathon; saved scores and the Game Center board are keyed by it.)
     case precision = "marathon"
-    /// Brain-Thumb-Connection: only the skill games, from tier 1, with one life. (Raw value from when it was
-    /// Gauntlet.)
+    /// Golden Thumb: only the skill games, from tier 1, with one life. (Raw value from when it was
+    /// Gauntlet; it was then Brain-Thumb-Connection, "BTC", hence the case name.)
     case btc = "gauntlet"
 
     var id: String { rawValue }
@@ -24,21 +24,21 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// "Classic", "Expert", "Puzzle Precision", "Brain-Thumb-Connection".
+    /// "Classic", "Expert", "Puzzle Precision", "Golden Thumb".
     var title: String {
         switch self {
         case .classic, .expert: difficulty.title
         case .precision: "Puzzle Precision"
-        case .btc: "Brain-Thumb-Connection"
+        case .btc: "Golden Thumb"
         }
     }
 
-    /// For the home screen's small cards: "Precision", and "BTC" for Brain-Thumb-Connection.
+    /// For the home screen's small cards: "Precision" and "Golden Thumb".
     var shortTitle: String {
         switch self {
         case .classic, .expert: title
         case .precision: "Precision"
-        case .btc: "BTC"
+        case .btc: "Golden Thumb"
         }
     }
 
@@ -47,7 +47,7 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
         case .classic: "calendar"
         case .expert: "bolt.fill"
         case .precision: "puzzlepiece.fill"
-        case .btc: "hare.fill"
+        case .btc: "hand.thumbsup.fill"
         }
     }
 
@@ -60,7 +60,7 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Puzzle Precision and Brain-Thumb-Connection have one life: the first loss ends the run.
+    /// Puzzle Precision and Golden Thumb have one life: the first loss ends the run.
     var isOneLife: Bool { self == .precision || self == .btc }
 
     /// Every daily is a Lives run, with no clock.
@@ -80,20 +80,20 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
     /// Wins at which a one-life daily reaches tiers 2 to 6: about three times as fast as a solo run's
     /// 8, 18, 30, 44 and 60, since one life ends most runs early.
     static let oneLifeThresholds = [3, 7, 11, 16, 21]
-    /// Brain-Thumb-Connection keeps climbing past tier 6: a level every this many wins (level 7 at 26 wins), up
-    /// to `RunLevel.top`. Each runs every game 8% faster on tier 6's settings. Puzzle Precision stops at
-    /// tier 6, since speed doesn't make a puzzle harder.
-    static let btcWinsPerLevelPastSix = 5
+    /// Both one-life dailies keep climbing past tier 6: a level every this many wins (level 7 at 26
+    /// wins), up to `RunLevel.top`. Each runs every game 8% faster on tier 6's settings, pays less and
+    /// costs more.
+    static let winsPerLevelPastSix = 5
 
     /// The level a run with this many wins is on. Classic and Expert climb like the solo run (tier 2
     /// after 8 wins from tier 1, and so on), counted from the starting tier, to tier 6; the one-life
-    /// dailies climb faster (`oneLifeThresholds`), and Brain-Thumb-Connection goes on past tier 6.
+    /// dailies climb faster (`oneLifeThresholds`) and go on past tier 6 to level 12.
     func level(score: Int) -> RunLevel {
         let score = max(0, score)
         if isOneLife {
             let tier = 1 + Self.oneLifeThresholds.filter { score >= $0 }.count
-            guard self == .btc, let six = Self.oneLifeThresholds.last, score >= six else { return RunLevel(tier) }
-            return RunLevel(6 + (score - six) / Self.btcWinsPerLevelPastSix)
+            guard let six = Self.oneLifeThresholds.last, score >= six else { return RunLevel(tier) }
+            return RunLevel(6 + (score - six) / Self.winsPerLevelPastSix)
         }
         return RunLevel(Tier.forScore(score + (Tier.thresholds[startTier] ?? 0)))
     }
@@ -111,12 +111,12 @@ enum DailyKind: String, CaseIterable, Identifiable, Codable {
 enum ChallengeGroup {
     /// Puzzle Precision: something to work out or memorize at your own pace.
     case puzzle
-    /// Brain-Thumb-Connection: skill and reflexes.
+    /// Golden Thumb: skill and reflexes.
     case skill
 }
 
 extension MiniGameID {
-    /// Puzzle Precision's and Brain-Thumb-Connection's games. Nil for the games that are only in the Classic and
+    /// Puzzle Precision's and Golden Thumb's games. Nil for the games that are only in the Classic and
     /// Expert dailies: ones that are easy to fail on a single beat of timing or memory (Piano, Echo,
     /// Block Fit, Flash Count, Inner Clock) and Oh Deer. Every new game must be placed here.
     var challengeGroup: ChallengeGroup? {
@@ -194,7 +194,7 @@ struct DailyChallenge: Hashable {
         self.day = day
     }
 
-    /// "Daily Classic #7", "Daily Brain-Thumb-Connection #7".
+    /// "Daily Classic #7", "Daily Golden Thumb #7".
     var title: String { "Daily \(kind.title) #\(day.number)" }
 
     /// What the run's games and their layouts are drawn from: the day and the kind, hashed (FNV-1a)
