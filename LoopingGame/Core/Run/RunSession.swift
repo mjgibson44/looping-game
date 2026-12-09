@@ -226,11 +226,13 @@ final class RunSession {
         tickTask = nil
     }
 
-    /// The player left a run that isn't over. A daily try keeps what it scored.
+    /// The player left a run that isn't over. A daily try, and a High score practice, keep what it
+    /// scored.
     func abandon() {
         stopClock()
-        guard phase != .over, config.recordsStats, let daily = config.daily else { return }
-        DailyStore.record(score, for: daily)
+        guard phase != .over, config.recordsStats else { return }
+        if let game = config.highScoreGame { PracticeBestStore.record(score, for: game) }
+        if let daily = config.daily { DailyStore.record(score, for: daily) }
     }
 
     func pause() {

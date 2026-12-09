@@ -44,6 +44,8 @@ struct PracticeView: View {
     @State private var plan: PracticePlan?
     /// The game being played in High score.
     @State private var highScoreGame: MiniGameID?
+    /// Each game's High score best, read again whenever a High score run closes.
+    @State private var bests = PracticeView.loadBests()
 
     init(onExit: @escaping () -> Void, initialTier: Tier = .one, initialGame: MiniGameID? = nil,
          initialRules: Rules = .standard) {
@@ -146,7 +148,7 @@ struct PracticeView: View {
             }
             .defersSystemGestures(on: .bottom)
         }
-        .fullScreenCover(item: $highScoreGame) { game in
+        .fullScreenCover(item: $highScoreGame, onDismiss: { bests = Self.loadBests() }) { game in
             RunView(config: .highScore(game), onExit: { highScoreGame = nil })
                 .foregroundStyle(Theme.ink)
                 .statusBarHidden()
@@ -163,6 +165,10 @@ struct PracticeView: View {
             }
             .defersSystemGestures(on: .bottom)
         }
+    }
+
+    private static func loadBests() -> [MiniGameID: Int] {
+        Dictionary(uniqueKeysWithValues: MiniGameID.allCases.map { ($0, PracticeBestStore.best(for: $0)) })
     }
 
     /// One capsule per tier; any number can be on, but not none.
@@ -242,7 +248,7 @@ struct PracticeView: View {
                 }
                 Spacer()
                 if mode == .highScore {
-                    let best = PracticeBestStore.best(for: game.id)
+                    let best = bests[game.id] ?? 0
                     Text(best > 0 ? "\(best)" : "–")
                         .font(.system(.headline, design: .rounded).weight(.heavy))
                         .monospacedDigit()

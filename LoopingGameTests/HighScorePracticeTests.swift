@@ -71,3 +71,18 @@ struct HighScorePracticeTests {
         #expect(PracticeBestStore.best(for: game) == 2)
     }
 }
+
+extension HighScorePracticeTests {
+    @Test func leavingPartWayKeepsTheScore() {
+        let game = MiniGameID.gridMath
+        let key = PracticeBestStore.key(for: game)
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+
+        let session = RunSession(config: .highScore(game), seed: 12)
+        win(session)
+        session.abandon()
+        #expect(PracticeBestStore.best(for: game) == 1)
+    }
+}
