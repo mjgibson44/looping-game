@@ -34,7 +34,7 @@ struct RunConfig {
     /// Set it with `play(_:)`, which also sets the style and lives.
     var daily: DailyChallenge?
     /// Practice's High score: the one game the run plays over and over, a tier harder every
-    /// `HighScorePractice.winsPerTier` wins. Its best is kept per game, apart from the modes' bests.
+    /// `HighScorePractice.winsPerTier` wins, up to level 12. Its best is kept per game, apart from the modes' bests.
     /// Make one with `highScore(_:)`.
     var highScoreGame: MiniGameID?
 
@@ -66,11 +66,12 @@ extension RunConfig {
 
 /// Practice's High score: one game played over and over on the clock.
 enum HighScorePractice {
-    /// Every this many wins the game moves up a tier, to tier 6.
+    /// Every this many wins the game moves up a tier, through tier 6 and on to the faster levels up
+    /// to `RunLevel.top` (12, at 33 wins).
     static let winsPerTier = 3
 
     static func level(score: Int) -> RunLevel {
-        RunLevel(Tier(rawValue: min(Tier.six.rawValue, 1 + score / winsPerTier)) ?? .six)
+        RunLevel(1 + score / winsPerTier)
     }
 }
 
