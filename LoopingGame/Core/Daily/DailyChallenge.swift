@@ -118,16 +118,16 @@ enum ChallengeGroup {
 extension MiniGameID {
     /// Puzzle Precision's and Brain-Thumb-Connection's games. Nil for the games that are only in the Classic and
     /// Expert dailies: ones that are easy to fail on a single beat of timing or memory (Piano, Echo,
-    /// Block Fit, Flash Count, Inner Clock, Keep Count) and Oh Deer. Every new game must be placed here.
+    /// Block Fit, Flash Count, Inner Clock) and Oh Deer. Every new game must be placed here.
     var challengeGroup: ChallengeGroup? {
         switch self {
         case .cubeCount, .memorySequence, .gridMath, .pictureSelect, .spotDifference, .numberOrder,
              .sandwich, .pathfinder, .gridMemory, .unscramble:
             .puzzle
         case .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
-             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker:
+             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .keepCount:
             .skill
-        case .deer, .piano, .echo, .tetrisPlacement, .flashCount, .innerClock, .keepCount:
+        case .deer, .piano, .echo, .tetrisPlacement, .flashCount, .innerClock:
             nil
         }
     }
