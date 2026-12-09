@@ -10,15 +10,19 @@ struct PlayAllowanceTests {
 
     @Test func spendingTakesOneUntilNoneAreLeft() {
         var allowance = PlayAllowance(plays: 2, day: "2026-12-08")
-        #expect(allowance.spend(today: "2026-12-08"))
-        #expect(allowance.spend(today: "2026-12-08"))
-        #expect(!allowance.spend(today: "2026-12-08"))
+        let first = allowance.spend(today: "2026-12-08")
+        let second = allowance.spend(today: "2026-12-08")
+        let third = allowance.spend(today: "2026-12-08")
+        #expect(first)
+        #expect(second)
+        #expect(!third)
         #expect(allowance.plays == 0)
     }
 
     @Test func aNewDayTopsUpToTheDailyRefill() {
         var allowance = PlayAllowance(plays: 0, day: "2026-12-08")
-        #expect(allowance.spend(today: "2026-12-09"))
+        let spent = allowance.spend(today: "2026-12-09")
+        #expect(spent)
         #expect(allowance.plays == PlayAllowance.dailyRefill - 1)
         #expect(allowance.day == "2026-12-09")
     }
