@@ -184,7 +184,7 @@ struct DailyChallengeTests {
     @Test func precisionIsThePuzzlesAndBTCTheSkills() {
         let precision = DailyKind.precision.games
         let btc = DailyKind.btc.games
-        #expect(precision.count == 10 && btc.count == 14)
+        #expect(precision.count == 10 && btc.count == 15)
         #expect(Set(precision).isDisjoint(with: btc))
         #expect(precision.contains(.pathfinder) && btc.contains(.ledges))
         // These are only in the Classic and Expert dailies.

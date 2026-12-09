@@ -31,6 +31,7 @@ enum MiniGameID: String, CaseIterable, Identifiable, Hashable, Codable {
     case deer
     case innerClock
     case flurry
+    case keepCount
 
     var id: String { rawValue }
 }

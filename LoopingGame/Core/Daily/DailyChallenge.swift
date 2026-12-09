@@ -125,7 +125,7 @@ extension MiniGameID {
              .sandwich, .pathfinder, .gridMemory, .unscramble:
             .puzzle
         case .ledges, .baseball, .targetPractice, .spaceshipDefense, .ski, .beatTap, .bricks, .jumper,
-             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .flurry:
+             .iceColdBeer, .islandGolf, .roadCrossing, .flutter, .stacker, .flurry, .keepCount:
             .skill
         case .deer, .piano, .echo, .tetrisPlacement, .flashCount, .innerClock:
             nil
