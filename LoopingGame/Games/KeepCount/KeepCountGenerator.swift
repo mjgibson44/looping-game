@@ -45,15 +45,16 @@ enum KeepCountGenerator {
     //
     // | Tier | Bar  | Quiet beats | Beat       | Within | Taps |
     // |------|------|-------------|------------|--------|------|
-    // | 1    | 5–6  | 3–4         | 0.32–0.38s | 28%    | 1    |
-    // | 2    | 6–7  | 4–5         | 0.31–0.37s | 26%    | 1    |
-    // | 3    | 6–8  | 5–6         | 0.30–0.36s | 24%    | 2    |
-    // | 4    | 7–8  | 6–7         | 0.29–0.35s | 22%    | 2    |
-    // | 5    | 8    | 6–8         | 0.28–0.34s | 20%    | 2    |
-    // | 6    | 8    | 7–8         | 0.27–0.33s | 18%    | 2    |
+    // | 1    | 5–6  | 3–4         | 0.27–0.32s | 30%    | 1    |
+    // | 2    | 6–7  | 4–5         | 0.26–0.31s | 28%    | 1    |
+    // | 3    | 6–8  | 5–6         | 0.25–0.30s | 27%    | 2    |
+    // | 4    | 7–8  | 6–7         | 0.24–0.29s | 26%    | 2    |
+    // | 5    | 8    | 6–7         | 0.23–0.28s | 25%    | 2    |
+    // | 6    | 8    | 7           | 0.22–0.27s | 24%    | 2    |
     //
     // Matt (2026-12-08): harder overall, so the windows are tighter, more beats go quiet and two taps start at tier 3.
-    // Matt (2026-12-09): a lot faster, about 160–180 BPM at tier 1 up to 180–220 at tier 6.
+    // Matt (2026-12-09): a lot faster, about 190–220 BPM at tier 1 up to 220–270 at tier 6, and the second bar's
+    // first beat is always heard so you know where the bar starts again (so at most beats - 1 go quiet).
     // "Quiet beats" is how many beats of the second bar go by unheard up to the last tap.
     struct Settings: Equatable {
         let beats: ClosedRange<Int>
@@ -67,21 +68,22 @@ enum KeepCountGenerator {
 
     static func settings(for tier: Tier) -> Settings {
         tier.pick(
-            Settings(beats: 5...6, quiet: 3...4, interval: 0.32...0.38, tolerance: 0.28, taps: 1, leadIn: 0.7),
-            Settings(beats: 6...7, quiet: 4...5, interval: 0.31...0.37, tolerance: 0.26, taps: 1, leadIn: 0.5),
-            Settings(beats: 6...8, quiet: 5...6, interval: 0.30...0.36, tolerance: 0.24, taps: 2, leadIn: 0.5),
-            Settings(beats: 7...8, quiet: 6...7, interval: 0.29...0.35, tolerance: 0.22, taps: 2, leadIn: 0.5),
-            Settings(beats: 8...8, quiet: 6...8, interval: 0.28...0.34, tolerance: 0.20, taps: 2, leadIn: 0.5),
-            Settings(beats: 8...8, quiet: 7...8, interval: 0.27...0.33, tolerance: 0.18, taps: 2, leadIn: 0.5)
+            Settings(beats: 5...6, quiet: 3...4, interval: 0.27...0.32, tolerance: 0.30, taps: 1, leadIn: 0.7),
+            Settings(beats: 6...7, quiet: 4...5, interval: 0.26...0.31, tolerance: 0.28, taps: 1, leadIn: 0.5),
+            Settings(beats: 6...8, quiet: 5...6, interval: 0.25...0.30, tolerance: 0.27, taps: 2, leadIn: 0.5),
+            Settings(beats: 7...8, quiet: 6...7, interval: 0.24...0.29, tolerance: 0.26, taps: 2, leadIn: 0.5),
+            Settings(beats: 8...8, quiet: 6...7, interval: 0.23...0.28, tolerance: 0.25, taps: 2, leadIn: 0.5),
+            Settings(beats: 8...8, quiet: 7...7, interval: 0.22...0.27, tolerance: 0.24, taps: 2, leadIn: 0.5)
         )
     }
 
     static func make(difficulty: Double, rng: inout SeededRNG) -> KeepCountPuzzle {
         let s = settings(for: Tier(difficulty: difficulty))
         let beats = Int.random(in: s.beats, using: &rng)
-        let quiet = min(beats, Int.random(in: s.quiet, using: &rng))
-        // The last tap is on one of the bar's last three beats, and at least `quiet` beats in.
-        let last = Int.random(in: max(quiet, beats - 2)...beats, using: &rng)
+        // Beat 1 of the second bar is always heard, so at most `beats - 1` go quiet.
+        let quiet = min(beats - 1, Int.random(in: s.quiet, using: &rng))
+        // The last tap is on one of the bar's last three beats, with at least one heard beat before the quiet ones.
+        let last = Int.random(in: max(quiet + 1, beats - 2)...beats, using: &rng)
         let audible = last - quiet
         var targets = [last]
         if s.taps > 1 {
