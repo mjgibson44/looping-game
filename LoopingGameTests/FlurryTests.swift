@@ -23,9 +23,9 @@ struct FlurryTests {
 
     @Test func tierTableMatchesSpec() {
         let rows = Tier.allCases.map { FlurryGenerator.parameters(difficulty: $0.difficulty) }
-        #expect(rows.map(\.targets) == [4...6, 5...8, 6...9, 7...10, 8...11, 9...12])
-        #expect(rows.map(\.distractors) == [3...5, 5...7, 7...10, 9...12, 11...14, 12...16])
-        #expect(rows.map(\.lanes) == [3, 4, 4, 5, 5, 6])
+        #expect(rows.map(\.targets) == [5...7, 6...8, 7...9, 7...10, 8...11, 9...12])
+        #expect(rows.map(\.distractors) == [5...7, 7...9, 8...11, 9...12, 11...14, 12...16])
+        #expect(rows.map(\.lanes) == [4, 4, 5, 5, 5, 6])
         #expect(rows.map(\.mixedDirections) == [false, false, false, true, true, true])
         for row in rows {
             #expect(row.radius.lowerBound >= 0.05)  // about 19pt across the screen's width
