@@ -1,15 +1,18 @@
 import SwiftUI
 
 /// Play mini games with no time bank: one game at a chosen tier, or a mix of several games and
-/// tiers back to back. Used for learning games, testing and tuning.
+/// tiers back to back. Or High score: one game over and over on the Timed clock, a tier harder
+/// every 3 wins, with a best score for each game. Used for learning games, testing and tuning.
 struct PracticeView: View {
     private enum Mode: String, CaseIterable, Identifiable {
         case one = "One game"
         case several = "Several games"
+        case highScore = "High score"
         var id: String { rawValue }
     }
 
-    /// The rules a mode plays a game with, for trying the Lives and Points versions.
+    /// The rules a mode plays a game with. Practice always plays the Timed rules; debug builds can
+    /// open a game with another set (`-rules`) to try the Lives and Points versions.
     enum Rules: String, CaseIterable, Identifiable {
         case standard = "Timed"
         case lives = "Lives"
@@ -31,20 +34,22 @@ struct PracticeView: View {
     @State private var mode = Mode.one
     /// The tier for "One game".
     @State private var tier: Tier
-    /// The rules for "One game".
-    @State private var rules: Rules
+    /// The rules for "One game": Timed, unless a debug launch asked for others.
+    private let rules: Rules
     /// The tiers to mix in "Several games".
     @State private var tiers: Set<Tier>
     /// The games ticked in "Several games".
     @State private var picked: Set<MiniGameID> = []
     @State private var selected: MiniGameID?
     @State private var plan: PracticePlan?
+    /// The game being played in High score.
+    @State private var highScoreGame: MiniGameID?
 
     init(onExit: @escaping () -> Void, initialTier: Tier = .one, initialGame: MiniGameID? = nil,
          initialRules: Rules = .standard) {
         self.onExit = onExit
         _tier = State(initialValue: initialTier)
-        _rules = State(initialValue: initialRules)
+        rules = initialRules
         _tiers = State(initialValue: [initialTier])
         _selected = State(initialValue: initialGame)
     }
@@ -63,12 +68,6 @@ struct PracticeView: View {
                 }
                 switch mode {
                 case .one:
-                    Section("Rules") {
-                        Picker("Rules", selection: $rules.animation()) {
-                            ForEach(Rules.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                    }
                     Section("Tier") {
                         Picker("Tier", selection: $tier) {
                             ForEach(Tier.allCases) { tier in
@@ -84,6 +83,12 @@ struct PracticeView: View {
                         Text("Tiers")
                     } footer: {
                         Text("Every game is played at the lowest tier, then every game at the next tier, and so on.")
+                    }
+                case .highScore:
+                    Section {
+                        EmptyView()
+                    } footer: {
+                        Text("Play one game over and over on the clock. Every \(HighScorePractice.winsPerTier) wins it gets a tier harder.")
                     }
                 }
                 Section {
@@ -140,6 +145,12 @@ struct PracticeView: View {
                     }
             }
             .defersSystemGestures(on: .bottom)
+        }
+        .fullScreenCover(item: $highScoreGame) { game in
+            RunView(config: .highScore(game), onExit: { highScoreGame = nil })
+                .foregroundStyle(Theme.ink)
+                .statusBarHidden()
+                .defersSystemGestures(on: .bottom)
         }
         .fullScreenCover(item: $plan) { plan in
             NavigationStack {
@@ -209,6 +220,8 @@ struct PracticeView: View {
             switch mode {
             case .one:
                 selected = game.id
+            case .highScore:
+                highScoreGame = game.id
             case .several:
                 if isPicked { picked.remove(game.id) } else { picked.insert(game.id) }
             }
@@ -228,6 +241,14 @@ struct PracticeView: View {
                         .frame(width: 28, height: 28)
                 }
                 Spacer()
+                if mode == .highScore {
+                    let best = PracticeBestStore.best(for: game.id)
+                    Text(best > 0 ? "\(best)" : "–")
+                        .font(.system(.headline, design: .rounded).weight(.heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(best > 0 ? Theme.ink : Theme.mutedInk)
+                        .accessibilityLabel(best > 0 ? "Best \(best)" : "No best yet")
+                }
             }
             .contentShape(Rectangle())
         }
