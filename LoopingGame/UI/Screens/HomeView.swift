@@ -17,6 +17,7 @@ struct HomeView: View {
     @State private var showsMultiplayer = false
     /// Today's record for each daily challenge.
     @State private var dailies: [DailyKind: DailyRecord] = [:]
+    @State private var store = PlayStore.shared
 
     var body: some View {
         VStack(spacing: 12) {
@@ -43,7 +44,7 @@ struct HomeView: View {
             // The four ways to play, in a 2x2 grid at the bottom, all in the accent.
             Grid(horizontalSpacing: 10, verticalSpacing: 10) {
                 GridRow {
-                    playButton("Solo", symbol: "person.fill") { showsSolo = true }
+                    playButton("Solo", symbol: "person.fill", detail: playsDetail) { showsSolo = true }
                     playButton("Multiplayer", symbol: "person.3.fill") { showsMultiplayer = true }
                 }
                 GridRow {
@@ -60,6 +61,7 @@ struct HomeView: View {
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
         .onAppear {
+            store.refresh()
             lastMode = RunModeStore.last
             bests = Dictionary(uniqueKeysWithValues: RunMode.all.map { ($0, HighScoreStore.best(for: $0)) })
             dailies = Dictionary(uniqueKeysWithValues: DailyKind.allCases.map {
@@ -184,14 +186,27 @@ struct HomeView: View {
         }
     }
 
+    /// Free players see how many free plays are left under Solo; nothing once unlocked.
+    private var playsDetail: String? {
+        guard !store.isUnlocked else { return nil }
+        return store.playsLeft == 1 ? "1 play left" : "\(store.playsLeft) plays left"
+    }
+
     /// One of the four ways to play: a symbol over a name, on the accent. They share the spare height.
-    private func playButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+    private func playButton(_ title: String, symbol: String, detail: String? = nil,
+                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
                 Image(systemName: symbol)
                     .font(.title2.weight(.bold))
                 Text(title)
                     .font(.system(.title3, design: .rounded).weight(.heavy))
+                if let detail {
+                    Text(detail)
+                        .font(.system(.caption, design: .rounded).weight(.bold))
+                        .opacity(0.8)
+                        .padding(.top, -4)
+                }
             }
             .foregroundStyle(Theme.background)
             .frame(maxWidth: .infinity, minHeight: 92, maxHeight: 130)
