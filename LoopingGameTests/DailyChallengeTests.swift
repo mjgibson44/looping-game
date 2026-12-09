@@ -214,12 +214,13 @@ struct DailyChallengeTests {
         }
     }
 
-    @Test func btcGoesPastTierSixButPrecisionDoesNot() {
-        let btc = [26, 30, 31, 46, 51, 500].map { DailyKind.btc.level(score: $0).number }
-        #expect(btc == [7, 7, 8, 11, 12, 12])
-        #expect(DailyKind.btc.level(score: 26).tier == .six)
-        #expect(DailyKind.btc.level(score: 26).speed > 1)
-        #expect(DailyKind.precision.level(score: 500).number == 6)
+    @Test func bothOneLifeDailiesGoPastTierSixToTwelve() {
+        for kind in [DailyKind.precision, .btc] {
+            let levels = [25, 26, 30, 31, 46, 51, 500].map { kind.level(score: $0).number }
+            #expect(levels == [6, 7, 7, 8, 11, 12, 12])
+            #expect(kind.level(score: 26).tier == .six)
+            #expect(kind.level(score: 26).speed > 1)
+        }
         #expect(DailyKind.classic.level(score: 500).number == 6)
         #expect(DailyKind.expert.level(score: 500).number == 6)
     }
