@@ -9,6 +9,8 @@ struct GameOverView: View {
     let history: RunHistory
     /// The daily challenge the run was a try at, if it was one.
     var daily: DailyChallenge?
+    /// The game of a High score practice, if it was one.
+    var highScoreGame: MiniGameID?
     let onPlayAgain: () -> Void
     let onExit: () -> Void
 
@@ -30,7 +32,7 @@ struct GameOverView: View {
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 12) {
                 Button(action: onExit) {
-                    Text("Home").frame(maxWidth: .infinity, minHeight: 56)
+                    Text(highScoreGame == nil ? "Home" : "Practice").frame(maxWidth: .infinity, minHeight: 56)
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 if let daily {
@@ -42,7 +44,8 @@ struct GameOverView: View {
                     // One try a day, so no Try again.
                     if GameCenter.shared.isAuthenticated { leaderboardButton }
                 } else {
-                    if GameCenter.shared.isAuthenticated { leaderboardButton }
+                    // Practice has no leaderboard.
+                    if GameCenter.shared.isAuthenticated, highScoreGame == nil { leaderboardButton }
                     Button(action: onPlayAgain) {
                         Text("Play again").frame(maxWidth: .infinity, minHeight: 56)
                     }
@@ -70,7 +73,7 @@ struct GameOverView: View {
         VStack(spacing: 6) {
             Text(headline)
                 .font(.system(.title, design: .rounded).weight(.heavy))
-            Text(daily?.title ?? mode.title)
+            Text(subtitle)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.mutedInk)
             Text("\(score)")
@@ -92,7 +95,16 @@ struct GameOverView: View {
         }
     }
 
+    private var subtitle: String {
+        if let daily { return daily.title }
+        if let highScoreGame { return "High score · \(MiniGameRegistry.descriptor(for: highScoreGame).title)" }
+        return mode.title
+    }
+
     private var bestLine: String {
+        if let highScoreGame {
+            return isNewBest ? "New best!" : "Best: \(PracticeBestStore.best(for: highScoreGame))"
+        }
         if let daily {
             // The best of every day's try at this daily.
             return isNewBest ? "New best!" : "Best: \(DailyStore.allTimeBest(daily.kind))"
