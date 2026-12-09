@@ -5,13 +5,19 @@ struct RunSetupView: View {
     let onStart: (RunMode) -> Void
 
     @State private var height: CGFloat = 480
+    @State private var unlock: UnlockReason?
 
     var body: some View {
         VStack(spacing: 12) {
             ForEach(RunMode.all) { mode in
                 MenuRow(symbol: mode.style.symbol, title: mode.title) {
                     RunModeStore.last = mode
-                    onStart(mode)
+                    // A Solo run costs a free play; with none left, the unlock screen shows.
+                    if PlayStore.shared.spendPlay() {
+                        onStart(mode)
+                    } else {
+                        unlock = .outOfPlays
+                    }
                 } trailing: {
                     Label("\(HighScoreStore.best(for: mode))", systemImage: "flame.fill")
                         .font(.system(.headline, design: .rounded).weight(.bold).monospacedDigit())
@@ -19,6 +25,7 @@ struct RunSetupView: View {
                 }
                 .accessibilityLabel("\(mode.title), best \(HighScoreStore.best(for: mode))")
             }
+            PlaysLine()
         }
         .padding(.horizontal, 24)
         .padding(.top, 28)
@@ -28,6 +35,7 @@ struct RunSetupView: View {
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)
+        .sheet(item: $unlock) { UnlockView(reason: $0) }
     }
 }
 
