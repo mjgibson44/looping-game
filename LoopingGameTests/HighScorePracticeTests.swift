@@ -12,13 +12,17 @@ struct HighScorePracticeTests {
         if case .tierUp = session.phase { session.advance(by: session.config.tierUpDuration + 0.01) }
     }
 
-    @Test func climbsATierEveryThreeWinsUpToSix() {
-        #expect(HighScorePractice.level(score: 0).tier == .one)
-        #expect(HighScorePractice.level(score: 2).tier == .one)
-        #expect(HighScorePractice.level(score: 3).tier == .two)
-        #expect(HighScorePractice.level(score: 6).tier == .three)
-        #expect(HighScorePractice.level(score: 15).tier == .six)
-        #expect(HighScorePractice.level(score: 200) == RunLevel(.six))
+    @Test func climbsATierEveryThreeWinsUpToTwelve() {
+        #expect(HighScorePractice.level(score: 0).number == 1)
+        #expect(HighScorePractice.level(score: 2).number == 1)
+        #expect(HighScorePractice.level(score: 3).number == 2)
+        #expect(HighScorePractice.level(score: 6).number == 3)
+        #expect(HighScorePractice.level(score: 15).number == 6)
+        #expect(HighScorePractice.level(score: 18).number == 7)
+        #expect(HighScorePractice.level(score: 18).tier == .six)
+        #expect(HighScorePractice.level(score: 18).speed > 1)
+        #expect(HighScorePractice.level(score: 33).number == 12)
+        #expect(HighScorePractice.level(score: 200).number == 12)
     }
 
     @Test func playsOnlyTheChosenGameOnTheClock() {
