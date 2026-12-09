@@ -103,7 +103,7 @@ struct RootView: View {
         return room
     }
 
-    /// Debug builds accept `-daily classic|expert|marathon|gauntlet` (Puzzle Precision and Brain-Thumb-Connection go by their
+    /// Debug builds accept `-daily classic|expert|marathon|gauntlet` (Puzzle Precision and Golden Thumb go by their
     /// old raw values) to open straight into today's challenge without
     /// using a try or saving the score (add `-startingScore <n>` to start further up its climb).
     static var dailyLaunch: DailyChallenge? {

@@ -1,15 +1,18 @@
 import SwiftUI
 
 /// Play mini games with no time bank: one game at a chosen tier, or a mix of several games and
-/// tiers back to back. Used for learning games, testing and tuning.
+/// tiers back to back. Or High score: one game over and over on the Timed clock, a tier harder
+/// every 3 wins, with a best score for each game. Used for learning games, testing and tuning.
 struct PracticeView: View {
     private enum Mode: String, CaseIterable, Identifiable {
         case one = "One game"
         case several = "Several games"
+        case highScore = "High score"
         var id: String { rawValue }
     }
 
-    /// The rules a mode plays a game with, for trying the Lives and Points versions.
+    /// The rules a mode plays a game with. Practice always plays the Timed rules; debug builds can
+    /// open a game with another set (`-rules`) to try the Lives and Points versions.
     enum Rules: String, CaseIterable, Identifiable {
         case standard = "Timed"
         case lives = "Lives"
@@ -29,23 +32,28 @@ struct PracticeView: View {
 
     let onExit: () -> Void
     @State private var mode = Mode.one
-    /// The tier for "One game".
-    @State private var tier: Tier
-    /// The rules for "One game".
-    @State private var rules: Rules
-    /// The tiers to mix in "Several games".
-    @State private var tiers: Set<Tier>
+    /// The tier for "One game", 1...12. Past 6 the game keeps its tier 6 settings and runs faster
+    /// (`RunLevel`).
+    @State private var tier: Int
+    /// The rules for "One game": Timed, unless a debug launch asked for others.
+    private let rules: Rules
+    /// The tiers to mix in "Several games", 1...12.
+    @State private var tiers: Set<Int>
     /// The games ticked in "Several games".
     @State private var picked: Set<MiniGameID> = []
     @State private var selected: MiniGameID?
     @State private var plan: PracticePlan?
+    /// The game being played in High score.
+    @State private var highScoreGame: MiniGameID?
+    /// Each game's High score best, read again whenever a High score run closes.
+    @State private var bests = PracticeView.loadBests()
 
     init(onExit: @escaping () -> Void, initialTier: Tier = .one, initialGame: MiniGameID? = nil,
          initialRules: Rules = .standard) {
         self.onExit = onExit
-        _tier = State(initialValue: initialTier)
-        _rules = State(initialValue: initialRules)
-        _tiers = State(initialValue: [initialTier])
+        _tier = State(initialValue: initialTier.rawValue)
+        rules = initialRules
+        _tiers = State(initialValue: [initialTier.rawValue])
         _selected = State(initialValue: initialGame)
     }
 
@@ -63,16 +71,10 @@ struct PracticeView: View {
                 }
                 switch mode {
                 case .one:
-                    Section("Rules") {
-                        Picker("Rules", selection: $rules.animation()) {
-                            ForEach(Rules.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                    }
                     Section("Tier") {
                         Picker("Tier", selection: $tier) {
-                            ForEach(Tier.allCases) { tier in
-                                Text("\(tier.rawValue)").tag(tier)
+                            ForEach(Self.levels, id: \.self) { level in
+                                Text("\(level)").tag(level)
                             }
                         }
                         .pickerStyle(.segmented)
@@ -84,6 +86,12 @@ struct PracticeView: View {
                         Text("Tiers")
                     } footer: {
                         Text("Every game is played at the lowest tier, then every game at the next tier, and so on.")
+                    }
+                case .highScore:
+                    Section {
+                        EmptyView()
+                    } footer: {
+                        Text("Play one game over and over on the clock. Every \(HighScorePractice.winsPerTier) wins it gets a tier harder.")
                     }
                 }
                 Section {
@@ -108,7 +116,7 @@ struct PracticeView: View {
                 if canStart {
                     Button {
                         plan = PracticePlan(games: MiniGameRegistry.all.map(\.id).filter(picked.contains),
-                                            tiers: Tier.allCases.filter(tiers.contains))
+                                            tiers: Self.levels.filter(tiers.contains).map(RunLevel.init))
                     } label: {
                         Label("Start Practice", systemImage: "play.fill")
                             .font(.system(.title3, design: .rounded).weight(.heavy))
@@ -132,7 +140,7 @@ struct PracticeView: View {
         .fullScreenCover(item: $selected) { id in
             NavigationStack {
                 PracticeGameView(descriptor: MiniGameRegistry.descriptor(for: id),
-                                 tier: tier, rules: rules.rules)
+                                 level: RunLevel(tier), rules: rules.rules)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             CloseButton { selected = nil }
@@ -140,6 +148,12 @@ struct PracticeView: View {
                     }
             }
             .defersSystemGestures(on: .bottom)
+        }
+        .fullScreenCover(item: $highScoreGame, onDismiss: { bests = Self.loadBests() }) { game in
+            RunView(config: .highScore(game), onExit: { highScoreGame = nil })
+                .foregroundStyle(Theme.ink)
+                .statusBarHidden()
+                .defersSystemGestures(on: .bottom)
         }
         .fullScreenCover(item: $plan) { plan in
             NavigationStack {
@@ -154,10 +168,17 @@ struct PracticeView: View {
         }
     }
 
-    /// One capsule per tier; any number can be on, but not none.
+    private static func loadBests() -> [MiniGameID: Int] {
+        Dictionary(uniqueKeysWithValues: MiniGameID.allCases.map { ($0, PracticeBestStore.best(for: $0)) })
+    }
+
+    /// Every tier Practice offers: the 6 tiers, then the faster levels 7...12.
+    static let levels = Array(1...RunLevel.top)
+
+    /// One capsule per tier, in two rows; any number can be on, but not none.
     private var tierToggles: some View {
-        HStack(spacing: 8) {
-            ForEach(Tier.allCases) { tier in
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
+            ForEach(Self.levels, id: \.self) { tier in
                 let isOn = tiers.contains(tier)
                 Button {
                     if isOn {
@@ -166,14 +187,14 @@ struct PracticeView: View {
                         tiers.insert(tier)
                     }
                 } label: {
-                    Text("\(tier.rawValue)")
+                    Text("\(tier)")
                         .font(.system(.headline, design: .rounded).weight(.bold))
                         .foregroundStyle(isOn ? Theme.background : Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 34)
                         .background(Capsule().fill(isOn ? Theme.ink : Theme.surfaceStrong))
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Tier \(tier.rawValue)")
+                .accessibilityLabel("Tier \(tier)")
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
@@ -209,6 +230,8 @@ struct PracticeView: View {
             switch mode {
             case .one:
                 selected = game.id
+            case .highScore:
+                highScoreGame = game.id
             case .several:
                 if isPicked { picked.remove(game.id) } else { picked.insert(game.id) }
             }
@@ -228,6 +251,14 @@ struct PracticeView: View {
                         .frame(width: 28, height: 28)
                 }
                 Spacer()
+                if mode == .highScore {
+                    let best = bests[game.id] ?? 0
+                    Text(best > 0 ? "\(best)" : "–")
+                        .font(.system(.headline, design: .rounded).weight(.heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(best > 0 ? Theme.ink : Theme.mutedInk)
+                        .accessibilityLabel(best > 0 ? "Best \(best)" : "No best yet")
+                }
             }
             .contentShape(Rectangle())
         }
@@ -240,7 +271,7 @@ struct PracticeView: View {
 struct PracticePlan: Identifiable {
     let id = UUID()
     let games: [MiniGameID]
-    let tiers: [Tier]
+    let tiers: [RunLevel]
 }
 
 /// Plays every chosen game once, in random order, at the lowest chosen tier, then every game again
@@ -271,8 +302,8 @@ private struct PracticeSessionView: View {
     var body: some View {
         PracticeGameView(
             descriptor: MiniGameRegistry.descriptor(for: game),
-            tier: tier,
-            caption: played == 0 ? "Tier \(tier.rawValue)" : "Tier \(tier.rawValue) · \(wins) of \(played) won",
+            level: tier,
+            caption: played == 0 ? "Tier \(tier.number)" : "Tier \(tier.number) · \(wins) of \(played) won",
             nextTitle: "Next game",
             onResult: { result in
                 played += 1
@@ -283,7 +314,7 @@ private struct PracticeSessionView: View {
         .id(round)
     }
 
-    private var tier: Tier { plan.tiers[tierIndex] }
+    private var tier: RunLevel { plan.tiers[tierIndex] }
 
     private func next() {
         // The selector starts a fresh cycle once every game has been played, which is when the
@@ -300,7 +331,8 @@ private struct PracticeSessionView: View {
 
 private struct PracticeGameView: View {
     let descriptor: MiniGameDescriptor
-    let tier: Tier
+    /// Past tier 6 the game keeps its tier 6 settings and runs faster.
+    let level: RunLevel
     var rules = MiniGameRules.standard
     /// Shown under the title; defaults to the tier.
     var caption: String?
@@ -321,7 +353,7 @@ private struct PracticeGameView: View {
         ZStack {
             if let result {
                 VStack(spacing: 24) {
-                    ResultCard(result: result, delta: result == .success ? tier.reward(descriptor.reward) : -tier.failurePenalty,
+                    ResultCard(result: result, delta: result == .success ? level.reward(descriptor.reward) : -level.failurePenalty,
                                summary: .init(gameBonus: result == .success ? bonuses : 0))
                     Text("Seed \(String(seed, radix: 16))")
                         .font(.caption.monospaced())
@@ -338,6 +370,7 @@ private struct PracticeGameView: View {
             } else {
                 descriptor.makeView(context)
                     .id(attempt)
+                    .environment(\.gameSpeed, level.speed)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -371,14 +404,14 @@ private struct PracticeGameView: View {
     }
 
     private var captionText: String {
-        if rules.scored, let quality { return "Tier \(tier.rawValue) · Quality \(Int((quality * 100).rounded()))%" }
-        return "Tier \(tier.rawValue)"
+        if rules.scored, let quality { return "Tier \(level.number) · Quality \(Int((quality * 100).rounded()))%" }
+        return "Tier \(level.number)"
     }
 
     private var context: MiniGameContext {
         let attempt = attempt
         return MiniGameContext(
-            difficulty: tier.difficulty,
+            difficulty: level.tier.difficulty,
             seed: seed,
             finish: { outcome in
                 guard self.attempt == attempt, self.result == nil else { return }
