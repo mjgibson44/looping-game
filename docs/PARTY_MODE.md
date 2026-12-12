@@ -34,8 +34,8 @@ and compare scores. Home → Multiplayer → Party → Host a party or Join a pa
   fair and a missing player costs nothing. Level at the end: up to 3 sudden death games at tier 6,
   then the quicker team.
 - **Head start** (free-for-all, host's choice): each player starts at a tier set by their solo best
-  (`PartyRules.startTier`), moves up a tier on a win and down one on a loss, and scores more at
-  harder tiers (×1 at tier 1 to ×2 at tier 6).
+  (`PartyRules.startTier`) and moves up a tier on a win and down one on a loss. The tier only
+  evens players out: a game scores the same points at any tier.
 - The scoreboard comes up the moment you finish a game and fills in as the others finish theirs,
   with "Playing" beside anyone still on it. It shows the top three, you and the players either side
   of you.
