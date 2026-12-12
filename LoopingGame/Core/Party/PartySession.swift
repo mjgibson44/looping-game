@@ -577,7 +577,7 @@ final class PartySession {
                                         reported: reportedQuality)
         let entry = PartyResult(
             base: base,
-            points: PartyRules.points(base: base, tier: tier, index: gameIndex, settings: start.settings),
+            points: PartyRules.points(base: base, index: gameIndex, settings: start.settings),
             centiseconds: Int((gameElapsed * 100).rounded()),
             won: result == .success,
             tier: tier.rawValue
