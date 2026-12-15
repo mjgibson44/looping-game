@@ -118,6 +118,8 @@ extension MiniGameID {
         case .ledges: "stairs"
         case .deer: "car.side.fill"
         case .innerClock: "stopwatch.fill"
+        case .flurry: "wind"
+        case .keepCount: "metronome.fill"
         }
     }
 

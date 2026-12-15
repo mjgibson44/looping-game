@@ -31,6 +31,8 @@ enum MiniGameRegistry {
         LedgesGame.descriptor,
         DeerGame.descriptor,
         InnerClockGame.descriptor,
+        FlurryGame.descriptor,
+        KeepCountGame.descriptor,
     ]
 
     static func descriptor(for id: MiniGameID) -> MiniGameDescriptor {

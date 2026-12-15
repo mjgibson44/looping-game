@@ -59,7 +59,7 @@ private struct DailyRow: View {
                 // The menu is already titled "Today's challenges", so no "Daily" here.
                 Text("\(challenge.kind.title) #\(challenge.day.number)")
                     .font(.system(.title3, design: .rounded).weight(.heavy))
-                    // "Brain-Thumb-Connection #7" is too wide for a small phone at full size.
+                    // "Puzzle Precision #7" can be too wide for a small phone at full size.
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 4)

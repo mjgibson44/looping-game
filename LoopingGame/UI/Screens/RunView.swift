@@ -66,6 +66,7 @@ struct RunView: View {
                         isNewBest: session.isNewBest,
                         history: session.history,
                         daily: config.daily,
+                        highScoreGame: config.highScoreGame,
                         onPlayAgain: playAgain,
                         onExit: onExit
                     )
@@ -117,8 +118,9 @@ struct RunView: View {
             case .result(.failure, _): Haptics.failure()
             case .over:
                 Haptics.failure(.gameOver)
-                // A daily's score goes to today's board for that daily, not the mode's.
-                if session.config.recordsStats {
+                // A daily's score goes to today's board for that daily, not the mode's. Practice
+                // has no board.
+                if session.config.recordsStats, session.config.highScoreGame == nil {
                     if let daily = session.config.daily {
                         GameCenter.shared.submit(score: session.score, daily: daily)
                     } else {

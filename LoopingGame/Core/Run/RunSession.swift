@@ -33,6 +33,18 @@ struct RunConfig {
     /// come from the challenge, and the score is saved as the day's. Nil for an ordinary run.
     /// Set it with `play(_:)`, which also sets the style and lives.
     var daily: DailyChallenge?
+    /// Practice's High score: the one game the run plays over and over, a tier harder every
+    /// `HighScorePractice.winsPerTier` wins, up to level 12. Its best is kept per game, apart from the modes' bests.
+    /// Make one with `highScore(_:)`.
+    var highScoreGame: MiniGameID?
+
+    /// A High score practice of one game, in the Classic Timed style.
+    static func highScore(_ game: MiniGameID) -> RunConfig {
+        var config = RunConfig()
+        config.highScoreGame = game
+        config.pool = [game]
+        return config
+    }
 
     /// Makes this a try at a daily challenge, with the challenge's style, lives and games.
     mutating func play(_ challenge: DailyChallenge) {
@@ -50,6 +62,17 @@ extension RunConfig {
     var usesRotation: Bool { recordsStats && pool == nil && daily == nil }
     /// The rules the run's games play by.
     var rules: MiniGameRules { daily?.kind.rules ?? mode.rules }
+}
+
+/// Practice's High score: one game played over and over on the clock.
+enum HighScorePractice {
+    /// Every this many wins the game moves up a tier, through tier 6 and on to the faster levels up
+    /// to `RunLevel.top` (12, at 33 wins).
+    static let winsPerTier = 3
+
+    static func level(score: Int) -> RunLevel {
+        RunLevel(1 + score / winsPerTier)
+    }
 }
 
 /// One run: the time bank, the score, and which mini game is up.
@@ -154,6 +177,7 @@ final class RunSession {
     /// How hard the run is now. Expert starts at a higher tier and climbs from there with the same
     /// gaps between tiers; a daily challenge climbs like the solo run of its name.
     var level: RunLevel {
+        if config.highScoreGame != nil { return HighScorePractice.level(score: score) }
         if let daily = config.daily { return daily.kind.level(score: score) }
         return RunLevel(Tier.forScore(score + Tier.thresholds[config.mode.difficulty.startTier]!))
     }
@@ -203,11 +227,13 @@ final class RunSession {
         tickTask = nil
     }
 
-    /// The player left a run that isn't over. A daily try keeps what it scored.
+    /// The player left a run that isn't over. A daily try, and a High score practice, keep what it
+    /// scored.
     func abandon() {
         stopClock()
-        guard phase != .over, config.recordsStats, let daily = config.daily else { return }
-        DailyStore.record(score, for: daily)
+        guard phase != .over, config.recordsStats else { return }
+        if let game = config.highScoreGame { PracticeBestStore.record(score, for: game) }
+        if let daily = config.daily { DailyStore.record(score, for: daily) }
     }
 
     func pause() {
@@ -404,7 +430,8 @@ final class RunSession {
 
     private func recordStats(_ outcome: GameStats.Outcome) {
         // A daily's games can run faster than normal, so their times don't go into the stats.
-        guard config.recordsStats, config.daily == nil else { return }
+        // Practice stays out of the stats too.
+        guard config.recordsStats, config.daily == nil, config.highScoreGame == nil else { return }
         GameStatsStore.record(current.id, outcome: outcome, seconds: currentGameElapsed)
     }
 
@@ -440,6 +467,10 @@ final class RunSession {
         guard config.recordsStats else { return }
         if let daily = config.daily {
             isNewBest = DailyStore.record(score, for: daily)
+            return
+        }
+        if let game = config.highScoreGame {
+            isNewBest = PracticeBestStore.record(score, for: game)
             return
         }
         isNewBest = HighScoreStore.record(score, mode: config.mode)
