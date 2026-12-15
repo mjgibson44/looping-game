@@ -725,7 +725,7 @@ private struct PartySettingsCard: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Head start")
                                 .font(.system(.headline, design: .rounded).weight(.heavy))
-                            Text("Everyone gets their own tier from their solo best. Harder tiers score more.")
+                            Text("Everyone gets their own tier from their solo best, so players of any level have a fair game.")
                                 .font(.footnote)
                                 .foregroundStyle(Theme.mutedInk)
                                 .multilineTextAlignment(.leading)
@@ -945,14 +945,11 @@ private struct PartyBoard: View {
         .padding(.horizontal, 16)
     }
 
-    /// "60 × 2 double × 1.4 tier 3", when the points aren't simply the game's score.
+    /// "60 × 2 double", when the points aren't simply the game's score.
     private func breakdown(_ result: PartyResult) -> String? {
         guard result.points != result.base else { return nil }
         var parts = ["\(result.base)"]
         if PartyRules.lateMultiplier(index: index, length: session.settings.length) > 1 { parts.append("2 double") }
-        if session.settings.usesHeadStart, let tier = Tier(rawValue: result.tier), tier != .one {
-            parts.append(String(format: "%.1f tier %d", PartyRules.tierMultiplier(tier), tier.rawValue))
-        }
         return parts.joined(separator: " × ")
     }
 

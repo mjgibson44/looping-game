@@ -58,7 +58,7 @@ struct RoyaleRulesTests {
             #expect(PartyPlan(seed: 3, count: settings.plannedGames).games.count >= settings.plannedGames)
         }
         // A round is everyone at one tier, so a game's points are its own score.
-        #expect(PartyRules.points(base: 70, tier: .six, index: 14,
+        #expect(PartyRules.points(base: 70, index: 14,
                                   settings: PartySettings(format: .royale, length: .standard, headStart: true)) == 70)
     }
 }
