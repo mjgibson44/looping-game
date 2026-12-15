@@ -185,9 +185,20 @@ private let partyLog = Logger(subsystem: "com.mgibson.loopinggame", category: "p
 /// request without saying so. A link that has been silent for `linkTimeout` is taken for dead:
 /// every link carries a line a second. And what Game Center refuses is kept in `trouble` for the
 /// waiting screens, not swallowed.
+///
+/// Game Center takes one request at a time from a phone, and a request made while it still counts
+/// an earlier one as out comes back "the match request is invalid" (error 13, seen on a player's
+/// phone on 2026-12-14). So no request follows a cancel by less than `cancelGap`, whichever
+/// connection cancelled, and a refused request is taken back before the next is made.
 final class GameKitPartyConnection: PartyConnection {
     /// How long a request that has found nobody stands before it is made again.
     private static let searchRefresh: Duration = .seconds(45)
+    /// How long Game Center gets to take a request back before the next is made.
+    private static let cancelGap: TimeInterval = 1.5
+    /// A refusal Game Center gets over by itself is not shown before this many in a row.
+    private static let quietFailures = 2
+    /// When the last request was taken back, by any connection: the matchmaker is one for the app.
+    private static var quietUntil = Date.distantPast
     /// How long the player Game Center matched gets to connect before the match is given up.
     private static let connectLimit: TimeInterval = 15
     /// A link that has carried nothing for this long is dead. Shorter than the session's wait for
@@ -252,6 +263,9 @@ final class GameKitPartyConnection: PartyConnection {
         isStarted = true
         failures = 0
         holdUntil = .distantPast
+        // A request left out by an earlier search (a Duel given up, a party just left) would make
+        // Game Center refuse this one.
+        Self.takeBack()
         settle()
         upkeep?.cancel()
         upkeep = Task { [weak self] in
@@ -290,7 +304,7 @@ final class GameKitPartyConnection: PartyConnection {
             guard wanted != nil else { return }
             cancelSearch()
         }
-        if let wanted, Date() >= holdUntil { ask(wanted) }
+        if let wanted, Date() >= max(holdUntil, Self.quietUntil) { ask(wanted) }
     }
 
     private func ask(_ role: Role) {
@@ -335,8 +349,15 @@ final class GameKitPartyConnection: PartyConnection {
         search = nil
         timer?.cancel()
         timer = nil
-        if asking != nil { GKMatchmaker.shared().cancel() }
+        if asking != nil { Self.takeBack() }
         asking = nil
+    }
+
+    /// Takes back whatever request Game Center has from this phone, and keeps the next one off
+    /// until it has had time to.
+    private static func takeBack() {
+        GKMatchmaker.shared().cancel()
+        quietUntil = Date().addingTimeInterval(cancelGap)
     }
 
     /// Game Center made a match: waits for the other player to connect, then it is a link.
@@ -416,7 +437,11 @@ final class GameKitPartyConnection: PartyConnection {
         timer = nil
         if !cancelled {
             failures += 1
-            setTrouble(Self.words(for: error))
+            // Game Center may still count a request as out, which is what "invalid" has meant:
+            // taken back, so the next one starts clean.
+            Self.takeBack()
+            let passes = (error as? GKError)?.code == .matchRequestInvalid
+            if !passes || failures > Self.quietFailures { setTrouble(Self.words(for: error)) }
         }
         // `keep` asks again once the pause is over.
         holdUntil = Date().addingTimeInterval(cancelled ? 1 : Double(min(2 * failures, 10)))
@@ -434,8 +459,10 @@ final class GameKitPartyConnection: PartyConnection {
             return "Game Center doesn't know this version of the app."
         case .communicationsFailure:
             return "Can't reach Game Center. Check the connection."
+        case .matchRequestInvalid:
+            return "Game Center keeps turning the search down. Still trying. (Game Center error 13, build \(AppBuild.number))"
         default:
-            return "\(error.localizedDescription) (Game Center error \(error.code.rawValue))"
+            return "\(error.localizedDescription) (Game Center error \(error.code.rawValue), build \(AppBuild.number))"
         }
     }
 

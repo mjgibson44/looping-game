@@ -120,6 +120,12 @@ one is left (`PartyRoyale.swift`: `RoyaleRules`, `RoyaleState`).
   let everyone back in first), each later one 45 seconds after the one before
   (`PartySession.relinkTick`). Two phones taking over at once would split the party, which is
   what the waits are for.
+- **Game Center refuses the search ("the match request is invalid", error 13):** seen on one
+  player's phone on 2026-12-14. Game Center takes one request at a time from a phone and refuses
+  a new one while it still counts an earlier one as out. So the connection takes back any request
+  before its first, never asks within a second and a half of a cancel, and takes a refused
+  request back before asking again; the refusal is only shown if it happens three times running.
+  Not proven on phones that this is the whole cause.
 - **Dropped connection:** in the in-memory party of the tests and bots a line can fail outright:
   the player sees Connection lost with a Rejoin button, which looks for the party's code again.
 - **Closed app:** the Multiplayer menu offers "Rejoin party CODE" for 20 minutes.
@@ -149,12 +155,12 @@ toggle under Party). What only real phones can show:
 `-partyBots 5` opens a lobby with five bots (add `-partyFormat duels`, `royale` or `royaleDuos` for the other formats). Each bot is a real `PartySession` on an in-memory
 party, so everything but the playing is the real code.
 
-## The Game Center test (temporary)
+## How the pairing times were measured
 
 Build 131 still never paired two phones for a party, while a Duel between the same two phones
-paired. A Duel asks Game Center for exactly 2 players; a party asks for 2 to 16 in a group made
-from the code. To find which request shapes Game Center pairs, the Multiplayer menu has a
-temporary "Game Center test" row (`PartyLab`, `PartyLabView`). Started on two phones, it tries ten
-request shapes one after another, each in its own slot of the wall clock so the phones stay in
-step, and lists what each came to. It ships in TestFlight builds only: take the row and both files
-out again before the app goes to App Review.
+paired. A Duel asks Game Center for exactly 2 players; a party then asked for 2 to 16 in a group
+made from the code. Build 132 carried a "Game Center test" row in the Multiplayer menu
+(`PartyLab`, `PartyLabView`, commit 0153327, taken out again since): started on two phones, it
+tried ten request shapes one after another, each in its own slot of the wall clock so the phones
+stayed in step, and listed what each came to. Bring it back from that commit if Game Center needs
+measuring again, and take it out before the app goes to App Review.
