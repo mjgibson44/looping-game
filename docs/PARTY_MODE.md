@@ -155,6 +155,20 @@ toggle under Party). What only real phones can show:
 `-partyBots 5` opens a lobby with five bots (add `-partyFormat duels`, `royale` or `royaleDuos` for the other formats). Each bot is a real `PartySession` on an in-memory
 party, so everything but the playing is the real code.
 
+## The connection journal (temporary)
+
+Build 136 still left a second phone waiting for ever, with both phones on the same build and no
+error shown, and reading the code did not say why. From build 137 the connection keeps a journal
+(`PartyConnection.journal` and `standing`, `GameKitPartyConnection.note`): every request, match,
+link, drop and refusal with the time of day, plus the session's hellos and rosters. `PartyJournal`
+in `PartyView` shows it under the waiting screen's Cancel button and under the code in the lobby,
+so one screenshot from each phone says where joining stops. Take `PartyJournal` and its two uses
+out before the app goes to App Review (the journal itself can stay for the logs).
+
+Build 137 also has the host leave a new link alone for 6 seconds before it asks Game Center for
+the next player (`nextPlayerGap`), as the two-phone test did; whether asking at once breaks the
+link just made is a guess, not a finding.
+
 ## How the pairing times were measured
 
 Build 131 still never paired two phones for a party, while a Duel between the same two phones
