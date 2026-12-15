@@ -119,7 +119,7 @@ struct PartySettings: Hashable, Codable {
     var format = PartyFormat.freeForAll
     var length = PartyLength.standard
     /// Free-for-all only: every player has their own tier, starting from their solo best and moving
-    /// up on a win and down on a loss, and harder tiers pay more points.
+    /// up on a win and down on a loss. A tier only evens out the players: it never pays more points.
     var headStart = false
 
     /// Head start only applies to free-for-all.
@@ -145,7 +145,9 @@ struct PartySettings: Hashable, Codable {
 enum PartyRules {
     /// Bump when the party messages change, so different builds never land in the same party.
     /// Version 3: over Game Center a party is a tree of two-player links (`PartyRouter`).
-    static let protocolVersion = 3
+    /// Version 4: Head start's tiers no longer pay more points; every phone sends its own points,
+    /// so a build that still paid more must not share a party with one that doesn't.
+    static let protocolVersion = 4
     /// Game Center's limit for one real-time match.
     static let maxPlayers = 16
     /// Extra games a tied team match can go to, each at tier 6.
@@ -168,11 +170,6 @@ enum PartyRules {
         index >= length.games - length.games / 3 ? 2 : 1
     }
 
-    /// Head start: harder tiers pay more, from ×1 at tier 1 to ×2 at tier 6.
-    static func tierMultiplier(_ tier: Tier) -> Double {
-        1 + 0.2 * Double(tier.rawValue - 1)
-    }
-
     /// Head start: where a player starts, from the highest tier they have reached solo.
     static func startTier(soloTier: Tier) -> Tier {
         soloTier.pick(.one, .one, .two, .two, .three, .three)
@@ -193,13 +190,14 @@ enum PartyRules {
         timeLimit(game: game, tier: .one)
     }
 
-    /// What a game adds to a player's total: its 0...100 score times the multipliers.
-    static func points(base: Int, tier: Tier, index: Int, settings: PartySettings) -> Int {
+    /// What a game adds to a player's total: its 0...100 score, doubled late in the match. The tier
+    /// it was played at never changes the points: Head start's tiers are there to even players out,
+    /// so a harder tier must not pay more.
+    static func points(base: Int, index: Int, settings: PartySettings) -> Int {
         // A duel is won by players getting through, and a Royale round is everyone at one tier, so
         // their points are just the game's score.
         guard !settings.format.isSealed else { return base }
-        let tierShare = settings.usesHeadStart ? tierMultiplier(tier) : 1
-        return Int((Double(base) * tierShare * Double(lateMultiplier(index: index, length: settings.length))).rounded())
+        return base * lateMultiplier(index: index, length: settings.length)
     }
 
     /// The rows a scoreboard with little room shows, as places counted from 0: everyone when they

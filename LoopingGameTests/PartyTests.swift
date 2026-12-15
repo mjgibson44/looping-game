@@ -21,9 +21,7 @@ struct PartyRulesTests {
         #expect((0..<21).filter { PartyRules.lateMultiplier(index: $0, length: .long) == 2 }.count == 7)
     }
 
-    @Test func headStartPaysMoreForHarderTiersAndMovesWithResults() {
-        #expect(PartyRules.tierMultiplier(.one) == 1)
-        #expect(abs(PartyRules.tierMultiplier(.six) - 2) < 1e-9)
+    @Test func headStartTiersMoveWithResultsButNeverPayMore() {
         #expect(Tier.allCases.map { PartyRules.startTier(soloTier: $0).rawValue } == [1, 1, 2, 2, 3, 3])
         #expect(PartyRules.moved(.two, won: true) == .three)
         #expect(PartyRules.moved(.two, won: false) == .one)
@@ -33,11 +31,11 @@ struct PartyRulesTests {
         let plain = PartySettings(format: .freeForAll, length: .standard, headStart: false)
         let headStart = PartySettings(format: .freeForAll, length: .standard, headStart: true)
         let teams = PartySettings(format: .teams, length: .standard, headStart: true)
-        #expect(PartyRules.points(base: 80, tier: .six, index: 0, settings: plain) == 80)
-        #expect(PartyRules.points(base: 80, tier: .six, index: 0, settings: headStart) == 160)
-        #expect(PartyRules.points(base: 80, tier: .three, index: 0, settings: headStart) == 112)
-        #expect(PartyRules.points(base: 80, tier: .one, index: 14, settings: plain) == 160, "a late game")
-        #expect(PartyRules.points(base: 80, tier: .six, index: 0, settings: teams) == 80, "Head start is free-for-all only")
+        #expect(PartyRules.points(base: 80, index: 0, settings: plain) == 80)
+        #expect(PartyRules.points(base: 80, index: 0, settings: headStart) == 80, "a harder tier pays no more")
+        #expect(PartyRules.points(base: 80, index: 14, settings: plain) == 160, "a late game")
+        #expect(PartyRules.points(base: 80, index: 14, settings: headStart) == 160, "a late game")
+        #expect(PartyRules.points(base: 80, index: 0, settings: teams) == 80)
         #expect(!teams.usesHeadStart && headStart.usesHeadStart)
     }
 
