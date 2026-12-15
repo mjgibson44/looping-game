@@ -145,7 +145,9 @@ struct PartySettings: Hashable, Codable {
 enum PartyRules {
     /// Bump when the party messages change, so different builds never land in the same party.
     /// Version 3: over Game Center a party is a tree of two-player links (`PartyRouter`).
-    static let protocolVersion = 3
+    /// Version 4: Head start's tiers no longer pay more points; every phone sends its own points,
+    /// so a build that still paid more must not share a party with one that doesn't.
+    static let protocolVersion = 4
     /// Game Center's limit for one real-time match.
     static let maxPlayers = 16
     /// Extra games a tied team match can go to, each at tier 6.
