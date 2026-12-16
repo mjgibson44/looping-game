@@ -269,6 +269,7 @@ final class GameKitPartyConnection: PartyConnection {
     private var askedAt: Date?
     private var heardFrom: Set<PartyPlayerID> = []
     private var sendTrouble = ""
+    private var linkedAt: [PartyPlayerID: Date] = [:]
 
     init(code: String) {
         self.code = code
@@ -476,6 +477,7 @@ final class GameKitPartyConnection: PartyConnection {
         linkIDs[ObjectIdentifier(match)] = id
         lastHeard[id] = Date()
         lastLink = nil
+        linkedAt[id] = Date()
         note("linked to \(player.displayName), \(links.count) links")
         // The host leaves the new link alone for a moment before it asks for the next player.
         if isOpen { holdUntil = max(holdUntil, Date().addingTimeInterval(Self.nextPlayerGap)) }
@@ -486,7 +488,9 @@ final class GameKitPartyConnection: PartyConnection {
 
     private func drop(_ id: PartyPlayerID, why: String) {
         guard let match = links.removeValue(forKey: id) else { return }
-        note("link gone (\(why)), \(links.count) left")
+        let lived = linkedAt[id].map { Int(Date().timeIntervalSince($0)) } ?? 0
+        linkedAt[id] = nil
+        note("link gone (\(why)) after \(lived) s, \(links.count) left")
         heardFrom.remove(id)
         linkIDs[ObjectIdentifier(match)] = nil
         lastHeard[id] = nil
@@ -689,7 +693,10 @@ final class GameKitPartyConnection: PartyConnection {
 
         nonisolated func match(_ match: GKMatch, didFailWithError error: (any Error)?) {
             let key = ObjectIdentifier(match)
-            let what = "match failed: \(error.map { String(($0 as NSError).code) } ?? "no error given")"
+            let what = "match failed: " + (error.map {
+                let error = $0 as NSError
+                return "\(error.domain.replacingOccurrences(of: "ErrorDomain", with: "")) \(error.code) \(error.localizedDescription.prefix(50))"
+            } ?? "no error given")
             Task { @MainActor in self.owner?.changed(key, what: what) }
         }
     }

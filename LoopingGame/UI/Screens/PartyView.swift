@@ -547,7 +547,7 @@ private struct PartyLobby: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.mutedInk)
             }
-            PartyJournal(session: session, lines: 8)
+            PartyJournal(session: session, lines: 16)
         }
     }
 

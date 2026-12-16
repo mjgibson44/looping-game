@@ -563,6 +563,7 @@ final class PartySession {
     func setAway(_ nowAway: Bool) {
         guard nowAway != isAway else { return }
         if nowAway {
+            connection.note("app left the front")
             // The clock is shared, so the game can't wait: it ends here with what was scored.
             if phase == .countdown || phase == .playing { complete(.failure) }
             handOverHost()
