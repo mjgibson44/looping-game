@@ -13,6 +13,7 @@ struct MultiplayerView: View {
     @State private var error: String?
     @State private var height: CGFloat = 320
     @FocusState private var codeFocused: Bool
+    @State private var unlock: UnlockReason?
     #if DEBUG
     @State private var playsBots = false
     #endif
@@ -42,6 +43,7 @@ struct MultiplayerView: View {
             .presentationDetents(step == .join ? [.large] : [.height(height)])
             .presentationDragIndicator(.visible)
             .presentationBackground(Theme.background)
+            .sheet(item: $unlock) { UnlockView(reason: $0) }
         }
     }
 
@@ -61,12 +63,19 @@ struct MultiplayerView: View {
         } trailing: {
             detail("1 v 1")
         }
+        PlaysLine()
     }
 
     @ViewBuilder
     private var party: some View {
         header("Party")
-        MenuRow(symbol: "plus.circle.fill", title: "Host a party") { host() }
+        MenuRow(symbol: "plus.circle.fill", title: "Host a party") { host() } trailing: {
+            if !PlayStore.shared.canHost {
+                Image(systemName: "lock.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.mutedInk)
+            }
+        }
         MenuRow(symbol: "number", title: "Join a party") {
             error = nil
             step = .join
@@ -141,22 +150,37 @@ struct MultiplayerView: View {
             return
         }
         #endif
+        // Hosting comes with the unlock.
+        guard PlayStore.shared.canHost else {
+            unlock = .host
+            return
+        }
         enter(.host(code: PartyCode.random()))
     }
 
     private func joinTyped() {
         guard let code = PartyCode.normalized(codeText) else { return }
-        enter(.join(code: code))
+        // Joining costs a free play (rejoining a party already joined doesn't).
+        guard PlayStore.shared.canPlay else {
+            codeFocused = false
+            unlock = .outOfPlays
+            return
+        }
+        enter(.join(code: code), spendsPlay: true)
     }
 
     /// A party runs over Game Center, so the player has to be signed in.
-    private func enter(_ launch: PartyLaunch) {
+    private func enter(_ launch: PartyLaunch, spendsPlay: Bool = false) {
         guard GameCenter.shared.isAuthenticated else {
             error = "Sign in to Game Center to play a party."
             GameCenter.shared.retrySignIn()
             return
         }
         error = nil
+        if spendsPlay, !PlayStore.shared.spendPlay() {
+            unlock = .outOfPlays
+            return
+        }
         onParty(launch)
     }
 }

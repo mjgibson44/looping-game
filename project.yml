@@ -54,6 +54,8 @@ schemes:
       targets:
         LoopingGame: all
         LoopingGameTests: [test]
+    run:
+      storeKitConfiguration: Config/TwoThumbsUp.storekit
     test:
       targets:
         - LoopingGameTests

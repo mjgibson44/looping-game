@@ -147,6 +147,7 @@ struct RootView: View {
     }()
 
     @State private var daily = dailyLaunch
+    @Environment(\.scenePhase) private var scenePhase
     @State private var party: PartyRoom? = partyBotsRoom
 
     var body: some View {
@@ -188,6 +189,11 @@ struct RootView: View {
         .onAppear {
             Sound.prepare()
             GameCenter.shared.authenticate()
+            PlayStore.shared.start()
+        }
+        // A new day tops the free plays up while the app was in the background.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { PlayStore.shared.refresh() }
         }
         // Game buttons sit near the bottom edge; without this iOS delays their touches
         // while it checks for the home-indicator swipe, which breaks press-and-hold.
