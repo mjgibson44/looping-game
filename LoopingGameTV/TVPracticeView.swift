@@ -34,7 +34,9 @@ struct TVPracticeMenuView: View {
                     }
                 }
                 .padding(40)
+                .frame(maxWidth: .infinity)
             }
+            .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 60)
         .padding(.top, 40)
