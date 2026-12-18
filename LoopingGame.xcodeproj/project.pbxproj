@@ -17,9 +17,37 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		7C0A1E5D2B3F4A6E8D9C0002 /* LoopingGameTV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoopingGameTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		57D99101D64AEAE080A53DBD /* LoopingGameTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LoopingGameTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7988BDAED7700C65982874E4 /* LoopingGame.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LoopingGame.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		7C0A1E5D2B3F4A6E8D9C0004 /* Exceptions for "LoopingGame" folder in "LoopingGameTV" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				App/LoopingGameApp.swift,
+				Assets.xcassets,
+				PrivacyInfo.xcprivacy,
+				UI/Screens/DailySetupView.swift,
+				UI/Screens/DuelSetupView.swift,
+				UI/Screens/DuelView.swift,
+				UI/Screens/GameOverView.swift,
+				UI/Screens/HomeView.swift,
+				UI/Screens/LeaderboardView.swift,
+				UI/Screens/MultiplayerView.swift,
+				UI/Screens/PartyDuelsView.swift,
+				UI/Screens/PartyRoyaleView.swift,
+				UI/Screens/PartyView.swift,
+				UI/Screens/PracticeView.swift,
+				UI/Screens/RunSetupView.swift,
+				UI/Screens/RunView.swift,
+				UI/Screens/StatsView.swift,
+				UI/Screens/TVRemoteView.swift,
+			);
+			target = 7C0A1E5D2B3F4A6E8D9C0001 /* LoopingGameTV */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		310300387D5D8C737A961DCE /* LoopingGameTests */ = {
@@ -33,11 +61,23 @@
 		};
 		7935CCBA118CF6B7027BC3BA /* LoopingGame */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				7C0A1E5D2B3F4A6E8D9C0004 /* Exceptions for "LoopingGame" folder in "LoopingGameTV" target */,
+			);
 			explicitFileTypes = {
 			};
 			explicitFolders = (
 			);
 			path = LoopingGame;
+			sourceTree = "<group>";
+		};
+		7C0A1E5D2B3F4A6E8D9C0003 /* LoopingGameTV */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = LoopingGameTV;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -48,6 +88,7 @@
 			children = (
 				7935CCBA118CF6B7027BC3BA /* LoopingGame */,
 				310300387D5D8C737A961DCE /* LoopingGameTests */,
+				7C0A1E5D2B3F4A6E8D9C0003 /* LoopingGameTV */,
 				56336559D3F22D8DCC9571E3 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -57,6 +98,7 @@
 			children = (
 				7988BDAED7700C65982874E4 /* LoopingGame.app */,
 				57D99101D64AEAE080A53DBD /* LoopingGameTests.xctest */,
+				7C0A1E5D2B3F4A6E8D9C0002 /* LoopingGameTV.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -106,6 +148,29 @@
 			productReference = 7988BDAED7700C65982874E4 /* LoopingGame.app */;
 			productType = "com.apple.product-type.application";
 		};
+		7C0A1E5D2B3F4A6E8D9C0001 /* LoopingGameTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7C0A1E5D2B3F4A6E8D9C0008 /* Build configuration list for PBXNativeTarget "LoopingGameTV" */;
+			buildPhases = (
+				7C0A1E5D2B3F4A6E8D9C0005 /* Sources */,
+				7C0A1E5D2B3F4A6E8D9C0007 /* Frameworks */,
+				7C0A1E5D2B3F4A6E8D9C0006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7935CCBA118CF6B7027BC3BA /* LoopingGame */,
+				7C0A1E5D2B3F4A6E8D9C0003 /* LoopingGameTV */,
+			);
+			name = LoopingGameTV;
+			packageProductDependencies = (
+			);
+			productName = LoopingGameTV;
+			productReference = 7C0A1E5D2B3F4A6E8D9C0002 /* LoopingGameTV.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -116,6 +181,10 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					B5C79F0B75DD74157C733C99 = {
+						DevelopmentTeam = YP8F3MJ2Y3;
+						ProvisioningStyle = Automatic;
+					};
+					7C0A1E5D2B3F4A6E8D9C0001 = {
 						DevelopmentTeam = YP8F3MJ2Y3;
 						ProvisioningStyle = Automatic;
 					};
@@ -137,11 +206,29 @@
 			targets = (
 				B5C79F0B75DD74157C733C99 /* LoopingGame */,
 				6B46265CCC20A2333B54FE1E /* LoopingGameTests */,
+				7C0A1E5D2B3F4A6E8D9C0001 /* LoopingGameTV */,
 			);
 		};
 /* End PBXProject section */
 
+/* Begin PBXFrameworksBuildPhase section */
+		7C0A1E5D2B3F4A6E8D9C0007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
 /* Begin PBXResourcesBuildPhase section */
+		7C0A1E5D2B3F4A6E8D9C0006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		7A1C0E5F3B2D4A6E8F9B0C1D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -152,6 +239,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		7C0A1E5D2B3F4A6E8D9C0005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		2292B57BA6C942B1F5CFB112 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -177,6 +271,52 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		7C0A1E5D2B3F4A6E8D9C0009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = YP8F3MJ2Y3;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/LoopingGameTV-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Two Thumbs Up";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.puzzle-games";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mgibson.loopinggame;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Debug;
+		};
+		7C0A1E5D2B3F4A6E8D9C000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = YP8F3MJ2Y3;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/LoopingGameTV-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Two Thumbs Up";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.puzzle-games";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mgibson.loopinggame;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Release;
+		};
 		3E03ACCC82B929C03C50FCE8 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -418,6 +558,15 @@
 			buildConfigurations = (
 				CC3B7C03D0B876B564871FF6 /* Debug */,
 				3E03ACCC82B929C03C50FCE8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		7C0A1E5D2B3F4A6E8D9C0008 /* Build configuration list for PBXNativeTarget "LoopingGameTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7C0A1E5D2B3F4A6E8D9C0009 /* Debug */,
+				7C0A1E5D2B3F4A6E8D9C000A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

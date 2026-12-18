@@ -83,6 +83,11 @@ struct UnscrambleView: View {
                                     if model.tapTile(tile) { Haptics.tap() }
                                 }
                             }
+                            .remoteTarget(cornerRadius: side * 0.22) {
+                                withAnimation(Self.move) {
+                                    if model.tapTile(tile) { Haptics.tap() }
+                                }
+                            }
                     }
                 }
                 .frame(width: side, height: side)

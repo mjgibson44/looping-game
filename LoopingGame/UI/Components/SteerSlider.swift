@@ -14,8 +14,11 @@ struct SteerSlider: View {
 
     /// Thumb centre minus the touch's start x, so grabbing the thumb off-centre doesn't jump it.
     @State private var grabOffset: CGFloat?
+    @Environment(\.remotePanel) private var remotePanel
+    @State private var remoteID = UUID()
 
     var body: some View {
+        let _ = remotePanel?.setSteer(remoteID, RemotePanel.SteerEntry(value: value, set: onSteer))
         GeometryReader { proxy in
             let usable = max(proxy.size.width - thumb, 1)
             let thumbX = thumb / 2 + CGFloat(min(max(value, 0), 1)) * usable
@@ -46,6 +49,7 @@ struct SteerSlider: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .contentShape(Rectangle())
+            #if os(iOS)
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
@@ -58,7 +62,10 @@ struct SteerSlider: View {
                     }
                     .onEnded { _ in grabOffset = nil }
             )
+            #endif
         }
         .frame(height: thumb + 8)
+        .onDisappear { remotePanel?.remove(remoteID) }
+        .hiddenOnTV()
     }
 }

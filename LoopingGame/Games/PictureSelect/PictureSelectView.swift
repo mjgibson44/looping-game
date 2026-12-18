@@ -59,6 +59,10 @@ struct PictureSelectView: View {
                 Haptics.tap()
                 model.tap(tile)
             }
+            .remoteTarget {
+                Haptics.tap()
+                model.tap(tile)
+            }
             .accessibilityLabel(item.name)
             .accessibilityAddTraits(.isButton)
     }

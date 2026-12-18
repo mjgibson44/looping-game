@@ -107,7 +107,9 @@ struct RunHUD: View {
         Text(String(format: "%.1f", max(0, timeRemaining)))
             .font(.headline.monospacedDigit())
             .foregroundStyle(isLow ? Theme.failure : Theme.ink)
-            .frame(width: 48, alignment: .trailing)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minWidth: 48, alignment: .trailing)
             .overlay(alignment: .bottom) {
                 if let visibleFlash {
                     Text(String(format: "%+.0fs", visibleFlash.delta))

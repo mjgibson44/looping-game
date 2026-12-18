@@ -113,6 +113,10 @@ struct SpotDifferenceView: View {
                 Haptics.tap()
                 model.tap(index)
             }
+            .remoteTarget(cornerRadius: Self.tileCorner) {
+                Haptics.tap()
+                model.tap(index)
+            }
     }
 
     private func report(_ outcome: SpotDifferenceModel.Outcome) {

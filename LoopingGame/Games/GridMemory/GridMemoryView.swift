@@ -74,6 +74,8 @@ struct GridMemoryView: View {
                     ForEach(0..<size, id: \.self) { column in
                         let index = row * size + column
                         GridMemoryTile(state: model.state(of: index), celebrating: won, side: tile)
+                        .remoteTarget(isEnabled: model.phase == .recall && model.outcome == .playing,
+                                      cornerRadius: tile * 0.2) { handleTap(index) }
                         .accessibilityElement()
                         .accessibilityLabel("Row \(row + 1), column \(column + 1)")
                         .accessibilityAddTraits(.isButton)
@@ -134,6 +136,10 @@ struct GridMemoryView: View {
         }
         .buttonStyle(.bordered)
         .tint(Theme.accent)
+        .remoteTarget(isEnabled: model.isPatternVisible) {
+            Haptics.tap()
+            model.startEarly()
+        }
         .opacity(isStudying ? 1 : 0)
         .disabled(!model.isPatternVisible)
         .animation(.easeOut(duration: 0.2), value: isStudying)
@@ -227,7 +233,9 @@ private struct GridMemoryTouchSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> TouchView {
         let view = TouchView()
         view.backgroundColor = .clear
+        #if os(iOS)
         view.isMultipleTouchEnabled = true
+        #endif
         return view
     }
 

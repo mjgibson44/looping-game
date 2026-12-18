@@ -71,6 +71,10 @@ struct MemorySequenceView: View {
             }
             .buttonStyle(.bordered)
             .tint(Theme.accent)
+            .remoteTarget(isEnabled: isShowing) {
+                Haptics.tap()
+                model.startEarly()
+            }
             .opacity(isShowing ? 1 : 0)
             .disabled(!isShowing)
         }

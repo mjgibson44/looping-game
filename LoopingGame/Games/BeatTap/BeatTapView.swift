@@ -31,6 +31,16 @@ struct BeatTapView: View {
                             .accessibilityHidden(true)
                         )
                 }
+                #if os(tvOS)
+                // On the TV each lane is a remote button (not drawn: `PressButton` hides itself there).
+                HStack(spacing: 8) {
+                    ForEach(0..<BeatTapChart.laneCount, id: \.self) { lane in
+                        PressButton(title: "\(lane + 1)", isEnabled: isPlaying) {
+                            handleTap(lane: lane, at: model.time)
+                        }
+                    }
+                }
+                #endif
             }
         }
         .gameLoop(running: isPlaying) { dt in model.step(dt: dt) }
@@ -133,7 +143,9 @@ private final class BeatTapFieldView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
+        #if os(iOS)
         isMultipleTouchEnabled = true
+        #endif
         clip.backgroundColor = UIColor.black.cgColor
         content.mask = clip
         layer.addSublayer(content)

@@ -94,6 +94,7 @@ struct NumberPad: View {
                 }
                 .buttonStyle(PadKeyStyle(role: .plain, isEnabled: !entry.isEmpty))
                 .disabled(entry.isEmpty)
+                .remoteTarget(isEnabled: !entry.isEmpty) { Haptics.tap(); onDelete() }
             }
 
             if showsDisplay {
@@ -114,6 +115,7 @@ struct NumberPad: View {
                 }
                 .buttonStyle(PadKeyStyle(role: .confirm, isEnabled: canConfirm))
                 .disabled(!canConfirm)
+                .remoteTarget(isEnabled: canConfirm) { Haptics.tap(); onConfirm() }
             }
         }
         .frame(width: 104)
@@ -127,6 +129,7 @@ struct NumberPad: View {
                 .frame(minHeight: 52)
         }
         .buttonStyle(PadKeyStyle(role: .plain))
+        .remoteTarget(isPreferred: token == .digit(5)) { Haptics.tap(); onKey(token) }
     }
 
     @ViewBuilder

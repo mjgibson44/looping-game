@@ -77,6 +77,10 @@ struct EchoView: View {
                         HStack(spacing: Self.spacing) {
                             ForEach(0..<2, id: \.self) { column in
                                 padView(row * 2 + column)
+                                    .remoteTarget(cornerRadius: Theme.cornerRadius) {
+                                        let pad = row * 2 + column
+                                        if model.press(pad) { Sound.note(EchoPuzzle.padNotes[pad]) }
+                                    }
                             }
                         }
                     }
@@ -143,7 +147,9 @@ private struct EchoTouchSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> TouchView {
         let view = TouchView()
         view.backgroundColor = .clear
+        #if os(iOS)
         view.isMultipleTouchEnabled = true
+        #endif
         return view
     }
 

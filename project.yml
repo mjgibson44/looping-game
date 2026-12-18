@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.mgibson
   deploymentTarget:
     iOS: "18.0"
+    tvOS: "18.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -34,6 +35,35 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: LoopingGame.entitlements
         DEVELOPMENT_TEAM: YP8F3MJ2Y3
+  # The Apple TV app: the shared game code (everything in LoopingGame/ except the iPhone's own screens,
+  # app entry, icon and privacy file) plus LoopingGameTV/. The checked-in project lists the left-out
+  # files as membership exceptions on the LoopingGame folder; if this file is regenerated, check that
+  # the TV target still leaves them out.
+  LoopingGameTV:
+    type: application
+    platform: tvOS
+    sources:
+      - path: LoopingGame
+        type: syncedFolder
+        excludes:
+          - "App/**"
+          - "UI/Screens/**"
+          - "Assets.xcassets"
+          - "PrivacyInfo.xcprivacy"
+      - path: LoopingGameTV
+        type: syncedFolder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mgibson.loopinggame
+        TARGETED_DEVICE_FAMILY: "3"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Config/LoopingGameTV-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Two Thumbs Up
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.puzzle-games
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: YP8F3MJ2Y3
   LoopingGameTests:
     type: bundle.unit-test
     platform: iOS
@@ -49,6 +79,10 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LoopingGame.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LoopingGame"
         BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
+  LoopingGameTV:
+    build:
+      targets:
+        LoopingGameTV: all
   LoopingGame:
     build:
       targets:
