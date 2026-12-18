@@ -13,7 +13,7 @@ struct TVSoloView: View {
                 running(session)
                     .tvBack {
                         // Back pauses; Back again while paused leaves for the modes.
-                        if session.isPaused { host.show(.soloMenu) } else { session.pause() }
+                        if session.isPaused { host.show(host.soloMenu) } else { session.pause() }
                     }
                     .onMoveCommand { host.soloCommand($0) }
                     .onTapGesture { host.soloCommand(nil) }
@@ -25,9 +25,10 @@ struct TVSoloView: View {
     private func running(_ session: RunSession) -> some View {
         HStack(spacing: 60) {
             VStack(alignment: .leading, spacing: 24) {
-                Text(host.soloMode.title)
+                Text(host.soloTitle)
                     .font(.system(size: 54, weight: .heavy, design: .rounded))
-                Label("Best \(HighScoreStore.best(for: host.soloMode))", systemImage: "trophy.fill")
+                    .fixedSize(horizontal: false, vertical: true)
+                Label("Best \(host.soloBest)", systemImage: "trophy.fill")
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.mutedInk)
                 Label("Tier \(session.level.number)", systemImage: "chart.bar.fill")
@@ -138,25 +139,25 @@ private struct TVSoloOverView: View {
         VStack(spacing: 36) {
             BrandMark(animatesEntrance: true, thumbsDown: !session.isNewBest)
                 .frame(width: 360, height: 210)
-            Text(host.soloMode.title)
+            Text(host.soloTitle)
                 .font(.system(size: 40, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.mutedInk)
             Text("\(session.score)")
                 .font(.system(size: 180, weight: .heavy, design: .rounded))
                 .monospacedDigit()
-            Text(session.isNewBest ? "New best!" : "Best \(HighScoreStore.best(for: host.soloMode))")
+            Text(session.isNewBest ? "New best!" : "Best \(host.soloBest)")
                 .font(.system(size: 48, weight: .heavy, design: .rounded))
                 .foregroundStyle(session.isNewBest ? Theme.highlight : Theme.mutedInk)
             HStack(spacing: 50) {
                 TVMenuButton(symbol: "arrow.counterclockwise", title: "Play again", detail: "Or press Play/Pause") {
-                    host.startSolo(host.soloMode)
+                    host.restartSolo()
                 }
-                TVMenuButton(symbol: "list.bullet", title: "Modes", detail: "Pick another") {
-                    host.show(.soloMenu)
+                TVMenuButton(symbol: "list.bullet", title: "Back", detail: "Pick another") {
+                    host.show(host.soloMenu)
                 }
             }
         }
-        .onExitCommand { host.show(.soloMenu) }
+        .onExitCommand { host.show(host.soloMenu) }
     }
 }
 

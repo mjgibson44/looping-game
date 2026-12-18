@@ -10,12 +10,15 @@ struct TVHomeView: View {
                 .frame(width: 420, height: 250)
             Text("Two Thumbs Up")
                 .font(.system(size: 90, weight: .heavy, design: .rounded))
-            HStack(spacing: 60) {
-                TVMenuButton(symbol: "person.fill", title: "Solo", detail: "Beat your best") {
+            HStack(spacing: 50) {
+                TVMenuButton(symbol: "person.fill", title: "Solo", detail: "Beat your best", width: 540) {
                     host.show(.soloMenu)
                 }
-                TVMenuButton(symbol: "person.3.fill", title: "Multiplayer", detail: "Up to \(TVHost.maxPlayers) at once") {
+                TVMenuButton(symbol: "person.3.fill", title: "Multiplayer", detail: "Up to \(TVHost.maxPlayers) at once", width: 540) {
                     host.show(.lobby)
+                }
+                TVMenuButton(symbol: "target", title: "Practice", detail: "Any game, any tier", width: 540) {
+                    host.show(.practiceMenu)
                 }
             }
         }
@@ -51,6 +54,7 @@ struct TVMenuButton: View {
     let symbol: String
     let title: String
     let detail: String
+    var width: CGFloat = 640
     let action: () -> Void
 
     var body: some View {
@@ -62,6 +66,8 @@ struct TVMenuButton: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title)
                         .font(.system(size: 50, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     Text(detail)
                         .font(.system(size: 30, weight: .semibold, design: .rounded))
                         .opacity(0.75)
@@ -69,7 +75,7 @@ struct TVMenuButton: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 40)
-            .frame(width: 640, height: 170)
+            .frame(width: width, height: 170)
         }
         .buttonStyle(TVCardButtonStyle())
     }

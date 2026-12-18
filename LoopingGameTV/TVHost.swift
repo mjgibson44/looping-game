@@ -54,7 +54,13 @@ struct TVLaneResult: Equatable {
 /// once, side by side.
 @Observable
 final class TVHost {
-    enum Screen: Equatable { case home, soloMenu, solo, lobby, match }
+    enum Screen: Equatable { case home, soloMenu, solo, practiceMenu, practicePick, practiceOne, lobby, match }
+
+    /// What a solo run is: one of the four modes, or Practice's High score of one game.
+    enum SoloKind: Equatable {
+        case mode(RunMode)
+        case highScore(MiniGameID)
+    }
     enum Phase: Equatable { case intro, playing, results, finished }
 
     static let maxPlayers = 8
@@ -80,7 +86,14 @@ final class TVHost {
 
     // Solo: one of the phone's four modes, played with whatever remote is to hand.
     private(set) var solo: RunSession?
-    private(set) var soloMode = RunMode.standard
+    private(set) var soloKind = SoloKind.mode(.standard)
+
+    // Practice: one game at a chosen tier (1...12), as often as you like, or its High score.
+    private(set) var practiceGame = MiniGameID.baseball
+    private(set) var practiceLevel = 1
+    private(set) var practiceAttempt = 0
+    private(set) var practiceSeed: UInt64 = 1
+    private(set) var practiceResult: MiniGameResult?
     @ObservationIgnored let soloPanel = RemotePanel()
     private(set) var listenerProblem: String?
 
@@ -276,7 +289,7 @@ final class TVHost {
             startPressed()
             return
         }
-        if screen == .solo {
+        if usesSoloPanel {
             handleSolo(input)
             return
         }
@@ -290,9 +303,17 @@ final class TVHost {
             startPressed()
             return
         }
+        if screen == .practiceOne {
+            guard practiceResult == nil else { return }
+            soloPanel.handle(input)
+            return
+        }
         guard let solo, solo.phase == .playing, !solo.isPaused else { return }
         soloPanel.handle(input)
     }
+
+    /// Solo and Practice take any remote, joined or not.
+    var usesSoloPanel: Bool { screen == .solo || screen == .practiceOne }
 
     /// Whether a remote or pad shows up through GameController. When none does (the Simulator's
     /// remote), the solo screen falls back to the focus engine's move, select and play commands.
@@ -330,12 +351,14 @@ final class TVHost {
     /// Play/Pause on the Siri Remote, Menu on a game pad, Start on a phone.
     func startPressed() {
         switch screen {
-        case .home, .soloMenu:
+        case .home, .soloMenu, .practiceMenu, .practicePick:
             break
+        case .practiceOne:
+            practiceAgain()
         case .solo:
             guard let solo else { return }
             if solo.phase == .over {
-                startSolo(soloMode)
+                restartSolo()
             } else if solo.isPaused {
                 solo.resume()
             } else {
@@ -357,7 +380,7 @@ final class TVHost {
 
     func show(_ screen: Screen) {
         if screen != .solo { endSolo() }
-        if screen == .home || screen == .soloMenu {
+        if [.home, .soloMenu, .practiceMenu, .practicePick].contains(screen) {
             // Players stay connected, but only a phone keeps its seat; remotes join again in the lobby.
             players.removeAll { !$0.isPhone }
         }
@@ -368,11 +391,47 @@ final class TVHost {
 
     /// Solo plays the games a remote can work so far; their best scores are this TV's own.
     func startSolo(_ mode: RunMode) {
-        endSolo()
-        soloMode = mode
         RunModeStore.last = mode
         var config = RunConfig(mode: mode)
         config.pool = Self.pool
+        startSolo(.mode(mode), config: config)
+    }
+
+    /// Practice's High score: the one game over and over, a tier harder every few wins.
+    func startHighScore(_ game: MiniGameID) {
+        startSolo(.highScore(game), config: .highScore(game))
+    }
+
+    func restartSolo() {
+        switch soloKind {
+        case .mode(let mode): startSolo(mode)
+        case .highScore(let game): startHighScore(game)
+        }
+    }
+
+    /// Where Back from a solo run goes.
+    var soloMenu: Screen {
+        if case .highScore = soloKind { return .practicePick }
+        return .soloMenu
+    }
+
+    var soloTitle: String {
+        switch soloKind {
+        case .mode(let mode): mode.title
+        case .highScore(let game): "High score: \(MiniGameRegistry.descriptor(for: game).title)"
+        }
+    }
+
+    var soloBest: Int {
+        switch soloKind {
+        case .mode(let mode): HighScoreStore.best(for: mode)
+        case .highScore(let game): PracticeBestStore.best(for: game)
+        }
+    }
+
+    private func startSolo(_ kind: SoloKind, config: RunConfig) {
+        endSolo()
+        soloKind = kind
         soloPanel.reset()
         let session = RunSession(config: config)
         solo = session
@@ -385,6 +444,50 @@ final class TVHost {
         if solo.phase != .over { solo.abandon() }
         solo.stopClock()
         self.solo = nil
+    }
+
+    // MARK: - Practice
+
+    func pickPractice(_ game: MiniGameID) {
+        practiceGame = game
+        show(.practicePick)
+    }
+
+    /// One game at a level, then again (a new puzzle) as often as you like.
+    func startPractice(level: Int) {
+        practiceLevel = min(max(level, 1), RunLevel.top)
+        show(.practiceOne)
+        practiceAgain()
+    }
+
+    func practiceAgain() {
+        soloPanel.reset()
+        practiceResult = nil
+        practiceSeed = UInt64.random(in: 1...UInt64.max)
+        practiceAttempt += 1
+    }
+
+    /// After a game, up or down changes the tier and plays again.
+    func practiceStep(_ delta: Int) {
+        guard practiceResult != nil else { return }
+        practiceLevel = min(max(practiceLevel + delta, 1), RunLevel.top)
+        practiceAgain()
+    }
+
+    var practiceContext: MiniGameContext {
+        let attempt = practiceAttempt
+        let level = RunLevel(practiceLevel)
+        return MiniGameContext(
+            difficulty: level.tier.difficulty,
+            seed: practiceSeed,
+            finish: { [weak self] outcome in
+                guard let self, self.practiceAttempt == attempt, self.practiceResult == nil else { return }
+                outcome == .success ? Haptics.success() : Haptics.failure()
+                self.practiceResult = outcome
+                self.soloPanel.reset()
+            },
+            penalize: { _ in }
+        )
     }
 
     /// Between games the panel is emptied, ready for the next game's controls.
@@ -659,6 +762,13 @@ final class TVHost {
         switch screen {
         case .home, .soloMenu:
             return .message("Pick Solo or Multiplayer on the TV")
+        case .practiceMenu, .practicePick:
+            return .message("Pick a game to practise on the TV")
+        case .practiceOne:
+            if let practiceResult {
+                return .start(practiceResult == .success ? "You did it! Start to go again." : "Missed. Start to go again.")
+            }
+            return soloPanel.layout ?? .message("Ready…")
         case .solo:
             guard let solo else { return .message("") }
             switch solo.phase {

@@ -25,6 +25,9 @@ struct TVRootView: View {
             case .home: TVHomeView(host: host)
             case .soloMenu: TVSoloMenuView(host: host)
             case .solo: TVSoloView(host: host)
+            case .practiceMenu: TVPracticeMenuView(host: host)
+            case .practicePick: TVPracticePickView(host: host)
+            case .practiceOne: TVPracticeOneView(host: host)
             case .lobby:
                 TVLobbyView(host: host)
                     .onExitCommand { host.show(.home) }

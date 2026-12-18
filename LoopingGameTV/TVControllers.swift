@@ -44,7 +44,13 @@ struct TVControllers {
             // Solo takes any remote; a match only the players who joined.
             let panel: RemotePanel
             let deliver: (RemoteInput) -> Void
-            if host.screen == .solo {
+            if host.screen == .practiceOne, host.practiceResult != nil {
+                // After a practice game the main button goes again.
+                if pressed.contains("click") || pressed.contains("a") || pressed.contains("start") { host.practiceAgain() }
+                states[key] = state
+                continue
+            }
+            if host.usesSoloPanel {
                 panel = host.soloPanel
                 deliver = { host.handleSolo($0) }
             } else if let player = host.player(for: controller) {
