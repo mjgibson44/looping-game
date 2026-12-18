@@ -6,5 +6,14 @@
 	     Everything else in Info.plist is generated from the INFOPLIST_KEY_ build settings. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Game Center links two phones on the same Wi-Fi over the local network; iOS shows this when it asks. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Two Thumbs Up uses your local network to connect multiplayer games with players on the same Wi-Fi.</string>
+	<!-- TEMPORARY, for NetCheck (LinkCheck.swift): the service it publishes and looks for to learn
+	     whether the local network is allowed. Out again with NetCheck. -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ttucheck._tcp</string>
+	</array>
 </dict>
 </plist>

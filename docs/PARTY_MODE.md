@@ -169,6 +169,26 @@ Build 137 also has the host leave a new link alone for 6 seconds before it asks 
 the next player (`nextPlayerGap`), as the two-phone test did; whether asking at once breaks the
 link just made is a guess, not a finding.
 
+Build 137's journals showed Game Center pairing the two phones in about 4 seconds and the link
+between them then dropping after 2 seconds or never coming up, and a Duel between the same phones
+failed the same way, even as the first match after a fresh launch. So the fault is below the party
+code. Build 138 adds, all temporary and all in `Core/Engine/LinkCheck.swift`:
+
+- `NetCheck`: the iOS version, the network interfaces in use (Wi-Fi, cellular, a VPN), and whether
+  iOS lets the app reach the local network. It publishes a Bonjour service and looks for it (the
+  `NSBonjourServices` entry in `Config/LoopingGame-Info.plist` is only for this); the Multiplayer
+  menu starts it, so iOS asks there and not during a search. Its two lines head both journals.
+- `LinkJournal.duel` and `DuelJournal` in `DuelSetupView`: the same kind of journal for Duel's
+  search and link, under the Duel menu.
+- `NSLocalNetworkUsageDescription` in the Info.plist. The app had none. Whether Game Center's
+  matches need the local network permission is a guess (Apple's TN3179 says an app's own traffic
+  to local addresses does, and does not mention GameKit); if the journals show it does, this key
+  stays and the rest goes.
+
+Before App Review, take out `LinkCheck.swift`, `DuelJournal`, the `LinkJournal` lines in
+`DuelConnection.swift`, `NetCheck.shared.start()` in `MultiplayerView` and the `NSBonjourServices`
+entry, with `PartyJournal`.
+
 ## How the pairing times were measured
 
 Build 131 still never paired two phones for a party, while a Duel between the same two phones

@@ -66,6 +66,8 @@ final class GameKitDuelConnection: BufferedDuelConnection {
         super.init(opponentName: opponent.displayName, localSide: me < opponent.gamePlayerID ? .host : .guest)
         delegateProxy.owner = self
         match.delegate = delegateProxy
+        // TEMPORARY, like every `LinkJournal` line in this file: see LinkCheck.swift.
+        LinkJournal.duel.note("linked to \(opponent.displayName) as \(localSide == .host ? "host" : "guest")")
     }
 
     override func send(_ message: DuelMessage) {
@@ -74,8 +76,24 @@ final class GameKitDuelConnection: BufferedDuelConnection {
     }
 
     override func disconnect() {
+        LinkJournal.duel.note("closed by this phone, link lived \(lived) s")
         match.delegate = nil
         match.disconnect()
+    }
+
+    private let linkedAt = Date()
+    private var heard = false
+    private var lived: Int { Int(Date().timeIntervalSince(linkedAt)) }
+
+    private func heardData() {
+        guard !heard else { return }
+        heard = true
+        LinkJournal.duel.note("first data over the link")
+    }
+
+    private func dropped(_ what: String) {
+        LinkJournal.duel.note("\(what), link lived \(lived) s")
+        remoteDisconnected()
     }
 
     /// GameKit calls the delegate off the main actor; this hops back with only Sendable values.
@@ -84,19 +102,41 @@ final class GameKitDuelConnection: BufferedDuelConnection {
 
         nonisolated func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
             Task { @MainActor in
-                guard let message = try? JSONDecoder().decode(DuelMessage.self, from: data) else { return }
+                self.owner?.heardData()
+                guard let message = try? JSONDecoder().decode(DuelMessage.self, from: data) else {
+                    LinkJournal.duel.note("data that could not be read")
+                    return
+                }
                 self.owner?.receive(message)
             }
         }
 
         nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
-            guard state == .disconnected else { return }
-            Task { @MainActor in self.owner?.remoteDisconnected() }
+            guard state == .disconnected else {
+                Task { @MainActor in LinkJournal.duel.note(state == .connected ? "player connected" : "player state unknown") }
+                return
+            }
+            Task { @MainActor in self.owner?.dropped("player disconnected") }
         }
 
         nonisolated func match(_ match: GKMatch, didFailWithError error: (any Error)?) {
-            Task { @MainActor in self.owner?.remoteDisconnected() }
+            let what = "match failed: " + (error.map(LinkJournal.short) ?? "no error given")
+            Task { @MainActor in self.owner?.dropped(what) }
         }
+    }
+}
+
+/// TEMPORARY, see LinkCheck.swift: writes down what a match does between Game Center pairing the
+/// players and the other player connecting, when nothing else is listening to it.
+private final class DuelMatchWatcher: NSObject, GKMatchDelegate, @unchecked Sendable {
+    nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
+        let what = state == .connected ? "player connected" : state == .disconnected ? "player disconnected" : "player state unknown"
+        Task { @MainActor in LinkJournal.duel.note(what) }
+    }
+
+    nonisolated func match(_ match: GKMatch, didFailWithError error: (any Error)?) {
+        let what = "match failed: " + (error.map(LinkJournal.short) ?? "no error given")
+        Task { @MainActor in LinkJournal.duel.note(what) }
     }
 }
 
@@ -120,12 +160,34 @@ enum DuelMatchmaker {
         request.minPlayers = 2
         request.maxPlayers = 2
         request.playerGroup = settings.playerGroup
-        let match = try await GKMatchmaker.shared().findMatch(for: request)
-        // Usually the opponent is connected by now; give them a few seconds if not.
-        for _ in 0..<50 where match.players.isEmpty {
-            try await Task.sleep(for: .milliseconds(200))
+        let journal = LinkJournal.duel
+        journal.note("build \(AppBuild.number): ask, group \(settings.playerGroup)")
+        let match: GKMatch
+        do {
+            match = try await GKMatchmaker.shared().findMatch(for: request)
+        } catch {
+            journal.note("request failed: \(LinkJournal.short(error))")
+            throw error
         }
+        journal.note("matched: \(match.players.count) connected, \(match.expectedPlayerCount) expected")
+        let watcher = DuelMatchWatcher()
+        match.delegate = watcher
+        // Usually the opponent is connected by now; give them a few seconds if not.
+        do {
+            for _ in 0..<50 where match.players.isEmpty {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        } catch {
+            journal.note("given up while the matched player was connecting")
+            match.delegate = nil
+            match.disconnect()
+            throw error
+        }
+        // The match holds its delegate weakly; the watcher has to live until here.
+        withExtendedLifetime(watcher) {}
         guard let connection = GameKitDuelConnection(match: match) else {
+            journal.note("matched player never connected in 10 s")
+            match.delegate = nil
             match.disconnect()
             throw Failure.noOpponent
         }
@@ -133,6 +195,7 @@ enum DuelMatchmaker {
     }
 
     static func cancel() {
+        LinkJournal.duel.note("search cancelled by this phone")
         GKMatchmaker.shared().cancel()
     }
 }

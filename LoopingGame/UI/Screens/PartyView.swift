@@ -434,6 +434,9 @@ private struct PartyJournal: View {
             if !session.linkStanding.isEmpty {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.linkStanding)
+                    ForEach(NetCheck.shared.lines, id: \.self) { line in
+                        Text(line)
+                    }
                     ForEach(Array(journal.enumerated()), id: \.offset) { _, line in
                         Text(line)
                     }
