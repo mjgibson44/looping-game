@@ -323,44 +323,25 @@ final class TVHost {
     /// the match player holding the Siri Remote; otherwise only when no remote shows up through
     /// GameController (the Simulator).
     func remoteCommand(_ direction: MoveCommandDirection?) {
-        if direction != nil {
-            // An arrow press also reads as a clickpad click; this one was an arrow.
-            lastArrow = Date()
-            pendingSelect?.cancel()
-        } else if !noGameControllers {
-            // A real remote's centre click comes through GameController (`siriClick`).
-            return
-        }
-        let input: RemoteInput = switch direction {
-        case .left?: .move(dx: -1, dy: 0)
-        case .right?: .move(dx: 1, dy: 0)
-        case .up?: .move(dx: 0, dy: -1)
-        case .down?: .move(dx: 0, dy: 1)
-        default: .select
-        }
-        if usesSoloPanel {
-            if soloPanel.layout == .pointer { handleSolo(input) } else { soloCommand(direction) }
-            return
-        }
-        if screen == .match, let player = siriRemotePlayer, player.panel.layout == .pointer {
-            handle(input, from: player)
-        }
+        // The highlight games read the Siri Remote themselves (`TVPressCatcher`).
+        guard siriPointerTarget == nil else { return }
+        if usesSoloPanel { soloCommand(direction) }
     }
 
-    @ObservationIgnored private var lastArrow = Date.distantPast
-    @ObservationIgnored private var pendingSelect: DispatchWorkItem?
-
-    /// The Siri Remote's clickpad was pressed in a tap-the-board game. An arrow press on its ring is
-    /// a click too, so the pick waits a moment and is dropped if the focus engine saw an arrow.
-    func siriClick(_ deliver: @escaping (RemoteInput) -> Void) {
-        guard Date().timeIntervalSince(lastArrow) > 0.15 else { return }
-        pendingSelect?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            guard let self, Date().timeIntervalSince(self.lastArrow) > 0.15 else { return }
-            deliver(.select)
+    /// Where the Siri Remote's highlight input goes now: the solo or practice game, or the match
+    /// player holding the Siri Remote, when that game is a tap-the-board one. Nil otherwise.
+    var siriPointerTarget: ((RemoteInput) -> Void)? {
+        if usesSoloPanel {
+            guard soloPanel.layout == .pointer else { return nil }
+            return { [weak self] input in self?.handleSolo(input) }
         }
-        pendingSelect = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: item)
+        if screen == .match, phase == .playing, let player = siriRemotePlayer, player.panel.layout == .pointer {
+            return { [weak self, weak player] input in
+                guard let self, let player else { return }
+                self.handle(input, from: player)
+            }
+        }
+        return nil
     }
 
     /// The match player playing with the Siri Remote, if one is.

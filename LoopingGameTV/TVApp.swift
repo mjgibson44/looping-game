@@ -38,6 +38,7 @@ struct TVRootView: View {
                     .onTapGesture { host.remoteCommand(nil) }
             }
         }
+        .background(TVPressCatcher(host: host))
         .foregroundStyle(Theme.ink)
         .fontDesign(.rounded)
     }
