@@ -29,6 +29,21 @@ struct NumberOrderView: View {
                             model.tap(atX: location.x / field.scaleX, y: location.y / field.scaleY)
                         }
                         #endif
+                        #if os(tvOS)
+                        // On the TV a remote's highlight moves between the numbers still to tap.
+                        .overlay {
+                            let r = CGFloat(NumberOrderPuzzle.radius) * field.shapeScale
+                            ForEach(model.items.filter(\.isActive)) { item in
+                                Color.clear
+                                    .frame(width: r * 2, height: r * 2)
+                                    .remoteTarget(cornerRadius: r) {
+                                        Haptics.tap()
+                                        model.tap(item: item.id)
+                                    }
+                                    .position(x: item.x * field.scaleX, y: item.y * field.scaleY)
+                            }
+                        }
+                        #endif
                 }
                 .miniGameEdgeToEdge()
             }

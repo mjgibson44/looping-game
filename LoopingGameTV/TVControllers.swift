@@ -20,6 +20,9 @@ struct TVControllers {
         var held: [String: Int] = [:]
         var lastTouchX: Float?
         var sticks: [Double] = [0, 0]
+        /// Tap-the-board games: where a swipe on the Siri Remote started, and a pad stick's last step.
+        var swipeAnchor: (x: Float, y: Float)?
+        var stickStep: (dx: Int, dy: Int) = (0, 0)
     }
 
     private var states: [ObjectIdentifier: State] = [:]
@@ -106,6 +109,36 @@ struct TVControllers {
                 if left != state.sticks[0] { deliver(.stick(index: 0, value: left)) }
                 if right != state.sticks[1] { deliver(.stick(index: 1, value: right)) }
                 state.sticks = [left, right]
+            case .pointer?:
+                // Swipe or the d-pad moves the highlight; a click or A taps the highlighted spot.
+                if pressed.contains("click") || pressed.contains("a") { deliver(.select) }
+                if pressed.contains("dleft") { deliver(.move(dx: -1, dy: 0)) }
+                if pressed.contains("dright") { deliver(.move(dx: 1, dy: 0)) }
+                if pressed.contains("dup") { deliver(.move(dx: 0, dy: -1)) }
+                if pressed.contains("ddown") { deliver(.move(dx: 0, dy: 1)) }
+                if let pad = controller.extendedGamepad {
+                    let x = pad.leftThumbstick.xAxis.value, y = pad.leftThumbstick.yAxis.value
+                    let step = (dx: abs(x) > 0.6 ? (x > 0 ? 1 : -1) : 0, dy: abs(y) > 0.6 ? (y > 0 ? -1 : 1) : 0)
+                    if step != state.stickStep, step.dx != 0 || step.dy != 0 {
+                        deliver(.move(dx: abs(x) >= abs(y) ? step.dx : 0, dy: abs(y) > abs(x) ? step.dy : 0))
+                    }
+                    state.stickStep = step
+                } else if let micro = controller.microGamepad {
+                    let x = micro.dpad.xAxis.value, y = micro.dpad.yAxis.value
+                    let touching = x != 0 || y != 0
+                    if touching, let anchor = state.swipeAnchor {
+                        let moveX = x - anchor.x, moveY = y - anchor.y
+                        if abs(moveX) > 0.45, abs(moveX) >= abs(moveY) {
+                            deliver(.move(dx: moveX > 0 ? 1 : -1, dy: 0))
+                            state.swipeAnchor = (x, y)
+                        } else if abs(moveY) > 0.45 {
+                            deliver(.move(dx: 0, dy: moveY > 0 ? -1 : 1))
+                            state.swipeAnchor = (x, y)
+                        }
+                    } else {
+                        state.swipeAnchor = touching ? (x, y) : nil
+                    }
+                }
             default:
                 // Let go of anything held when the controls change.
                 state.held = [:]

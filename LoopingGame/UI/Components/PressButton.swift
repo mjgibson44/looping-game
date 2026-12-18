@@ -20,10 +20,16 @@ struct PressButton: View {
     @State private var remoteID = UUID()
     @State private var midX: CGFloat = 0
 
+    #if os(tvOS)
+    /// On the TV the buttons aren't drawn (`hiddenOnTV`), so they take no room.
+    static let minHeight: CGFloat = 0
+    static let controlRowHeight: CGFloat = 0
+    #else
     static let minHeight: CGFloat = 64
     /// A row of buttons the whole game is played on (Road Crossing, Ledges). They pass `fillsHeight`
     /// and the row is framed to this height.
     static let controlRowHeight: CGFloat = 88
+    #endif
 
     var body: some View {
         let _ = listOnRemotePanel()
@@ -59,6 +65,7 @@ struct PressButton: View {
         )
         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { midX = $0 }
         .onDisappear { remotePanel?.remove(remoteID) }
+        .hiddenOnTV()
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(title)

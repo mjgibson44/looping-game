@@ -216,5 +216,6 @@ private struct SpaceshipTurnSlider: View {
         }
         .frame(height: thumb + 24)
         .onDisappear { remotePanel?.remove(remoteID) }
+        .hiddenOnTV()
     }
 }

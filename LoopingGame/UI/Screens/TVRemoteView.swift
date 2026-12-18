@@ -222,6 +222,18 @@ private struct RemoteFace: View {
                 slider(index: 0)
                 slider(index: 1)
             }
+        case .pointer:
+            ZStack {
+                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                    .fill(Theme.surfaceStrong)
+                VStack(spacing: 14) {
+                    Image(systemName: "hand.draw.fill")
+                        .font(.system(size: 54, weight: .bold))
+                    Text("Swipe to move, tap to pick")
+                        .font(.system(.title, design: .rounded).weight(.heavy))
+                }
+                .foregroundStyle(Theme.mutedInk)
+            }
         }
     }
 
@@ -303,6 +315,8 @@ private struct ControllerTouchSurface: UIViewRepresentable {
             case button(Int)
             case steer(lastX: CGFloat)
             case stick(index: Int, startY: CGFloat)
+            /// The swipe pad: where the last step was taken, and whether the thumb has moved at all.
+            case pointer(anchor: CGPoint, moved: Bool)
             case start
             case leave
             case none
@@ -343,6 +357,20 @@ private struct ControllerTouchSurface: UIViewRepresentable {
                     roles[key] = .steer(lastX: point.x)
                     state?.steerOffset = max(-controlsRect.width / 2 + 45,
                                              min(controlsRect.width / 2 - 45, point.x - controlsRect.midX))
+                case .pointer(let anchor, let moved):
+                    let dx = point.x - anchor.x, dy = point.y - anchor.y
+                    let step: CGFloat = 70
+                    if abs(dx) > step, abs(dx) >= abs(dy) {
+                        send(.move(dx: dx > 0 ? 1 : -1, dy: 0))
+                        impact.impactOccurred(intensity: 0.4)
+                        roles[key] = .pointer(anchor: point, moved: true)
+                    } else if abs(dy) > step {
+                        send(.move(dx: 0, dy: dy > 0 ? 1 : -1))
+                        impact.impactOccurred(intensity: 0.4)
+                        roles[key] = .pointer(anchor: point, moved: true)
+                    } else if !moved, hypot(dx, dy) > 20 {
+                        roles[key] = .pointer(anchor: anchor, moved: true)
+                    }
                 case .stick(let index, let startY):
                     let value = max(-1, min(1, Double((startY - point.y) / (controlsRect.height * 0.4))))
                     send(.stick(index: index, value: value))
@@ -370,6 +398,11 @@ private struct ControllerTouchSurface: UIViewRepresentable {
                     if !roles.values.contains(where: { if case .steer = $0 { true } else { false } }) {
                         state?.steerOffset = 0
                     }
+                case .pointer(_, let moved):
+                    if !moved {
+                        send(.select)
+                        impact.impactOccurred()
+                    }
                 case .start:
                     state?.startPressed = false
                 case .leave, .none:
@@ -392,6 +425,8 @@ private struct ControllerTouchSurface: UIViewRepresentable {
                 onLeave()
             case .steer, .stick:
                 impact.impactOccurred(intensity: 0.5)
+            case .pointer:
+                break
             case .none:
                 break
             }
@@ -415,6 +450,8 @@ private struct ControllerTouchSurface: UIViewRepresentable {
                 return .steer(lastX: point.x)
             case .twinSliders:
                 return .stick(index: point.x < landscapeSize.width / 2 ? 0 : 1, startY: point.y)
+            case .pointer:
+                return .pointer(anchor: point, moved: false)
             }
         }
     }

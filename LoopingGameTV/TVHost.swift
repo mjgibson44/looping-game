@@ -75,10 +75,7 @@ final class TVHost {
 
     /// The games that can be played from a remote so far: every control they use lists itself on the
     /// player's `RemotePanel` (buttons, steering sliders, the twin sticks).
-    static let pool: [MiniGameID] = [
-        .baseball, .deer, .flutter, .innerClock, .keepCount, .stacker, .tetrisPlacement, .targetPractice,
-        .jumper, .ledges, .pathfinder, .roadCrossing, .islandGolf, .ski, .bricks, .iceColdBeer, .spaceshipDefense,
-    ]
+    static let pool: [MiniGameID] = MiniGameID.allCases
 
     let code = TVRemote.makeCode()
     private(set) var players: [TVPlayer] = []
@@ -343,6 +340,14 @@ final class TVHost {
         case .steer?:
             if direction == .left { handleSolo(.steerBy(-0.12)) }
             if direction == .right { handleSolo(.steerBy(0.12)) }
+        case .pointer?:
+            switch direction {
+            case .left?: handleSolo(.move(dx: -1, dy: 0))
+            case .right?: handleSolo(.move(dx: 1, dy: 0))
+            case .up?: handleSolo(.move(dx: 0, dy: -1))
+            case .down?: handleSolo(.move(dx: 0, dy: 1))
+            default: handleSolo(.select)
+            }
         default:
             break
         }
@@ -741,6 +746,16 @@ final class TVHost {
                 player.panel.handle(.steerBy(Double.random(in: -1...1) * dt))
             case .twinSliders?:
                 player.panel.handle(.stick(index: Int.random(in: 0...1), value: Double.random(in: -0.5...1)))
+            case .pointer?:
+                if Double.random(in: 0..<1) < dt * 3 {
+                    if Bool.random() {
+                        player.panel.handle(.select)
+                    } else {
+                        let steps = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                        let step = steps.randomElement()!
+                        player.panel.handle(.move(dx: step.0, dy: step.1))
+                    }
+                }
             default:
                 break
             }

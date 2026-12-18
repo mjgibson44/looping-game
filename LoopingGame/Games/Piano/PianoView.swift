@@ -187,6 +187,7 @@ private struct PianoKeyboard: View {
                 HStack(spacing: Self.spacing) {
                     ForEach(0..<keyCount, id: \.self) { key in
                         PianoKeyView(key: key, mode: mode(for: key), celebrate: celebrate)
+                            .remoteTarget(cornerRadius: 10) { onPress(key) }
                     }
                 }
                 ForEach(blackKeys, id: \.self) { index in

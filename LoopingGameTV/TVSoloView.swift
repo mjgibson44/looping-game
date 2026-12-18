@@ -86,6 +86,8 @@ private struct TVRunScreen: View {
                         .environment(\.gameLoopPaused, isReady || session.isPaused)
                         .environment(\.gameSpeed, session.level.speed)
                         .allowsHitTesting(false)
+                        // Keeps the focus engine off the game's own buttons: the remote reaches them through the panel.
+                        .disabled(true)
                         .overlay {
                             if isReady { ReadyBadge(game: session.current) }
                         }

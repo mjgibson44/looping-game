@@ -107,6 +107,8 @@ struct TVLaneView: View {
             .environment(\.remotePanel, player.panel)
             .environment(\.gameLoopPaused, host.isReady || host.results[player.id] != nil)
             .allowsHitTesting(false)
+            // Keeps the focus engine off the game's own buttons: the remote reaches them through the panel.
+            .disabled(true)
     }
 
     @ViewBuilder

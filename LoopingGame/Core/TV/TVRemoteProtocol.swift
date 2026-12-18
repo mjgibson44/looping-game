@@ -10,7 +10,7 @@ enum TVRemote {
     /// Bonjour type. Listed under `NSBonjourServices` in both apps' Info.plist.
     static let serviceType = "_ttutv._tcp"
     /// Bumped when the messages change, so an old phone and a new TV turn each other away.
-    static let protocolVersion = 1
+    static let protocolVersion = 2
     /// The service name is "Two Thumbs Up TV ABCD"; the code is the last word.
     static let serviceNamePrefix = "Two Thumbs Up TV"
 
@@ -37,6 +37,10 @@ enum RemoteInput: Codable, Equatable, Sendable {
     case steerBy(Double)
     /// A twin slider, -1 (down) ... 1 (up), 0 when let go. `index` 0 is the left one.
     case stick(index: Int, value: Double)
+    /// Tap-the-board games: move the highlight one step (`dx`, `dy` are -1, 0 or 1; down is +1).
+    case move(dx: Int, dy: Int)
+    /// Tap-the-board games: tap the highlighted spot.
+    case select
     /// The "Start" button on the lobby and results screens.
     case start
 }
@@ -60,6 +64,8 @@ enum RemoteLayout: Codable, Equatable, Sendable {
     case steer
     /// Two tall halves, each slid up and down by its own thumb (Ice Cold Beer).
     case twinSliders
+    /// A swipe pad: swipe to move the highlight on the board, tap to pick (the puzzle games).
+    case pointer
 }
 
 /// Everything that goes over the wire, in either direction.

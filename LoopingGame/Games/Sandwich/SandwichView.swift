@@ -93,6 +93,10 @@ struct SandwichView: View {
                     .frame(maxWidth: .infinity, minHeight: 40)
             }
             .buttonStyle(.bordered)
+            .remoteTarget(isEnabled: isStudying) {
+                Haptics.tap()
+                model.startEarly()
+            }
         }
         .opacity(isStudying ? 1 : 0)
         .disabled(!isStudying)
@@ -128,6 +132,10 @@ struct SandwichView: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .remoteTarget(cornerRadius: Theme.cornerRadius) {
+                    Haptics.tap()
+                    model.tap(ingredient)
+                }
             }
         }
     }

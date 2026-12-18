@@ -42,6 +42,7 @@ struct VerticalJoystick: View {
         #endif
         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { midX = $0 }
         .onDisappear { remotePanel?.remove(remoteID) }
+        .hiddenOnTV(keepsWidth: false)
     }
 
     /// On the Apple TV, offers this stick to the player's remote (see `RemotePanel`).

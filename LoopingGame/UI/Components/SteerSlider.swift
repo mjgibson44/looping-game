@@ -66,5 +66,6 @@ struct SteerSlider: View {
         }
         .frame(height: thumb + 8)
         .onDisappear { remotePanel?.remove(remoteID) }
+        .hiddenOnTV()
     }
 }

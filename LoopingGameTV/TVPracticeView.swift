@@ -126,6 +126,8 @@ struct TVPracticeOneView: View {
                             .environment(\.remotePanel, host.soloPanel)
                             .environment(\.gameSpeed, RunLevel(host.practiceLevel).speed)
                             .allowsHitTesting(false)
+                            // Keeps the focus engine off the game's own buttons: the remote reaches them through the panel.
+                            .disabled(true)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

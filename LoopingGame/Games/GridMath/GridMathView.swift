@@ -82,6 +82,10 @@ struct GridMathView: View {
         }
         .buttonStyle(GridMathPressStyle())
         .disabled(model.outcome != .playing)
+        .remoteTarget(isEnabled: model.outcome == .playing) {
+            Haptics.tap()
+            model.toggle(index)
+        }
     }
 
     private func report(_ outcome: GridMathModel.Outcome) {
