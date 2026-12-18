@@ -261,7 +261,7 @@ struct TVRoyaleBoard: View {
             }
             .frame(maxWidth: 1100)
             Text(ended
-                 ? "The bottom \(host.settings.format == .royaleDuos ? "team goes" : "2 go") out each round. Next round is a tier harder."
+                 ? "The bottom \(host.settings.format == .royaleDuos ? "team goes" : "2 go") out. A tie goes to total points, then the quicker. Next round is a tier harder."
                  : "Round points so far. The bottom of the round goes out.")
                 .font(.system(size: 30, weight: .semibold, design: .rounded))
                 .foregroundStyle(Theme.mutedInk)

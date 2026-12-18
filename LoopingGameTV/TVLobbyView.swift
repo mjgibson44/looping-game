@@ -31,7 +31,7 @@ struct TVLobbyView: View {
             .frame(maxWidth: 820, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 24) {
-                HStack(spacing: 30) {
+                HStack(spacing: 24) {
                     TVSettingButton(title: host.settings.format.title, detail: "Format") { host.cycleFormat() }
                     TVSettingButton(title: host.settings.length.title, detail: lengthDetail) { host.cycleLength() }
                 }
@@ -123,7 +123,7 @@ struct TVSettingButton: View {
                     .minimumScaleFactor(0.6)
             }
             .padding(.horizontal, 30)
-            .frame(width: 420, height: 120, alignment: .leading)
+            .frame(width: 330, height: 120, alignment: .leading)
         }
         .buttonStyle(TVCardButtonStyle())
     }
