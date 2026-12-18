@@ -22,6 +22,8 @@ struct TVControllers {
         var sticks: [Double] = [0, 0]
         /// Tap-the-board games: where a swipe on the Siri Remote started, and a pad stick's last step.
         var swipeAnchor: (x: Float, y: Float)?
+        /// After a click, the thumb must lift before it can swipe again.
+        var swipeBlocked = false
         var stickStep: (dx: Int, dy: Int) = (0, 0)
     }
 
@@ -111,7 +113,24 @@ struct TVControllers {
                 state.sticks = [left, right]
             case .pointer?:
                 // Swipe or the d-pad moves the highlight; a click or A taps the highlighted spot.
-                if pressed.contains("click") || pressed.contains("a") { deliver(.select) }
+                // The Siri Remote's clickpad: a press on the ring's edge is an arrow and moves the
+                // highlight; only a press in the middle picks.
+                if pressed.contains("click"), let micro = controller.microGamepad {
+                    let x = micro.dpad.xAxis.value, y = micro.dpad.yAxis.value
+                    if max(abs(x), abs(y)) > 0.5 {
+                        if abs(x) >= abs(y) {
+                            deliver(.move(dx: x > 0 ? 1 : -1, dy: 0))
+                        } else {
+                            deliver(.move(dx: 0, dy: y > 0 ? -1 : 1))
+                        }
+                    } else {
+                        deliver(.select)
+                    }
+                    // The press itself isn't a swipe.
+                    state.swipeAnchor = nil
+                    state.swipeBlocked = true
+                }
+                if pressed.contains("a") { deliver(.select) }
                 if pressed.contains("dleft") { deliver(.move(dx: -1, dy: 0)) }
                 if pressed.contains("dright") { deliver(.move(dx: 1, dy: 0)) }
                 if pressed.contains("dup") { deliver(.move(dx: 0, dy: -1)) }
@@ -126,12 +145,15 @@ struct TVControllers {
                 } else if let micro = controller.microGamepad {
                     let x = micro.dpad.xAxis.value, y = micro.dpad.yAxis.value
                     let touching = x != 0 || y != 0
-                    if touching, let anchor = state.swipeAnchor {
+                    if !touching { state.swipeBlocked = false }
+                    if state.swipeBlocked || now.contains("click") {
+                        state.swipeAnchor = nil
+                    } else if touching, let anchor = state.swipeAnchor {
                         let moveX = x - anchor.x, moveY = y - anchor.y
-                        if abs(moveX) > 0.45, abs(moveX) >= abs(moveY) {
+                        if abs(moveX) > 0.35, abs(moveX) >= abs(moveY) {
                             deliver(.move(dx: moveX > 0 ? 1 : -1, dy: 0))
                             state.swipeAnchor = (x, y)
-                        } else if abs(moveY) > 0.45 {
+                        } else if abs(moveY) > 0.35 {
                             deliver(.move(dx: 0, dy: moveY > 0 ? -1 : 1))
                             state.swipeAnchor = (x, y)
                         }
