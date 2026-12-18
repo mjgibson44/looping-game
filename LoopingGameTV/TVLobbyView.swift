@@ -31,6 +31,10 @@ struct TVLobbyView: View {
             .frame(maxWidth: 820, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 24) {
+                HStack(spacing: 30) {
+                    TVSettingButton(title: host.settings.format.title, detail: "Format") { host.cycleFormat() }
+                    TVSettingButton(title: host.settings.length.title, detail: lengthDetail) { host.cycleLength() }
+                }
                 Text(host.players.isEmpty ? "Waiting for players" : "Players")
                     .font(.system(size: 48, weight: .heavy, design: .rounded))
                 ForEach(host.players) { player in
@@ -38,6 +42,11 @@ struct TVLobbyView: View {
                         Circle().fill(player.color).frame(width: 36, height: 36)
                         Text(player.name)
                             .font(.system(size: 40, weight: .bold, design: .rounded))
+                        if let side = side(of: player) {
+                            Text(side)
+                                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.mutedInk)
+                        }
                         Spacer()
                         Image(systemName: player.isPhone ? "iphone" : "gamecontroller.fill")
                             .font(.system(size: 32, weight: .bold))
@@ -48,7 +57,13 @@ struct TVLobbyView: View {
                     .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.surface))
                 }
                 Spacer()
-                if !host.players.isEmpty {
+                if let problem = host.startProblem {
+                    if !host.players.isEmpty {
+                        Label(problem, systemImage: "person.badge.plus")
+                            .font(.system(size: 32, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Theme.mutedInk)
+                    }
+                } else {
                     Label("Press Play on the remote, or Start on a phone", systemImage: "playpause.fill")
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .foregroundStyle(Theme.accent)
@@ -63,6 +78,21 @@ struct TVLobbyView: View {
         .padding(.vertical, 70)
     }
 
+    private var lengthDetail: String {
+        host.settings.format.isRoyale
+            ? "\(RoyaleRules.gamesPerRound(host.settings.length)) games a round"
+            : "\(host.settings.length.games) games"
+    }
+
+    /// Teams: the player's team. Royale duos: their pair.
+    private func side(of player: TVPlayer) -> String? {
+        switch host.settings.format {
+        case .teams: host.team(of: player).title
+        case .royaleDuos: "Duo \(host.pair(of: player) + 1)"
+        default: nil
+        }
+    }
+
     private func step(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 20) {
             Image(systemName: symbol)
@@ -72,5 +102,29 @@ struct TVLobbyView: View {
         }
         .font(.system(size: 34, weight: .semibold, design: .rounded))
         .foregroundStyle(Theme.ink)
+    }
+}
+
+/// A lobby setting: click to move to the next choice.
+struct TVSettingButton: View {
+    let title: String
+    let detail: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(detail)
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .opacity(0.75)
+                Text(title)
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .padding(.horizontal, 30)
+            .frame(width: 420, height: 120, alignment: .leading)
+        }
+        .buttonStyle(TVCardButtonStyle())
     }
 }

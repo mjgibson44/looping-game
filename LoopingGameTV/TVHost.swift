@@ -32,6 +32,8 @@ final class TVPlayer: Identifiable {
     }
 
     var color: Color { PlayerColors.color(colorIndex) }
+    /// Their id in the match's `PartyTable`.
+    var key: PartyPlayerID { id.uuidString }
 
     var isPhone: Bool {
         if case .phone = source { true } else { false }
@@ -43,6 +45,8 @@ struct TVLaneResult: Equatable {
     let result: MiniGameResult
     /// Seconds from the end of the Ready beat to the finish.
     let seconds: Double
+    /// The game's score, 0...100 as in a phone party (`PointsScoring`), before the late doubling.
+    var base = 0
 }
 
 /// The TV app's brain: the room code, who's playing, and the match. Phones join over the local
@@ -54,11 +58,14 @@ final class TVHost {
     enum Phase: Equatable { case intro, playing, results, finished }
 
     static let maxPlayers = 8
-    static let roundCount = 10
+    /// The phone's party formats that work on one TV. Multi-duel is still to come.
+    static let formats: [PartyFormat] = [.freeForAll, .teams, .royale, .royaleDuos]
     /// The Ready beat before each game, in seconds.
     static let readyBeat = 1.2
     static let introLength = 2.6
     static let resultsLength = 4.0
+    /// The end of a Royale round, with who went out, stays up longer.
+    var resultsLength: Double { royale?.roundJustEnded == true ? 7 : Self.resultsLength }
 
     /// The games that can be played from a remote so far: every control they use lists itself on the
     /// player's `RemotePanel` (buttons, steering sliders, the twin sticks).
@@ -77,8 +84,16 @@ final class TVHost {
     @ObservationIgnored let soloPanel = RemotePanel()
     private(set) var listenerProblem: String?
 
-    // The match
+    // The match: the phone party's formats and lengths, scored the phone party's way.
+    var settings = PartySettings()
     private(set) var phase = Phase.intro
+    /// Every result of the match, by game and player (`TVPlayer.key`).
+    private(set) var table = PartyTable()
+    /// Royale and Royale duos: who's still in.
+    private(set) var royale: RoyaleState?
+    /// The match's line-up, for Royale's replay.
+    @ObservationIgnored private var partyStart: PartyStart?
+    @ObservationIgnored private var qualities: [UUID: Double] = [:]
     private(set) var round = 0
     private(set) var gameID = MiniGameID.baseball
     private(set) var seed: UInt64 = 1
@@ -94,10 +109,58 @@ final class TVHost {
     @ObservationIgnored private var layoutClock = 0.0
 
     var descriptor: MiniGameDescriptor { MiniGameRegistry.descriptor(for: gameID) }
-    var tier: Tier { Tier(rawValue: min(6, round / 2 + 1)) ?? .one }
+    var tier: Tier {
+        if let royale { return royale.tier }
+        return PartyRules.scheduleTier(index: round, length: settings.length)
+    }
     var isReady: Bool { phase == .playing && phaseTime < Self.readyBeat }
-    /// The longest a game may take before an unfinished player is out.
-    var timeCap: Double { descriptor.reward + 10 }
+    /// The longest a game may take before an unfinished player is out, as in a phone party.
+    var timeCap: Double { PartyRules.timeLimit(game: descriptor, tier: tier) }
+
+    /// Games in the match: the length's count, or for Royale as many as it takes.
+    var plannedGames: Int? { settings.format.isRoyale ? nil : settings.length.games }
+
+    /// The players in the game on now: everyone, or in Royale those still in.
+    var playing: [TVPlayer] {
+        guard let royale else { return players }
+        return players.filter { royale.plays($0.key) }
+    }
+
+    /// Teams: dealt in joining order, alternately. Royale duos: pairs in joining order.
+    func team(of player: TVPlayer) -> PartyTeam {
+        (players.firstIndex { $0.id == player.id } ?? 0) % 2 == 0 ? .left : .right
+    }
+
+    func pair(of player: TVPlayer) -> Int { (players.firstIndex { $0.id == player.id } ?? 0) / 2 }
+
+    /// Why the match can't start with these players, if it can't.
+    var startProblem: String? {
+        if players.isEmpty { return "Waiting for players" }
+        switch settings.format {
+        case .teams where players.count < 2: return "Teams needs at least 2 players"
+        case .royale where players.count < 2: return "Royale needs at least 2 players"
+        case .royaleDuos where players.count < 4 || players.count % 2 != 0:
+            return "Royale duos needs an even number of players, 4 or more"
+        default: return nil
+        }
+    }
+
+    /// A Siri Remote's first click in the lobby joins it; that click must not also change a setting.
+    @ObservationIgnored private var lastJoin = Date.distantPast
+    private var clickJustJoined: Bool { Date().timeIntervalSince(lastJoin) < 0.8 }
+
+    func cycleFormat() {
+        guard !clickJustJoined else { return }
+        let index = Self.formats.firstIndex(of: settings.format) ?? 0
+        settings.format = Self.formats[(index + 1) % Self.formats.count]
+    }
+
+    func cycleLength() {
+        guard !clickJustJoined else { return }
+        let all = PartyLength.allCases
+        let index = all.firstIndex(of: settings.length) ?? 0
+        settings.length = all[(index + 1) % all.count]
+    }
 
     func start() {
         startListening()
@@ -110,6 +173,14 @@ final class TVHost {
            let count = Int(arguments[index + 1]) {
             for number in 1...max(1, min(count, Self.maxPlayers)) {
                 players.append(TVPlayer(name: "Bot \(number)", colorIndex: nextColor(), source: .bot))
+            }
+            if let index = arguments.firstIndex(of: "-tvFormat"), index + 1 < arguments.count,
+               let format = PartyFormat(rawValue: arguments[index + 1]) {
+                settings.format = format
+            }
+            if let index = arguments.firstIndex(of: "-tvLength"), index + 1 < arguments.count,
+               let length = PartyLength(rawValue: arguments[index + 1]) {
+                settings.length = length
             }
             startMatch()
         }
@@ -271,7 +342,7 @@ final class TVHost {
                 solo.pause()
             }
         case .lobby:
-            if !players.isEmpty { startMatch() }
+            if startProblem == nil { startMatch() }
         case .match:
             if phase == .finished { backToLobby() }
         }
@@ -331,6 +402,7 @@ final class TVHost {
         let player = TVPlayer(name: sameKind == 0 ? name : "\(name) \(sameKind + 1)", colorIndex: nextColor(),
                               source: .controller(controller))
         players.append(player)
+        lastJoin = Date()
         Sound.play(.pop)
     }
 
@@ -357,6 +429,13 @@ final class TVHost {
             player.roundPoints = 0
         }
         players.removeAll { !$0.isConnected }
+        table = PartyTable()
+        let lineup = players.map { player in
+            PartyLineupEntry(id: player.key, team: team(of: player), startTier: 1, pair: pair(of: player))
+        }
+        let start = PartyStart(match: 1, seed: rng.next(), settings: settings, lineup: lineup)
+        partyStart = start
+        royale = settings.format.isRoyale ? RoyaleState(start: start) : nil
         screen = .match
         round = 0
         beginRound()
@@ -366,6 +445,7 @@ final class TVHost {
         gameID = deck[round % deck.count]
         seed = UInt64.random(in: 1...UInt64.max)
         results = [:]
+        qualities = [:]
         for player in players {
             player.panel.reset()
             player.roundPoints = 0
@@ -391,30 +471,95 @@ final class TVHost {
             penalize: { _ in }
         )
         context.rules.bonuses = false
+        context.rules.scored = true
+        context.score = { [weak self] quality in self?.qualities[playerID] = quality }
         return context
     }
 
     private func finish(_ playerID: UUID, _ result: MiniGameResult, round: Int) {
         guard round == self.round, phase == .playing, results[playerID] == nil else { return }
-        results[playerID] = TVLaneResult(result: result, seconds: max(0, phaseTime - Self.readyBeat))
+        record(playerID, result, seconds: max(0, phaseTime - Self.readyBeat))
         result == .success ? Haptics.success() : Haptics.failure()
     }
 
-    private func scoreRound() {
-        let winners = players.filter { results[$0.id]?.result == .success }
-        for player in winners {
-            player.roundPoints = 2
-        }
-        // The quickest win earns a point more, when there's someone to beat.
-        if players.count > 1, let fastest = winners.min(by: { results[$0.id]!.seconds < results[$1.id]!.seconds }) {
-            fastest.roundPoints += 1
-        }
-        for player in players { player.score += player.roundPoints }
+    /// Scores a player's game the phone party's way and puts it in the table.
+    private func record(_ playerID: UUID, _ result: MiniGameResult, seconds: Double) {
+        let base = PointsScoring.points(for: result, game: descriptor, tier: tier, elapsed: seconds,
+                                        reported: qualities[playerID])
+        results[playerID] = TVLaneResult(result: result, seconds: seconds, base: base)
+        let entry = PartyResult(
+            base: base,
+            points: PartyRules.points(base: base, index: round, settings: settings),
+            centiseconds: Int((seconds * 100).rounded()),
+            won: result == .success,
+            tier: tier.rawValue
+        )
+        table.record(entry, player: playerID.uuidString, game: round)
     }
 
-    var standings: [TVPlayer] {
-        players.sorted { $0.score != $1.score ? $0.score > $1.score : $0.colorIndex < $1.colorIndex }
+    private func scoreRound() {
+        for player in players {
+            player.roundPoints = table.result(player: player.key, game: round)?.points ?? 0
+            player.score = table.total(player.key)
+        }
+        royale?.apply(table.results(game: round))
     }
+
+    /// Whether the game just scored was the match's last.
+    private var matchIsOver: Bool {
+        if let royale { return royale.isOver }
+        guard round + 1 >= settings.length.games else { return false }
+        // Teams level on points after the last game? Then the quicker team wins; no sudden death on the TV.
+        return true
+    }
+
+    /// Everyone, best first: by total (free-for-all, Teams), or Royale's finishing order.
+    var standings: [TVPlayer] {
+        if let royale {
+            let order = royale.ranking.flatMap(\.members)
+            return players.sorted { (order.firstIndex(of: $0.key) ?? .max) < (order.firstIndex(of: $1.key) ?? .max) }
+        }
+        let order = table.standings(of: players.map(\.key)).map(\.id)
+        return players.sorted { (order.firstIndex(of: $0.key) ?? .max) < (order.firstIndex(of: $1.key) ?? .max) }
+    }
+
+    /// Teams: each team's total (the average of its members, game by game) and play time.
+    func teamTotal(_ team: PartyTeam) -> Int {
+        table.teamTotal(members: players.filter { self.team(of: $0) == team }.map(\.key))
+    }
+
+    func teamGamePoints(_ team: PartyTeam) -> Int {
+        table.teamScore(game: round, members: players.filter { self.team(of: $0) == team }.map(\.key))
+    }
+
+    /// Teams: the team ahead, nil when level on points and time.
+    var leadingTeam: PartyTeam? {
+        let left = teamTotal(.left), right = teamTotal(.right)
+        if left != right { return left > right ? .left : .right }
+        let members: (PartyTeam) -> [PartyPlayerID] = { team in self.players.filter { self.team(of: $0) == team }.map(\.key) }
+        let leftTime = table.teamCentiseconds(members: members(.left))
+        let rightTime = table.teamCentiseconds(members: members(.right))
+        if leftTime != rightTime { return leftTime < rightTime ? .left : .right }
+        return nil
+    }
+
+    /// The headline of the final screen.
+    var winnerTitle: String {
+        switch settings.format {
+        case .teams:
+            guard let team = leadingTeam else { return "It's a tie!" }
+            return "\(team.title) win!"
+        case .royaleDuos:
+            guard let winner = royale?.winner else { return "" }
+            let names = players.filter { winner.members.contains($0.key) }.map(\.name)
+            return names.joined(separator: " & ") + " win!"
+        default:
+            return "\(standings.first?.name ?? "") wins!"
+        }
+    }
+
+    /// What the game just scored did to a Royale player, for the board.
+    func royaleEntry(of player: TVPlayer) -> RoyaleState.Entry? { royale?.entry(of: player.key) }
 
     // MARK: - The clock
 
@@ -433,11 +578,11 @@ final class TVHost {
             case .playing:
                 let elapsed = phaseTime - Self.readyBeat
                 if elapsed > timeCap {
-                    for player in players where results[player.id] == nil {
-                        results[player.id] = TVLaneResult(result: .failure, seconds: timeCap)
+                    for player in playing where results[player.id] == nil {
+                        record(player.id, .failure, seconds: timeCap)
                     }
                 }
-                if players.allSatisfy({ results[$0.id] != nil }) {
+                if playing.allSatisfy({ results[$0.id] != nil }) {
                     // A moment to see how it ended before the scores.
                     let lastFinish = results.values.map(\.seconds).max() ?? 0
                     if elapsed > lastFinish + 1.2 {
@@ -447,17 +592,17 @@ final class TVHost {
                     }
                 }
                 // A phone that dropped out mid-game is out of this one.
-                for player in players where !player.isConnected && results[player.id] == nil {
-                    results[player.id] = TVLaneResult(result: .failure, seconds: max(0, elapsed))
+                for player in playing where !player.isConnected && results[player.id] == nil {
+                    record(player.id, .failure, seconds: max(0, elapsed))
                 }
             case .results:
-                if phaseTime >= Self.resultsLength {
-                    round += 1
-                    if round >= Self.roundCount {
+                if phaseTime >= resultsLength {
+                    if matchIsOver {
                         phase = .finished
                         phaseTime = 0
                         Haptics.success(.success)
                     } else {
+                        round += 1
                         beginRound()
                     }
                 }
@@ -475,7 +620,7 @@ final class TVHost {
     /// Debug bots press their first button now and then and wobble any steering.
     private func playBots(_ dt: Double) {
         guard screen == .match, phase == .playing, !isReady else { return }
-        for player in players {
+        for player in playing {
             guard case .bot = player.source, results[player.id] == nil else { continue }
             // Mashing rarely wins, so a bot sometimes just finishes, to show the scoring.
             if phaseTime - Self.readyBeat > 3, Double.random(in: 0..<1) < dt * 0.4 {
@@ -525,22 +670,25 @@ final class TVHost {
                 return solo.isPaused ? .start("Paused. Start to carry on.") : .message("Ready…")
             }
         case .lobby:
-            return .start(players.count == 1 ? "You're in! Start when everyone has joined." : "\(players.count) players. Start when everyone has joined.")
+            if let problem = startProblem { return .message("You're in! \(problem).") }
+            return .start("\(settings.format.title), \(players.count) players. Start when everyone has joined.")
         case .match:
             switch phase {
             case .intro:
                 return .message("Next up: \(descriptor.title)")
             case .playing:
+                if royale != nil, !playing.contains(where: { $0.id == player.id }) {
+                    return .message("You're out. Watch the TV")
+                }
                 if let result = results[player.id] {
                     return .message(result.result == .success ? "You did it!" : "Out this round")
                 }
                 if isReady { return .message("Ready…") }
                 return player.panel.layout ?? .message("Watch the TV")
             case .results:
-                return .message(player.roundPoints > 0 ? "+\(player.roundPoints) points" : "No points this round")
+                return .message(player.roundPoints > 0 ? "+\(player.roundPoints) points" : "No points this game")
             case .finished:
-                let winner = standings.first.map(\.name) ?? ""
-                return .start("\(winner) wins! Start a new match?")
+                return .start("\(winnerTitle) Start a new match?")
             }
         }
     }

@@ -27,7 +27,7 @@ struct TVRootView: View {
             case .solo: TVSoloView(host: host)
             case .lobby:
                 TVLobbyView(host: host)
-                    .tvBack { host.show(.home) }
+                    .onExitCommand { host.show(.home) }
             case .match:
                 TVMatchView(host: host)
                     .tvBack { host.backPressedInMatch() }
