@@ -108,10 +108,25 @@ extension View {
     /// The Siri Remote's Back (Menu) button runs `action` instead of leaving the app. A screen with
     /// nothing to focus takes focus itself, so the press reaches it.
     func tvBack(_ action: @escaping () -> Void) -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity)
+        modifier(TVBackModifier(action: action))
+    }
+}
+
+/// Holds the focus while a game is on, from the moment it appears, so the remote's first press
+/// isn't spent finding something to focus.
+private struct TVBackModifier: ViewModifier {
+    let action: () -> Void
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .focusable()
+            .focused($isFocused)
             .focusEffectDisabled()
+            .defaultFocus($isFocused, true)
             .onExitCommand(perform: action)
+            .onAppear { isFocused = true }
     }
 }

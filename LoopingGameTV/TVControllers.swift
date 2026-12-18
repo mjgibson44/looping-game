@@ -71,6 +71,9 @@ struct TVControllers {
             case .buttons(let faces)?:
                 let count = faces.count
                 for name in pressed {
+                    // The Siri Remote's clicks come from UIKit (`TVPressCatcher`), which knows an
+                    // arrow press from a centre click.
+                    if name == "click", controller.extendedGamepad == nil { continue }
                     guard let index = buttonIndex(for: name, controller: controller, count: count) else { continue }
                     state.held[name] = index
                     deliver(.buttonDown(index))

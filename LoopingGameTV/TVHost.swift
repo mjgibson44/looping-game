@@ -323,23 +323,30 @@ final class TVHost {
     /// the match player holding the Siri Remote; otherwise only when no remote shows up through
     /// GameController (the Simulator).
     func remoteCommand(_ direction: MoveCommandDirection?) {
-        // The highlight games read the Siri Remote themselves (`TVPressCatcher`).
-        guard siriPointerTarget == nil else { return }
+        // Button and highlight games read the Siri Remote themselves (`TVPressCatcher`).
+        guard siriRoute == nil else { return }
         if usesSoloPanel { soloCommand(direction) }
     }
 
-    /// Where the Siri Remote's highlight input goes now: the solo or practice game, or the match
-    /// player holding the Siri Remote, when that game is a tap-the-board one. Nil otherwise.
-    var siriPointerTarget: ((RemoteInput) -> Void)? {
-        if usesSoloPanel {
-            guard soloPanel.layout == .pointer else { return nil }
-            return { [weak self] input in self?.handleSolo(input) }
+    /// Where the Siri Remote's presses go now: the solo or practice game, or the match player holding
+    /// the Siri Remote, when that game is played with buttons or a highlight. Nil otherwise (menus,
+    /// and steering games, which the clickpad's touch drives through GameController).
+    var siriRoute: (panel: RemotePanel, deliver: (RemoteInput) -> Void)? {
+        func takesPresses(_ panel: RemotePanel) -> Bool {
+            switch panel.layout {
+            case .pointer?, .buttons?: true
+            default: false
+            }
         }
-        if screen == .match, phase == .playing, let player = siriRemotePlayer, player.panel.layout == .pointer {
-            return { [weak self, weak player] input in
+        if usesSoloPanel {
+            guard takesPresses(soloPanel) else { return nil }
+            return (soloPanel, { [weak self] input in self?.handleSolo(input) })
+        }
+        if screen == .match, phase == .playing, let player = siriRemotePlayer, takesPresses(player.panel) {
+            return (player.panel, { [weak self, weak player] input in
                 guard let self, let player else { return }
                 self.handle(input, from: player)
-            }
+            })
         }
         return nil
     }
