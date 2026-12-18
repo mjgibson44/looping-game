@@ -271,7 +271,9 @@ private struct PianoTouchSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> TouchView {
         let view = TouchView()
         view.backgroundColor = .clear
+        #if os(iOS)
         view.isMultipleTouchEnabled = true
+        #endif
         return view
     }
 

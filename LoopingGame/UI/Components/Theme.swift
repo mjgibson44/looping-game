@@ -43,6 +43,7 @@ enum Theme {
 /// Generators are created once and kept prepared so a haptic never delays the input that triggered it.
 /// Each haptic also plays its matching `Sound` effect.
 enum Haptics {
+    #if os(iOS)
     private static let light = UIImpactFeedbackGenerator(style: .light)
     private static let medium = UIImpactFeedbackGenerator(style: .medium)
     private static let notification = UINotificationFeedbackGenerator()
@@ -57,4 +58,12 @@ enum Haptics {
         action(generator)
         generator.prepare()
     }
+    #else
+    // The Apple TV has nothing to buzz: only the sounds play.
+    static func tap() { Sound.play(.tap) }
+    static func thud() { Sound.play(.thud) }
+    static func success(_ sound: Sound.Effect = .success) { Sound.play(sound) }
+    static func failure(_ sound: Sound.Effect = .failure) { Sound.play(sound) }
+    static func warning() { Sound.play(.tick) }
+    #endif
 }

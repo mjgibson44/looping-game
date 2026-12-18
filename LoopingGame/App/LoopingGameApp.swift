@@ -14,7 +14,7 @@ struct LoopingGameApp: App {
 }
 
 struct RootView: View {
-    private enum Screen { case home, run, duel, party, practice }
+    private enum Screen { case home, run, duel, party, practice, tvRemote }
 
     /// Debug builds accept `-pool <id,id,...>` to run only some games (handy for testing one game in a real run),
     /// and `-startingTime <seconds>` to start with a smaller bank (handy for reaching sudden death).
@@ -157,7 +157,8 @@ struct RootView: View {
                          onDaily: { daily = $0; screen = .run },
                          onDuel: { duel = ($0, $1); screen = .duel },
                          onParty: { party = PartyRoom($0); screen = .party },
-                         onPractice: { screen = .practice })
+                         onPractice: { screen = .practice },
+                         onTV: { screen = .tvRemote })
             case .run:
                 RunView(config: daily.map(Self.dailyConfig(for:)) ?? Self.runConfig(for: mode),
                         onExit: { screen = .home })
@@ -175,6 +176,8 @@ struct RootView: View {
                         screen = .home
                     })
                 }
+            case .tvRemote:
+                TVRemoteView(onExit: { screen = .home })
             case .practice:
                 PracticeView(onExit: { screen = .home }, initialTier: Self.practiceLaunch?.tier ?? .one,
                              initialGame: Self.practiceLaunch?.id, initialRules: Self.practiceLaunch?.rules ?? .standard)

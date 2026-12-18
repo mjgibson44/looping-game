@@ -29,6 +29,7 @@ struct FlutterView: View {
                         .miniGameEdgeToEdge()
                         .contentShape(Rectangle())
                         // Tapping the board flaps too, on touch-down.
+                        #if os(iOS)
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
@@ -38,6 +39,7 @@ struct FlutterView: View {
                                 }
                                 .onEnded { _ in touching = false }
                         )
+                        #endif
                 }
                 .miniGamePlayArea()
                 .frame(maxWidth: .infinity)

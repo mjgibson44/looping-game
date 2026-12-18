@@ -16,6 +16,9 @@ struct PressButton: View {
     var onRelease: (() -> Void)?
 
     @State private var isPressed = false
+    @Environment(\.remotePanel) private var remotePanel
+    @State private var remoteID = UUID()
+    @State private var midX: CGFloat = 0
 
     static let minHeight: CGFloat = 64
     /// A row of buttons the whole game is played on (Road Crossing, Ledges). They pass `fillsHeight`
@@ -23,6 +26,7 @@ struct PressButton: View {
     static let controlRowHeight: CGFloat = 88
 
     var body: some View {
+        let _ = listOnRemotePanel()
         HStack(spacing: 8) {
             if let systemImage { Image(systemName: systemImage) }
             if !iconOnly { Text(title) }
@@ -53,6 +57,8 @@ struct PressButton: View {
                 }
             )
         )
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { midX = $0 }
+        .onDisappear { remotePanel?.remove(remoteID) }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(title)
@@ -64,6 +70,32 @@ struct PressButton: View {
     }
 }
 
+extension PressButton {
+    /// On the Apple TV, offers this button to the player's remote (see `RemotePanel`).
+    private func listOnRemotePanel() {
+        guard let remotePanel else { return }
+        let isEnabled = isEnabled
+        let onPress = onPress
+        let onRelease = onRelease
+        let pressed = $isPressed
+        remotePanel.setButton(remoteID, RemotePanel.ButtonEntry(
+            face: RemoteButtonFace(title: title, systemImage: systemImage, isEnabled: isEnabled),
+            midX: midX,
+            press: {
+                guard isEnabled, !pressed.wrappedValue else { return }
+                pressed.wrappedValue = true
+                onPress()
+                Haptics.tap()
+            },
+            release: {
+                guard pressed.wrappedValue else { return }
+                pressed.wrappedValue = false
+                onRelease?()
+            }
+        ))
+    }
+}
+
 /// A transparent view that reports the first finger down and the last finger up, immediately.
 private struct TouchDownSurface: UIViewRepresentable {
     let onDown: () -> Void
@@ -72,7 +104,9 @@ private struct TouchDownSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> TouchView {
         let view = TouchView()
         view.backgroundColor = .clear
+        #if os(iOS)
         view.isMultipleTouchEnabled = false
+        #endif
         return view
     }
 

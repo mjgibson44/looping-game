@@ -158,10 +158,13 @@ private struct SpaceshipTurnSlider: View {
 
     @State private var offset: CGFloat = 0
     @State private var lastX: CGFloat?
+    @Environment(\.remotePanel) private var remotePanel
+    @State private var remoteID = UUID()
 
     private let thumb = SteerSlider.thumbSize
 
     var body: some View {
+        let _ = remotePanel?.setSpin(remoteID, turn: onTurn)
         GeometryReader { proxy in
             let usable = max(proxy.size.width - thumb, 1)
             let centre = proxy.size.width / 2
@@ -194,6 +197,7 @@ private struct SpaceshipTurnSlider: View {
             }
             .frame(width: proxy.size.width, height: thumb)
             .contentShape(Rectangle())
+            #if os(iOS)
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
@@ -207,8 +211,10 @@ private struct SpaceshipTurnSlider: View {
                         withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { offset = 0 }
                     }
             )
+            #endif
             .position(x: centre, y: thumb / 2)
         }
         .frame(height: thumb + 24)
+        .onDisappear { remotePanel?.remove(remoteID) }
     }
 }

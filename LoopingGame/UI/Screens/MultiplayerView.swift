@@ -5,6 +5,8 @@ import SwiftUI
 struct MultiplayerView: View {
     let onDuel: (DuelConnection, DuelSettings) -> Void
     let onParty: (PartyLaunch) -> Void
+    /// Play on an Apple TV, with this phone as the remote.
+    var onTV: () -> Void = {}
 
     private enum Step { case root, party, join, duel }
 
@@ -60,6 +62,11 @@ struct MultiplayerView: View {
             step = .duel
         } trailing: {
             detail("1 v 1")
+        }
+        MenuRow(symbol: "appletv.fill", title: "Play on TV") {
+            onTV()
+        } trailing: {
+            detail("Phone as remote")
         }
     }
 

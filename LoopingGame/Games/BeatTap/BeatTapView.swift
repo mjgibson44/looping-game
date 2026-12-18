@@ -133,7 +133,9 @@ private final class BeatTapFieldView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
+        #if os(iOS)
         isMultipleTouchEnabled = true
+        #endif
         clip.backgroundColor = UIColor.black.cgColor
         content.mask = clip
         layer.addSublayer(content)

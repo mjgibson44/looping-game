@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The Apple TV app. Everything else is generated from the INFOPLIST_KEY_ build settings. -->
+	<!-- Phones join over the local network (TVRemote.serviceType). -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Phones on your Wi-Fi join Two Thumbs Up as controllers.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ttutv._tcp</string>
+	</array>
+	<!-- The Siri Remote and game pads are players too. -->
+	<key>GCSupportsControllerUserInteraction</key>
+	<true/>
+	<key>GCSupportsMultipleMicroGamepads</key>
+	<true/>
+	<key>GCSupportedGameControllers</key>
+	<array>
+		<dict>
+			<key>ProfileName</key>
+			<string>ExtendedGamepad</string>
+		</dict>
+		<dict>
+			<key>ProfileName</key>
+			<string>MicroGamepad</string>
+		</dict>
+		<dict>
+			<key>ProfileName</key>
+			<string>DirectionalGamepad</string>
+		</dict>
+	</array>
+</dict>
+</plist>

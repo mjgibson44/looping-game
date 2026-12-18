@@ -8,8 +8,12 @@ struct VerticalJoystick: View {
     var width: CGFloat = 64
 
     @State private var isDragging = false
+    @Environment(\.remotePanel) private var remotePanel
+    @State private var remoteID = UUID()
+    @State private var midX: CGFloat = 0
 
     var body: some View {
+        let _ = listOnRemotePanel()
         let travel = (height - width) / 2
         ZStack {
             Capsule().fill(Theme.surface)
@@ -23,6 +27,7 @@ struct VerticalJoystick: View {
         }
         .frame(width: width, height: height)
         .contentShape(Rectangle())
+        #if os(iOS)
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { drag in
@@ -34,6 +39,16 @@ struct VerticalJoystick: View {
                     withAnimation(.spring(duration: 0.2)) { value = 0 }
                 }
         )
+        #endif
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).midX }) { midX = $0 }
+        .onDisappear { remotePanel?.remove(remoteID) }
+    }
+
+    /// On the Apple TV, offers this stick to the player's remote (see `RemotePanel`).
+    private func listOnRemotePanel() {
+        guard let remotePanel else { return }
+        let binding = $value
+        remotePanel.setStick(remoteID, midX: midX) { binding.wrappedValue = $0 }
     }
 }
 
@@ -60,6 +75,7 @@ struct HorizontalJoystick: View {
         }
         .frame(width: width, height: height)
         .contentShape(Rectangle())
+        #if os(iOS)
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { drag in
@@ -71,5 +87,6 @@ struct HorizontalJoystick: View {
                     withAnimation(.spring(duration: 0.2)) { value = 0 }
                 }
         )
+        #endif
     }
 }

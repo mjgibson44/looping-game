@@ -6,6 +6,7 @@ struct HomeView: View {
     let onDuel: (DuelConnection, DuelSettings) -> Void
     let onParty: (PartyLaunch) -> Void
     let onPractice: () -> Void
+    var onTV: () -> Void = {}
 
     @State private var soundOn = Sound.isEnabled
     @State private var lastMode = RunModeStore.last
@@ -85,6 +86,9 @@ struct HomeView: View {
             }, onParty: { launch in
                 showsMultiplayer = false
                 onParty(launch)
+            }, onTV: {
+                showsMultiplayer = false
+                onTV()
             })
         }
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(mode: lastMode) }

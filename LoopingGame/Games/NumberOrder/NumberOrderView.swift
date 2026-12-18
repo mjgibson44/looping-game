@@ -23,10 +23,12 @@ struct NumberOrderView: View {
                     let field = Field(size: proxy.size)
                     Canvas { context, _ in draw(in: &context, field: field) }
                         .contentShape(Rectangle())
+                        #if os(iOS)
                         .onTapGesture(coordinateSpace: .local) { location in
                             Haptics.tap()
                             model.tap(atX: location.x / field.scaleX, y: location.y / field.scaleY)
                         }
+                        #endif
                 }
                 .miniGameEdgeToEdge()
             }

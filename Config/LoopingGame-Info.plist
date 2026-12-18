@@ -6,5 +6,12 @@
 	     Everything else in Info.plist is generated from the INFOPLIST_KEY_ build settings. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Play on TV: the phone finds the Apple TV app on the local network. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Two Thumbs Up looks for an Apple TV on your Wi-Fi so this phone can be your controller.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ttutv._tcp</string>
+	</array>
 </dict>
 </plist>
