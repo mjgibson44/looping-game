@@ -142,14 +142,14 @@ struct TVPracticeOneView: View {
                 if direction == .up { host.practiceStep(1) }
                 if direction == .down { host.practiceStep(-1) }
             } else {
-                host.soloCommand(direction)
+                host.remoteCommand(direction)
             }
         }
         .onTapGesture {
             if host.practiceResult != nil {
                 if host.noGameControllers { host.practiceAgain() }
             } else {
-                host.soloCommand(nil)
+                host.remoteCommand(nil)
             }
         }
         .onPlayPauseCommand { if host.noGameControllers { host.practiceAgain() } }

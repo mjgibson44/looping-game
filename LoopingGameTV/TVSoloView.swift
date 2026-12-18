@@ -15,8 +15,8 @@ struct TVSoloView: View {
                         // Back pauses; Back again while paused leaves for the modes.
                         if session.isPaused { host.show(host.soloMenu) } else { session.pause() }
                     }
-                    .onMoveCommand { host.soloCommand($0) }
-                    .onTapGesture { host.soloCommand(nil) }
+                    .onMoveCommand { host.remoteCommand($0) }
+                    .onTapGesture { host.remoteCommand(nil) }
                     .onPlayPauseCommand { if host.noGameControllers { host.startPressed() } }
             }
         }

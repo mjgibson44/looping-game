@@ -318,6 +318,36 @@ final class TVHost {
         !GCController.controllers().contains { $0.microGamepad != nil || $0.extendedGamepad != nil }
     }
 
+    /// The Siri Remote through the focus engine: a swipe or arrow press (`direction`), or a centre
+    /// click (nil). In the tap-the-board games it always drives the highlight, for the solo player or
+    /// the match player holding the Siri Remote; otherwise only when no remote shows up through
+    /// GameController (the Simulator).
+    func remoteCommand(_ direction: MoveCommandDirection?) {
+        let input: RemoteInput = switch direction {
+        case .left?: .move(dx: -1, dy: 0)
+        case .right?: .move(dx: 1, dy: 0)
+        case .up?: .move(dx: 0, dy: -1)
+        case .down?: .move(dx: 0, dy: 1)
+        default: .select
+        }
+        if usesSoloPanel {
+            if soloPanel.layout == .pointer { handleSolo(input) } else { soloCommand(direction) }
+            return
+        }
+        if screen == .match, let player = siriRemotePlayer, player.panel.layout == .pointer {
+            handle(input, from: player)
+        }
+    }
+
+    /// The match player playing with the Siri Remote, if one is.
+    private var siriRemotePlayer: TVPlayer? {
+        players.first { player in
+            if case .controller(let controller) = player.source {
+                controller.microGamepad != nil && controller.extendedGamepad == nil
+            } else { false }
+        }
+    }
+
     /// A tap from the focus engine: press and let go of one on-screen button, or nudge the steer.
     func soloCommand(_ direction: MoveCommandDirection?) {
         guard noGameControllers else { return }

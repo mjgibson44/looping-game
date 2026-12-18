@@ -20,10 +20,7 @@ struct TVControllers {
         var held: [String: Int] = [:]
         var lastTouchX: Float?
         var sticks: [Double] = [0, 0]
-        /// Tap-the-board games: where a swipe on the Siri Remote started, and a pad stick's last step.
-        var swipeAnchor: (x: Float, y: Float)?
-        /// After a click, the thumb must lift before it can swipe again.
-        var swipeBlocked = false
+        /// Tap-the-board games: a pad stick's last step.
         var stickStep: (dx: Int, dy: Int) = (0, 0)
     }
 
@@ -112,24 +109,7 @@ struct TVControllers {
                 if right != state.sticks[1] { deliver(.stick(index: 1, value: right)) }
                 state.sticks = [left, right]
             case .pointer?:
-                // Swipe or the d-pad moves the highlight; a click or A taps the highlighted spot.
-                // The Siri Remote's clickpad: a press on the ring's edge is an arrow and moves the
-                // highlight; only a press in the middle picks.
-                if pressed.contains("click"), let micro = controller.microGamepad {
-                    let x = micro.dpad.xAxis.value, y = micro.dpad.yAxis.value
-                    if max(abs(x), abs(y)) > 0.5 {
-                        if abs(x) >= abs(y) {
-                            deliver(.move(dx: x > 0 ? 1 : -1, dy: 0))
-                        } else {
-                            deliver(.move(dx: 0, dy: y > 0 ? -1 : 1))
-                        }
-                    } else {
-                        deliver(.select)
-                    }
-                    // The press itself isn't a swipe.
-                    state.swipeAnchor = nil
-                    state.swipeBlocked = true
-                }
+                // A game pad: the d-pad or stick moves the highlight; A taps the highlighted spot.
                 if pressed.contains("a") { deliver(.select) }
                 if pressed.contains("dleft") { deliver(.move(dx: -1, dy: 0)) }
                 if pressed.contains("dright") { deliver(.move(dx: 1, dy: 0)) }
@@ -142,25 +122,10 @@ struct TVControllers {
                         deliver(.move(dx: abs(x) >= abs(y) ? step.dx : 0, dy: abs(y) > abs(x) ? step.dy : 0))
                     }
                     state.stickStep = step
-                } else if let micro = controller.microGamepad {
-                    let x = micro.dpad.xAxis.value, y = micro.dpad.yAxis.value
-                    let touching = x != 0 || y != 0
-                    if !touching { state.swipeBlocked = false }
-                    if state.swipeBlocked || now.contains("click") {
-                        state.swipeAnchor = nil
-                    } else if touching, let anchor = state.swipeAnchor {
-                        let moveX = x - anchor.x, moveY = y - anchor.y
-                        if abs(moveX) > 0.35, abs(moveX) >= abs(moveY) {
-                            deliver(.move(dx: moveX > 0 ? 1 : -1, dy: 0))
-                            state.swipeAnchor = (x, y)
-                        } else if abs(moveY) > 0.35 {
-                            deliver(.move(dx: 0, dy: moveY > 0 ? -1 : 1))
-                            state.swipeAnchor = (x, y)
-                        }
-                    } else {
-                        state.swipeAnchor = touching ? (x, y) : nil
-                    }
                 }
+                // The Siri Remote isn't read here: its swipes, arrow presses and centre click come
+                // through the focus engine (`TVHost.remoteCommand`), which tells an arrow press from
+                // a centre click better than the clickpad's touch position does.
             default:
                 // Let go of anything held when the controls change.
                 state.held = [:]

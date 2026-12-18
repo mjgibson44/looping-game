@@ -34,6 +34,8 @@ struct TVRootView: View {
             case .match:
                 TVMatchView(host: host)
                     .tvBack { host.backPressedInMatch() }
+                    .onMoveCommand { host.remoteCommand($0) }
+                    .onTapGesture { host.remoteCommand(nil) }
             }
         }
         .foregroundStyle(Theme.ink)

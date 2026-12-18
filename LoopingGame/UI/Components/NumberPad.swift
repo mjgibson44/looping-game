@@ -129,7 +129,7 @@ struct NumberPad: View {
                 .frame(minHeight: 52)
         }
         .buttonStyle(PadKeyStyle(role: .plain))
-        .remoteTarget { Haptics.tap(); onKey(token) }
+        .remoteTarget(isPreferred: token == .digit(5)) { Haptics.tap(); onKey(token) }
     }
 
     @ViewBuilder

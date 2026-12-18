@@ -42,6 +42,8 @@ final class RemotePanel {
     struct TargetEntry {
         var frame: CGRect
         var isEnabled: Bool
+        /// Where the highlight starts (the 5 on a number pad).
+        var isPreferred = false
         var tap: () -> Void
     }
 
@@ -56,7 +58,20 @@ final class RemotePanel {
     func setSteer(_ id: UUID, _ entry: SteerEntry) { steer = (id, entry) }
     func setSpin(_ id: UUID, turn: @escaping (Double) -> Void) { spin = (id, turn) }
     func setStick(_ id: UUID, midX: CGFloat, set: @escaping (Double) -> Void) { sticks[id] = (midX, set) }
-    func setTarget(_ id: UUID, _ entry: TargetEntry) { targets[id] = entry }
+    func setTarget(_ id: UUID, _ entry: TargetEntry) {
+        targets[id] = entry
+        // A new board starts with a spot highlighted, so the first click can pick straight away.
+        if cursor.focused == nil, !autoFocusPending {
+            autoFocusPending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.autoFocusPending = false
+                if self.cursor.focused == nil { self.cursor.focused = self.firstTarget() }
+            }
+        }
+    }
+
+    private var autoFocusPending = false
 
     func remove(_ id: UUID) {
         buttons[id] = nil
@@ -137,9 +152,11 @@ final class RemotePanel {
         targets.filter { $0.value.isEnabled && !$0.value.frame.isEmpty }.map { ($0.key, $0.value) }
     }
 
-    /// The spot to start from: the one nearest the top left.
+    /// The spot to start from: the preferred one, or the one nearest the top left.
     private func firstTarget() -> UUID? {
-        liveTargets.min { a, b in
+        let live = liveTargets
+        if let preferred = live.first(where: { $0.entry.isPreferred }) { return preferred.id }
+        return live.min { a, b in
             let ra = (a.entry.frame.midY / 40).rounded(), rb = (b.entry.frame.midY / 40).rounded()
             return ra != rb ? ra < rb : a.entry.frame.midX < b.entry.frame.midX
         }?.id
@@ -191,6 +208,7 @@ final class RemotePanel {
 /// does, and draws a ring while the remote's highlight is on it. Nothing on the iPhone.
 private struct RemoteTargetModifier: ViewModifier {
     var isEnabled: Bool
+    var isPreferred: Bool
     var cornerRadius: CGFloat
     let tap: () -> Void
     @Environment(\.remotePanel) private var remotePanel
@@ -200,7 +218,7 @@ private struct RemoteTargetModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if let remotePanel {
-            let _ = remotePanel.setTarget(id, RemotePanel.TargetEntry(frame: frame, isEnabled: isEnabled, tap: tap))
+            let _ = remotePanel.setTarget(id, RemotePanel.TargetEntry(frame: frame, isEnabled: isEnabled, isPreferred: isPreferred, tap: tap))
             content
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame = $0 }
                 .overlay {
@@ -220,8 +238,9 @@ private struct RemoteTargetModifier: ViewModifier {
 
 extension View {
     /// A spot a remote can highlight and click (tap-the-board games on the Apple TV).
-    func remoteTarget(isEnabled: Bool = true, cornerRadius: CGFloat = 12, tap: @escaping () -> Void) -> some View {
-        modifier(RemoteTargetModifier(isEnabled: isEnabled, cornerRadius: cornerRadius, tap: tap))
+    func remoteTarget(isEnabled: Bool = true, isPreferred: Bool = false, cornerRadius: CGFloat = 12,
+                      tap: @escaping () -> Void) -> some View {
+        modifier(RemoteTargetModifier(isEnabled: isEnabled, isPreferred: isPreferred, cornerRadius: cornerRadius, tap: tap))
     }
 
     /// On the Apple TV the remote is the control, so a game's on-screen buttons, sliders and sticks
