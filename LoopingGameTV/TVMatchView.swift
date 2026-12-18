@@ -97,6 +97,7 @@ struct TVLaneView: View {
                 .padding(.horizontal, 40)
                 .padding(.vertical, 16)
                 .background(Capsule().fill(Theme.background.opacity(0.9)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let result = host.results[player.id] {
             VStack(spacing: 12) {
                 Image(systemName: result.result == .success ? "checkmark.circle.fill" : "xmark.circle.fill")
@@ -108,6 +109,7 @@ struct TVLaneView: View {
             }
             .padding(40)
             .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Theme.background.opacity(0.85)))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

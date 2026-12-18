@@ -65,6 +65,7 @@ struct TVLobbyView: View {
             Image(systemName: symbol)
                 .frame(width: 44)
             Text(text)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 34, weight: .semibold, design: .rounded))
         .foregroundStyle(Theme.ink)

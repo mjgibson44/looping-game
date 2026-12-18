@@ -367,6 +367,11 @@ final class TVHost {
         guard screen == .match, phase == .playing, !isReady else { return }
         for player in players {
             guard case .bot = player.source, results[player.id] == nil else { continue }
+            // Mashing rarely wins, so a bot sometimes just finishes, to show the scoring.
+            if phaseTime - Self.readyBeat > 3, Double.random(in: 0..<1) < dt * 0.4 {
+                finish(player.id, Bool.random() ? .success : .failure, round: round)
+                continue
+            }
             switch player.panel.layout {
             case .buttons(let faces)?:
                 if Double.random(in: 0..<1) < dt * 1.5 {
