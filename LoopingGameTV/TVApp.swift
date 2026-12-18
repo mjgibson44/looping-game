@@ -22,8 +22,15 @@ struct TVRootView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             switch host.screen {
-            case .lobby: TVLobbyView(host: host)
-            case .match: TVMatchView(host: host)
+            case .home: TVHomeView(host: host)
+            case .soloMenu: TVSoloMenuView(host: host)
+            case .solo: TVSoloView(host: host)
+            case .lobby:
+                TVLobbyView(host: host)
+                    .tvBack { host.show(.home) }
+            case .match:
+                TVMatchView(host: host)
+                    .tvBack { host.backPressedInMatch() }
             }
         }
         .foregroundStyle(Theme.ink)

@@ -41,7 +41,16 @@ struct TVControllers {
             let released = state.down.subtracting(now)
             state.down = now
 
-            guard let player = host.player(for: controller) else {
+            // Solo takes any remote; a match only the players who joined.
+            let panel: RemotePanel
+            let deliver: (RemoteInput) -> Void
+            if host.screen == .solo {
+                panel = host.soloPanel
+                deliver = { host.handleSolo($0) }
+            } else if let player = host.player(for: controller) {
+                panel = player.panel
+                deliver = { host.handle($0, from: player) }
+            } else {
                 // Not playing yet: the main button joins (in the lobby).
                 if pressed.contains("a") || pressed.contains("click") { host.addController(controller) }
                 states[key] = state
@@ -50,29 +59,29 @@ struct TVControllers {
 
             if pressed.contains("start") { host.startPressed() }
 
-            switch player.panel.layout {
+            switch panel.layout {
             case .buttons(let faces)?:
                 let count = faces.count
                 for name in pressed {
                     guard let index = buttonIndex(for: name, controller: controller, count: count) else { continue }
                     state.held[name] = index
-                    host.handle(.buttonDown(index), from: player)
+                    deliver(.buttonDown(index))
                 }
                 for name in released {
                     guard let index = state.held.removeValue(forKey: name) else { continue }
-                    host.handle(.buttonUp(index), from: player)
+                    deliver(.buttonUp(index))
                 }
             case .steer?:
                 if let pad = controller.extendedGamepad {
                     var speed = Double(pad.leftThumbstick.xAxis.value)
                     if pad.dpad.left.isPressed { speed = -1 }
                     if pad.dpad.right.isPressed { speed = 1 }
-                    if abs(speed) > 0.12 { host.handle(.steerBy(speed * dt * 1.1), from: player) }
+                    if abs(speed) > 0.12 { deliver(.steerBy(speed * dt * 1.1)) }
                 } else if let micro = controller.microGamepad {
                     let x = micro.dpad.xAxis.value
                     let touching = x != 0 || micro.dpad.yAxis.value != 0
                     if touching, let last = state.lastTouchX {
-                        host.handle(.steerBy(Double(x - last) * 0.6), from: player)
+                        deliver(.steerBy(Double(x - last) * 0.6))
                     }
                     state.lastTouchX = touching ? x : nil
                 }
@@ -88,8 +97,8 @@ struct TVControllers {
                     left = max(-1, min(1, y - x))
                     right = max(-1, min(1, y + x))
                 }
-                if left != state.sticks[0] { host.handle(.stick(index: 0, value: left), from: player) }
-                if right != state.sticks[1] { host.handle(.stick(index: 1, value: right), from: player) }
+                if left != state.sticks[0] { deliver(.stick(index: 0, value: left)) }
+                if right != state.sticks[1] { deliver(.stick(index: 1, value: right)) }
                 state.sticks = [left, right]
             default:
                 // Let go of anything held when the controls change.

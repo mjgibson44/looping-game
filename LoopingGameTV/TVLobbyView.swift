@@ -53,6 +53,9 @@ struct TVLobbyView: View {
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .foregroundStyle(Theme.accent)
                 }
+                Text("Back returns to the menu")
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.mutedInk)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -50,7 +50,7 @@ struct TVLaneResult: Equatable {
 /// once, side by side.
 @Observable
 final class TVHost {
-    enum Screen: Equatable { case lobby, match }
+    enum Screen: Equatable { case home, soloMenu, solo, lobby, match }
     enum Phase: Equatable { case intro, playing, results, finished }
 
     static let maxPlayers = 8
@@ -69,7 +69,12 @@ final class TVHost {
 
     let code = TVRemote.makeCode()
     private(set) var players: [TVPlayer] = []
-    private(set) var screen = Screen.lobby
+    private(set) var screen = Screen.home
+
+    // Solo: one of the phone's four modes, played with whatever remote is to hand.
+    private(set) var solo: RunSession?
+    private(set) var soloMode = RunMode.standard
+    @ObservationIgnored let soloPanel = RemotePanel()
     private(set) var listenerProblem: String?
 
     // The match
@@ -159,7 +164,7 @@ final class TVHost {
                 link.send(.rejected("Update Two Thumbs Up on this phone and the TV to the same version."))
                 return
             }
-            guard screen == .lobby else {
+            guard screen != .match else {
                 link.send(.rejected("A match is on. Join when it ends."))
                 return
             }
@@ -181,7 +186,7 @@ final class TVHost {
 
     private func phoneLeft(_ link: TVLink) {
         guard let index = players.firstIndex(where: { if case .phone(let l) = $0.source { l === link } else { false } }) else { return }
-        if screen == .lobby {
+        if screen != .match {
             players.remove(at: index)
         } else {
             players[index].isConnected = false
@@ -200,17 +205,88 @@ final class TVHost {
             startPressed()
             return
         }
+        if screen == .solo {
+            handleSolo(input)
+            return
+        }
         guard screen == .match, phase == .playing, !isReady, results[player.id] == nil else { return }
         player.panel.handle(input)
     }
 
+    /// Any remote plays a solo run, joined or not.
+    func handleSolo(_ input: RemoteInput) {
+        if case .start = input {
+            startPressed()
+            return
+        }
+        guard let solo, solo.phase == .playing, !solo.isPaused else { return }
+        soloPanel.handle(input)
+    }
+
+    /// Play/Pause on the Siri Remote, Menu on a game pad, Start on a phone.
     func startPressed() {
         switch screen {
+        case .home, .soloMenu:
+            break
+        case .solo:
+            guard let solo else { return }
+            if solo.phase == .over {
+                startSolo(soloMode)
+            } else if solo.isPaused {
+                solo.resume()
+            } else {
+                solo.pause()
+            }
         case .lobby:
             if !players.isEmpty { startMatch() }
         case .match:
             if phase == .finished { backToLobby() }
         }
+    }
+
+    // MARK: - Menus
+
+    /// Back during a match: only the final scores give way, to the lobby.
+    func backPressedInMatch() {
+        if phase == .finished { backToLobby() }
+    }
+
+    func show(_ screen: Screen) {
+        if screen != .solo { endSolo() }
+        if screen == .home || screen == .soloMenu {
+            // Players stay connected, but only a phone keeps its seat; remotes join again in the lobby.
+            players.removeAll { !$0.isPhone }
+        }
+        self.screen = screen
+    }
+
+    // MARK: - Solo
+
+    /// Solo plays the games a remote can work so far; their best scores are this TV's own.
+    func startSolo(_ mode: RunMode) {
+        endSolo()
+        soloMode = mode
+        RunModeStore.last = mode
+        var config = RunConfig(mode: mode)
+        config.pool = Self.pool
+        soloPanel.reset()
+        let session = RunSession(config: config)
+        solo = session
+        screen = .solo
+        session.startClock()
+    }
+
+    func endSolo() {
+        guard let solo else { return }
+        if solo.phase != .over { solo.abandon() }
+        solo.stopClock()
+        self.solo = nil
+    }
+
+    /// Between games the panel is emptied, ready for the next game's controls.
+    private func tickSolo() {
+        guard let solo else { return }
+        if solo.phase != .playing, solo.phase != .ready, soloPanel.layout != nil { soloPanel.reset() }
     }
 
     // MARK: - Controllers (Siri Remote and game pads)
@@ -312,6 +388,7 @@ final class TVHost {
     private func tick(_ dt: Double) {
         controllers.poll(host: self, dt: dt)
         playBots(dt)
+        tickSolo()
         phaseTime += dt
         if screen == .match {
             switch phase {
@@ -402,6 +479,18 @@ final class TVHost {
 
     func layout(for player: TVPlayer) -> RemoteLayout {
         switch screen {
+        case .home, .soloMenu:
+            return .message("Pick Solo or Multiplayer on the TV")
+        case .solo:
+            guard let solo else { return .message("") }
+            switch solo.phase {
+            case .playing where !solo.isPaused:
+                return soloPanel.layout ?? .message("Watch the TV")
+            case .over:
+                return .start("Game over: \(solo.score). Again?")
+            default:
+                return solo.isPaused ? .start("Paused. Start to carry on.") : .message("Ready…")
+            }
         case .lobby:
             return .start(players.count == 1 ? "You're in! Start when everyone has joined." : "\(players.count) players. Start when everyone has joined.")
         case .match:
