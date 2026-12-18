@@ -270,7 +270,7 @@ struct TVRoyaleBoard: View {
     }
 
     private var lastRound: Int {
-        guard let royale else { return 1 }
+        guard let royale = host.royale else { return 1 }
         return royale.isOver ? royale.round : royale.round - 1
     }
 
@@ -283,13 +283,16 @@ struct TVRoyaleBoard: View {
     }
 
     private var rows: [Row] {
-        guard let royale else { return [] }
+        guard let royale = host.royale else { return [] }
         if royale.roundJustEnded {
-            return royale.lastRound.flatMap { line in
-                (royale.entry(line.id)?.members ?? []).compactMap { key in
-                    host.players.first { $0.key == key }.map { Row(player: $0, points: line.points, isOut: line.isOut) }
+            var rows: [Row] = []
+            for line in royale.lastRound {
+                let members = royale.entry(line.id)?.members ?? []
+                for player in host.players where members.contains(player.key) {
+                    rows.append(Row(player: player, points: line.points, isOut: line.isOut))
                 }
             }
+            return rows
         }
         return host.standings.filter { royale.plays($0.key) }.map { player in
             Row(player: player, points: royale.entry(of: player.key)?.roundPoints ?? 0, isOut: false)
