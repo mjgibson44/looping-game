@@ -15,6 +15,9 @@ struct TVSoloView: View {
                         // Back pauses; Back again while paused leaves for the modes.
                         if session.isPaused { host.show(.soloMenu) } else { session.pause() }
                     }
+                    .onMoveCommand { host.soloCommand($0) }
+                    .onTapGesture { host.soloCommand(nil) }
+                    .onPlayPauseCommand { if host.noGameControllers { host.startPressed() } }
             }
         }
     }
@@ -43,7 +46,7 @@ struct TVSoloView: View {
 
             Color.clear.frame(width: 520)
         }
-        .padding(.vertical, 40)
+        .padding(.vertical, 24)
     }
 }
 

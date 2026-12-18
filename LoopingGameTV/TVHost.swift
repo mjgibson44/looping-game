@@ -223,6 +223,39 @@ final class TVHost {
         soloPanel.handle(input)
     }
 
+    /// Whether a remote or pad shows up through GameController. When none does (the Simulator's
+    /// remote), the solo screen falls back to the focus engine's move, select and play commands.
+    var noGameControllers: Bool {
+        !GCController.controllers().contains { $0.microGamepad != nil || $0.extendedGamepad != nil }
+    }
+
+    /// A tap from the focus engine: press and let go of one on-screen button, or nudge the steer.
+    func soloCommand(_ direction: MoveCommandDirection?) {
+        guard noGameControllers else { return }
+        switch soloPanel.layout {
+        case .buttons(let faces)?:
+            let count = faces.count
+            guard count > 0 else { return }
+            let last = count - 1
+            let index: Int
+            switch direction {
+            case .left?, .down?: index = 0
+            case .right?: index = last
+            case .up?: index = count == 3 ? 1 : last
+            default: index = count == 1 ? 0 : count == 2 ? last : count / 2
+            }
+            handleSolo(.buttonDown(index))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                self?.handleSolo(.buttonUp(index))
+            }
+        case .steer?:
+            if direction == .left { handleSolo(.steerBy(-0.12)) }
+            if direction == .right { handleSolo(.steerBy(0.12)) }
+        default:
+            break
+        }
+    }
+
     /// Play/Pause on the Siri Remote, Menu on a game pad, Start on a phone.
     func startPressed() {
         switch screen {
