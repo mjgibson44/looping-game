@@ -123,9 +123,11 @@ struct TVControllers {
                     }
                     state.stickStep = step
                 }
-                // The Siri Remote isn't read here: its swipes, arrow presses and centre click come
-                // through the focus engine (`TVHost.remoteCommand`), which tells an arrow press from
-                // a centre click better than the clickpad's touch position does.
+                // The Siri Remote's swipes and arrow presses come through the focus engine
+                // (`TVHost.remoteCommand`); its click is read here, and dropped if it was an arrow.
+                if controller.extendedGamepad == nil, controller.microGamepad != nil, pressed.contains("click") {
+                    host.siriClick(deliver)
+                }
             default:
                 // Let go of anything held when the controls change.
                 state.held = [:]

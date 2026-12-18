@@ -323,6 +323,14 @@ final class TVHost {
     /// the match player holding the Siri Remote; otherwise only when no remote shows up through
     /// GameController (the Simulator).
     func remoteCommand(_ direction: MoveCommandDirection?) {
+        if direction != nil {
+            // An arrow press also reads as a clickpad click; this one was an arrow.
+            lastArrow = Date()
+            pendingSelect?.cancel()
+        } else if !noGameControllers {
+            // A real remote's centre click comes through GameController (`siriClick`).
+            return
+        }
         let input: RemoteInput = switch direction {
         case .left?: .move(dx: -1, dy: 0)
         case .right?: .move(dx: 1, dy: 0)
@@ -337,6 +345,22 @@ final class TVHost {
         if screen == .match, let player = siriRemotePlayer, player.panel.layout == .pointer {
             handle(input, from: player)
         }
+    }
+
+    @ObservationIgnored private var lastArrow = Date.distantPast
+    @ObservationIgnored private var pendingSelect: DispatchWorkItem?
+
+    /// The Siri Remote's clickpad was pressed in a tap-the-board game. An arrow press on its ring is
+    /// a click too, so the pick waits a moment and is dropped if the focus engine saw an arrow.
+    func siriClick(_ deliver: @escaping (RemoteInput) -> Void) {
+        guard Date().timeIntervalSince(lastArrow) > 0.15 else { return }
+        pendingSelect?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, Date().timeIntervalSince(self.lastArrow) > 0.15 else { return }
+            deliver(.select)
+        }
+        pendingSelect = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: item)
     }
 
     /// The match player playing with the Siri Remote, if one is.
