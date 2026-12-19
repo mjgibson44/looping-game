@@ -185,6 +185,18 @@ code. Build 138 adds, all temporary and all in `Core/Engine/LinkCheck.swift`:
   to local addresses does, and does not mention GameKit); if the journals show it does, this key
   stays and the rest goes.
 
+Build 138's journals, from a phone on iOS 27.3 with the local network allowed and no VPN: every
+match, Party and Duel alike, was paired and 2 seconds later failed with
+`GameCenterFoundation.FastSyncTransportError 4`, and the matched player never connected. So the
+local network was not it. In the iOS 27.0 simulator's copy of that private framework, case 4 of
+that error is `groupSessionInvalidated`: "FastSync" is a match transport that runs over a
+SharePlay group session (GroupActivities), and the framework checks for the Group Activities
+entitlement, `com.apple.developer.group-session`, beside the Game Center one. The app did not
+have it. A developer on Apple's forum (thread 743961) had real-time matches stop working and
+fixed it by adding that entitlement, which Apple's real-time sample has. Build 139 adds it to
+`LoopingGame.entitlements` (the App ID needs the Group Activities capability, which automatic
+signing switches on). Whether that is the whole fix is not known until two phones connect.
+
 Before App Review, take out `LinkCheck.swift`, `DuelJournal`, the `LinkJournal` lines in
 `DuelConnection.swift`, `NetCheck.shared.start()` in `MultiplayerView` and the `NSBonjourServices`
 entry, with `PartyJournal`.
