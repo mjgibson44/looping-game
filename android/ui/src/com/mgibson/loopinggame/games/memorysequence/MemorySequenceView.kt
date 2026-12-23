@@ -51,7 +51,7 @@ import com.mgibson.loopinggame.ui.components.rememberModel
 
 @Composable
 fun MemorySequenceView(ctx: MiniGameContext) {
-    val game = rememberModel { MemorySequenceModel(MemorySequenceGenerator.generate(ctx.difficulty, ctx.makeRNG())) }
+    val game = rememberModel { MemorySequenceModel(MemorySequenceGenerator.generate(ctx.difficulty, ctx.makeRNG()), ctx.rules.untimedStudy) }
     val model = game.model
     val isShowing = model.phase == Phase.SHOWING
 
@@ -67,7 +67,7 @@ fun MemorySequenceView(ctx: MiniGameContext) {
     MiniGameScaffold(if (isShowing) "Memorize this" else "Enter it") {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                SequenceCard(game, isShowing)
+                SequenceCard(game, isShowing, showsBar = !ctx.rules.untimedStudy)
             }
             EntrySlots(game, isShowing)
             val padAlpha by animateFloatAsState(if (isShowing) 0.35f else 1f, tween(200), label = "pad")
@@ -104,11 +104,12 @@ private fun slotSpacing(length: Int) = if (length <= 10) 6.dp else 4.dp
 
 /** The full sequence on one line, with a bar showing how much study time is left. */
 @Composable
-private fun SequenceCard(game: ModelState<MemorySequenceModel>, isShowing: Boolean) {
+private fun SequenceCard(game: ModelState<MemorySequenceModel>, isShowing: Boolean, showsBar: Boolean) {
     val model = game.model
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SequencePanel(model.puzzle, isShowing)
-        StudyBar(model.studyRemainingFraction, Modifier.alpha(if (isShowing) 1f else 0f))
+        // With no time limit there's nothing to count down, but the bar keeps its space.
+        StudyBar(model.studyRemainingFraction, Modifier.alpha(if (isShowing && showsBar) 1f else 0f))
         Row(
             Modifier
                 .fillMaxWidth()
@@ -135,8 +136,7 @@ private fun SequencePanel(puzzle: MemorySequencePuzzle, isShowing: Boolean) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(110.dp)
-            .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius)),
+            .height(110.dp),
         contentAlignment = Alignment.Center,
     ) {
         Crossfade(isShowing, animationSpec = tween(200), label = "sequence") { showing ->

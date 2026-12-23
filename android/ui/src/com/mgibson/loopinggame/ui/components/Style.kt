@@ -1,6 +1,8 @@
 package com.mgibson.loopinggame.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -8,10 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import com.mgibson.loopinggame.core.DailyKind
 import com.mgibson.loopinggame.core.MiniGameID
 import com.mgibson.loopinggame.core.MiniGameID.*
+import com.mgibson.loopinggame.core.RunStyle
 
 /** A flat surface in the theme's surface colour. */
 fun Modifier.card(cornerRadius: Dp = Theme.cornerRadius): Modifier =
@@ -49,6 +51,24 @@ val MiniGameID.symbol: ImageVector
         LEDGES -> Icons.Filled.Stairs
         DEER -> Icons.Filled.DirectionsCarFilled
         INNER_CLOCK -> Icons.Filled.Timer
+        FLURRY -> Icons.Filled.Air
+        KEEP_COUNT -> Icons.Filled.AvTimer
+    }
+
+/** The icon for each of the day's challenges. */
+val DailyKind.symbol: ImageVector
+    get() = when (this) {
+        DailyKind.CLASSIC -> Icons.Filled.CalendarMonth
+        DailyKind.EXPERT -> Icons.Filled.Bolt
+        DailyKind.PRECISION -> Icons.Filled.Extension
+        DailyKind.BTC -> Icons.Filled.ThumbUp
+    }
+
+/** The icon for each style of run. */
+val RunStyle.symbol: ImageVector
+    get() = when (this) {
+        RunStyle.TIMED -> Icons.Filled.Timer
+        RunStyle.LIVES -> Icons.Filled.Favorite
     }
 
 /** A hairline separator between rows. */

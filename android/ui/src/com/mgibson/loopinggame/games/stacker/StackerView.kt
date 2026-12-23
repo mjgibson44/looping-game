@@ -3,7 +3,6 @@ package com.mgibson.loopinggame.games.stacker
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -45,10 +44,10 @@ import com.mgibson.loopinggame.ui.components.PressButton
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 fun StackerView(ctx: MiniGameContext) {
@@ -84,19 +83,19 @@ fun StackerView(ctx: MiniGameContext) {
                 ((maxWidth - bezel * 2) / StackerPuzzle.COLUMNS).value,
                 ((maxHeight - MIN_HEIGHT - 12.dp - bezel * 2 - hint) / StackerPuzzle.ROWS).value,
             )).dp
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Canvas(
                         Modifier
                             .miniGamePlayArea()
-                            .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius))
                             .padding(bezel)
                             .size(cell * StackerPuzzle.COLUMNS, cell * StackerPuzzle.ROWS)
                             .clipToBounds(),
                     ) { drawBoard(game.model, cell.toPx()) }
                     if (showsHint) PerfectHint(model.isPerfect)
                 }
-                PressButton("Drop", Modifier.weight(1f), isEnabled = model.outcome == StackerModel.Outcome.PLAYING, fillsHeight = true) {
+                // As wide as the grid above it.
+                PressButton("Drop", Modifier.weight(1f).width(cell * StackerPuzzle.COLUMNS), isEnabled = model.outcome == StackerModel.Outcome.PLAYING, fillsHeight = true) {
                     val result = game.update { drop() } ?: return@PressButton
                     if (result.trimmed > 0) Haptics.thud()
                 }

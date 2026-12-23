@@ -24,16 +24,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
@@ -42,6 +40,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,23 +62,26 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mgibson.loopinggame.core.DailyStore
 import com.mgibson.loopinggame.core.Haptics
 import com.mgibson.loopinggame.core.MiniGameInfo
 import com.mgibson.loopinggame.core.MiniGameResult
 import com.mgibson.loopinggame.core.RunConfig
+import com.mgibson.loopinggame.core.RunLevel
 import com.mgibson.loopinggame.core.RunSession
 import com.mgibson.loopinggame.core.RunSession.Phase
 import com.mgibson.loopinggame.core.Sound
 import com.mgibson.loopinggame.core.Tier
 import com.mgibson.loopinggame.games.MiniGameView
 import com.mgibson.loopinggame.ui.components.AppFont
+import com.mgibson.loopinggame.ui.components.BrandMark
 import com.mgibson.loopinggame.ui.components.GameLoopPaused
 import com.mgibson.loopinggame.ui.components.PressButton
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.symbol
-import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 /** Holds a [RunSession] and redraws whatever reads it when it changes. */
 private class RunState(config: RunConfig) {
@@ -108,7 +110,26 @@ private class RunState(config: RunConfig) {
 fun RunView(config: RunConfig, onExit: () -> Unit) {
     val state = remember { RunState(config) }
     val session = state.observed
-    val playAgain = { state.restart(config) }
+    val playAgain = {
+        // A daily has one try, so there's no second go at it.
+        val daily = config.daily
+        if (daily == null || !config.recordsStats || DailyStore.beginTry(daily)) state.restart(config)
+    }
+    // The game on screen hides the clock (Inner Clock), from its Ready beat until its result.
+    val clockHidden = session.current.hidesClock && (session.phase == Phase.Ready || session.phase == Phase.Playing)
+    val leave = {
+        // A daily try or a High score practice left part way keeps its score.
+        session.abandon()
+        onExit()
+    }
+    // Android's Back button pauses first, so a stray swipe never throws a run (or a daily's one try) away.
+    BackHandler {
+        when {
+            session.phase == Phase.Over -> onExit()
+            session.isPaused -> session.resume()
+            else -> session.pause()
+        }
+    }
 
     // The run's clock: advance by each frame's time while the run is on screen.
     LaunchedEffect(state.session) {
@@ -124,7 +145,8 @@ fun RunView(config: RunConfig, onExit: () -> Unit) {
         }
     }
 
-    LaunchedEffect(session.isSuddenDeath) { if (session.isSuddenDeath) Haptics.warning() }
+    // A buzz mid-game would tell the time the clock is hiding.
+    LaunchedEffect(session.isSuddenDeath) { if (session.isSuddenDeath && !clockHidden) Haptics.warning() }
     val phase = session.phase
     LaunchedEffect(phase) {
         when (phase) {
@@ -150,6 +172,7 @@ fun RunView(config: RunConfig, onExit: () -> Unit) {
             flash = session.flash,
             fullScale = if (session.isSuddenDeath) session.suddenDeathLimit else session.config.maxBank,
             isSuddenDeath = session.isSuddenDeath,
+            clockHidden = clockHidden,
             lives = if (session.usesLives) session.lives else null,
             maxLives = session.config.startingLives,
             onPause = if (phase == Phase.Over || session.isPaused) null else ({ session.pause() }),
@@ -174,7 +197,7 @@ fun RunView(config: RunConfig, onExit: () -> Unit) {
                             val isReady = session.phase == Phase.Ready
                             key(session.round) {
                                 val ctx = remember { session.context() }
-                                GameLoopPaused(isReady || session.isPaused) {
+                                GameLoopPaused(isReady || session.isPaused, session.level.speed) {
                                     Box(Modifier.fillMaxSize()) {
                                         MiniGameView(session.current.id, ctx)
                                         // Swallows touches during the Ready beat.
@@ -205,12 +228,14 @@ fun RunView(config: RunConfig, onExit: () -> Unit) {
                                 )
                             }
                         }
-                        target.startsWith("tier") -> (phase as? Phase.TierUp)?.let { TierUpCard(it.tier) }
+                        target.startsWith("tier") -> if (phase is Phase.TierUp) TierUpCard(session.level)
                         else -> GameOverView(
                             mode = session.config.mode,
                             score = session.score,
                             isNewBest = session.isNewBest,
                             history = session.history,
+                            daily = config.daily,
+                            highScoreGame = config.highScoreGame,
                             onPlayAgain = playAgain,
                             onExit = onExit,
                         )
@@ -219,7 +244,12 @@ fun RunView(config: RunConfig, onExit: () -> Unit) {
             }
             // Covers the game while paused, so a puzzle can't be studied with the clock stopped.
             if (session.isPaused) {
-                PauseMenu(onResume = { session.resume() }, onRestart = playAgain, onHome = onExit)
+                PauseMenu(
+                    onResume = { session.resume() },
+                    // A daily has one try a day, so there's no starting over.
+                    onRestart = if (config.daily == null) playAgain else null,
+                    onHome = leave,
+                )
             }
         } }
     }
@@ -227,7 +257,7 @@ fun RunView(config: RunConfig, onExit: () -> Unit) {
 
 /** The pause menu: resume the run, start a new one, or leave for the home screen. */
 @Composable
-private fun PauseMenu(onResume: () -> Unit, onRestart: () -> Unit, onHome: () -> Unit) {
+private fun PauseMenu(onResume: () -> Unit, /** Null hides Restart. */ onRestart: (() -> Unit)?, onHome: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(Theme.background).pointerInput(Unit) {}.padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
@@ -235,8 +265,10 @@ private fun PauseMenu(onResume: () -> Unit, onRestart: () -> Unit, onHome: () ->
     ) {
         Text("Paused", fontSize = 34.sp, fontWeight = AppFont.heavy, color = Theme.ink, modifier = Modifier.padding(bottom = 10.dp))
         PressButton("Resume", icon = Icons.Filled.PlayArrow, onPress = onResume)
-        PressButton("Restart", icon = Icons.Filled.Refresh, tint = Theme.mutedInk, onPress = onRestart)
-        PressButton("Home", icon = Icons.Filled.Home, tint = Theme.mutedInk, onPress = onHome)
+        if (onRestart != null) {
+            BarButton("Restart", prominent = false, icon = Icons.Filled.Refresh, modifier = Modifier.fillMaxWidth().height(64.dp), onClick = onRestart)
+        }
+        BarButton("Home", prominent = false, icon = Icons.Filled.Home, modifier = Modifier.fillMaxWidth().height(64.dp), onClick = onHome)
     }
 }
 
@@ -257,16 +289,24 @@ fun ReadyBadge(game: MiniGameInfo) {
     }
 }
 
-/** Shown for a couple of seconds when the streak reaches a new tier. */
+/** Shown for a couple of seconds when the streak reaches a new tier, or past tier 6 a new level. */
 @Composable
-private fun TierUpCard(tier: Tier) {
+private fun TierUpCard(level: RunLevel) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Tier ${tier.rawValue}", fontSize = 76.sp, fontWeight = AppFont.heavy, color = Theme.ink)
-        Text("Getting harder", style = AppFont.title2, fontWeight = AppFont.heavy, color = Theme.mutedInk)
-        // The logo's bar, one segment per tier.
+        Text("Tier ${level.number}", fontSize = 76.sp, fontWeight = AppFont.heavy, color = Theme.ink)
+        Text(if (level.over > 0) "Getting faster" else "Getting harder", style = AppFont.title2, fontWeight = AppFont.heavy, color = Theme.mutedInk)
+        // The brand bar, one segment per tier.
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (step in Tier.entries) {
-                Box(Modifier.size(36.dp, 12.dp).background(if (step <= tier) Theme.highlight else Theme.surfaceStrong, RoundedCornerShape(50)))
+                Box(Modifier.size(36.dp, 12.dp).background(if (step <= level.tier) Theme.highlight else Theme.surfaceStrong, RoundedCornerShape(50)))
+            }
+        }
+        // And one per step past tier 6.
+        if (level.over > 0) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (step in 1..RunLevel.TOP - Tier.SIX.rawValue) {
+                    Box(Modifier.size(36.dp, 12.dp).background(if (step <= level.over) Theme.ink else Theme.surfaceStrong, RoundedCornerShape(50)))
+                }
             }
         }
     }
@@ -276,6 +316,7 @@ private fun TierUpCard(tier: Tier) {
 fun ResultCard(
     result: MiniGameResult,
     delta: Double,
+    modifier: Modifier = Modifier,
     summary: RunSession.RoundSummary = RunSession.RoundSummary(),
     /** Wins in a row after this game; null hides the streak pips (Practice). */
     winsInARow: Int? = null,
@@ -290,15 +331,17 @@ fun ResultCard(
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) }
     val color = if (result == MiniGameResult.SUCCESS) Theme.success else Theme.failure
     val a = appear.value
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(Modifier.size(150.dp).scale(0.5f + 0.5f * a).background(color.copy(alpha = 0.18f), CircleShape))
-            Box(Modifier.size(104.dp).background(color, CircleShape))
-            Icon(
-                if (result == MiniGameResult.SUCCESS) Icons.Filled.Check else Icons.Filled.Close, null,
-                tint = Color.White, modifier = Modifier.size(64.dp).scale(0.3f + 0.7f * a),
-            )
-        }
+    // Sits in the upper part of the screen, with room to breathe below.
+    Column(
+        modifier.fillMaxWidth().padding(bottom = 160.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // The logo's hands fly in: thumbs up for a win, thumbs down for a loss.
+        BrandMark(
+            Modifier.padding(bottom = 56.dp).fillMaxWidth().height(180.dp),
+            animatesEntrance = true, thumbsDown = result == MiniGameResult.FAILURE, replays = true,
+        )
         if (lives != null) {
             if (result == MiniGameResult.FAILURE) {
                 Text("−1 life", fontSize = 40.sp, fontWeight = AppFont.heavy, color = color)
@@ -351,7 +394,7 @@ fun Hearts(lives: Int, maxLives: Int, size: androidx.compose.ui.unit.Dp, spacing
             val full = index < lives
             Icon(
                 if (full) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null,
-                tint = if (full) Theme.failure else Theme.mutedInk.copy(alpha = Theme.mutedInk.alpha * 0.5f),
+                tint = if (full) Theme.ink else Theme.mutedInk.copy(alpha = Theme.mutedInk.alpha * 0.5f),
                 modifier = Modifier.size(size),
             )
         }
@@ -371,6 +414,11 @@ fun RunHUD(
     /** Bar is full at this many seconds (in sudden death, the current game's limit). */
     fullScale: Double = 30.0,
     isSuddenDeath: Boolean = false,
+    /**
+     * The game on screen would be given away by a running clock (Inner Clock): the bar and seconds are
+     * swapped for a still "Clock hidden" tag.
+     */
+    clockHidden: Boolean = false,
     lives: Int? = null,
     maxLives: Int = 3,
     onPause: (() -> Unit)? = null,
@@ -392,11 +440,13 @@ fun RunHUD(
     ) {
         if (lives != null) {
             Box(Modifier.weight(1f).height(30.dp), contentAlignment = Alignment.CenterStart) { Hearts(lives, maxLives, 26.dp, 6.dp) }
+        } else if (clockHidden) {
+            HiddenClock(isSuddenDeath, Modifier.weight(1f))
         } else {
             if (isSuddenDeath) {
                 SuddenDeathTag(fraction, Modifier.weight(1f))
             } else {
-                // The logo's bar. When time is short the whole bar turns to the failure colour, track
+                // The brand bar. When time is short the whole bar turns to the failure colour, track
                 // included, since the highlight and failure fills alone are too close to tell apart.
                 Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(50))
                     .background(if (isLow) Theme.failure.copy(alpha = 0.18f) else Theme.surfaceStrong)) {
@@ -433,7 +483,21 @@ fun RunHUD(
     }
 }
 
-/** The label is white over the red fill and red over the empty track, so it reads at any fill. */
+/** Stands in for the bar and seconds while the clock is hidden. Nothing on it moves. */
+@Composable
+private fun HiddenClock(isSuddenDeath: Boolean, modifier: Modifier) {
+    val color = if (isSuddenDeath) Theme.failure else Theme.mutedInk
+    Row(
+        modifier.height(30.dp).background(if (isSuddenDeath) Theme.failure.copy(alpha = 0.18f) else Theme.surfaceStrong, RoundedCornerShape(50)),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (isSuddenDeath) Icons.Filled.Bolt else Icons.Filled.VisibilityOff, null, tint = color, modifier = Modifier.size(18.dp))
+        Text(if (isSuddenDeath) "Sudden death" else "Clock hidden", style = AppFont.headline, fontWeight = AppFont.heavy, color = color, maxLines = 1)
+    }
+}
+
+/** The label is paper over the red fill and red over the empty track, so it reads at any fill. */
 @Composable
 private fun SuddenDeathTag(fraction: Float, modifier: Modifier) {
     val animated by animateFloatAsState(fraction, tween(100), label = "sudden")
@@ -441,7 +505,7 @@ private fun SuddenDeathTag(fraction: Float, modifier: Modifier) {
         val full = maxWidth
         SuddenDeathLabel(Theme.failure)
         Box(Modifier.fillMaxHeight().width(full * animated).clip(RoundedCornerShape(50)).background(Theme.failure)) {
-            Box(Modifier.requiredWidth(full).fillMaxHeight().align(Alignment.CenterStart)) { SuddenDeathLabel(Color.White) }
+            Box(Modifier.requiredWidth(full).fillMaxHeight().align(Alignment.CenterStart)) { SuddenDeathLabel(Theme.background) }
         }
     }
 }

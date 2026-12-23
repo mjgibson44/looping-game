@@ -20,10 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +74,8 @@ private fun SpotDifferenceRings(combo: SpotDifferenceCombo, modifier: Modifier) 
     }
 }
 
+private val TILE_CORNER = 7.dp
+
 @Composable
 fun SpotDifferenceView(ctx: MiniGameContext) {
     val game = rememberModel { SpotDifferenceModel(SpotDifferenceGenerator.make(ctx.difficulty, ctx.makeRNG())) }
@@ -94,15 +93,15 @@ fun SpotDifferenceView(ctx: MiniGameContext) {
 
     MiniGameScaffold("Find the match") {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // The combo to find, on its own flat card.
+            // The combo to find, on the same tile as the grid's combos.
             Box(
                 Modifier
-                    .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius))
-                    .padding(horizontal = 24.dp)
                     .size(80.dp)
+                    .background(Theme.surfaceStrong, RoundedCornerShape(TILE_CORNER))
+                    .padding(80.dp * 0.08f)
                     .semantics { contentDescription = "Target" },
                 contentAlignment = Alignment.Center,
-            ) { SpotDifferenceRings(model.puzzle.target, Modifier.size(64.dp)) }
+            ) { SpotDifferenceRings(model.puzzle.target, Modifier.fillMaxSize()) }
 
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
                 val columns = model.puzzle.columns
@@ -112,18 +111,7 @@ fun SpotDifferenceView(ctx: MiniGameContext) {
                     ((maxWidth - spacing * (columns - 1)) / columns).value,
                     ((maxHeight - spacing * (rows - 1)) / rows).value,
                 ).dp
-                val surface = Theme.surface
                 Column(
-                    Modifier.drawBehind {
-                        // The play area behind the board, spilling a few points into the margins so the cells keep their size.
-                        val spill = 6.dp.toPx()
-                        drawRoundRect(
-                            surface,
-                            Offset(-spill, -spill),
-                            Size(size.width + spill * 2, size.height + spill * 2),
-                            CornerRadius(Theme.cornerRadius.toPx()),
-                        )
-                    },
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
                     for (row in 0 until rows) {
@@ -154,7 +142,7 @@ private fun Cell(game: ModelState<SpotDifferenceModel>, index: Int, size: Dp, on
     Box(
         Modifier
             .size(size)
-            .background(fill, RoundedCornerShape(7.dp))
+            .background(fill, RoundedCornerShape(TILE_CORNER))
             .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(index) }
             .padding(size * 0.08f),
         contentAlignment = Alignment.Center,

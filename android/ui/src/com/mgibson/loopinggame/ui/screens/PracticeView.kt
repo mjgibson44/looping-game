@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Circle
-import com.mgibson.loopinggame.ui.components.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,24 +39,32 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mgibson.loopinggame.core.GameSelector
 import com.mgibson.loopinggame.core.Haptics
+import com.mgibson.loopinggame.core.HighScorePractice
 import com.mgibson.loopinggame.core.MiniGameContext
 import com.mgibson.loopinggame.core.MiniGameID
 import com.mgibson.loopinggame.core.MiniGameInfo
 import com.mgibson.loopinggame.core.MiniGameRegistry
 import com.mgibson.loopinggame.core.MiniGameResult
 import com.mgibson.loopinggame.core.MiniGameRules
+import com.mgibson.loopinggame.core.PracticeBestStore
+import com.mgibson.loopinggame.core.RunConfig
+import com.mgibson.loopinggame.core.RunLevel
 import com.mgibson.loopinggame.core.RunSession
 import com.mgibson.loopinggame.core.SeededRNG
 import com.mgibson.loopinggame.core.Sound
-import com.mgibson.loopinggame.core.Tier
+import com.mgibson.loopinggame.core.roundToIntAway
 import com.mgibson.loopinggame.games.MiniGameView
 import com.mgibson.loopinggame.ui.components.AppFont
+import com.mgibson.loopinggame.ui.components.GameLoopPaused
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.card
 import com.mgibson.loopinggame.ui.components.symbol
 import kotlin.random.Random
 
-/** The rules a mode plays a game with, for trying the Lives and Points versions. */
+/**
+ * The rules a mode plays a game with. Practice always plays the Timed rules; debug builds can open a game
+ * with another set (`-rules`) to try the Lives and Points versions.
+ */
 enum class PracticeRules(val title: String, val rules: MiniGameRules) {
     STANDARD("Timed", MiniGameRules.standard),
     LIVES("Lives", MiniGameRules(bonuses = false)),
@@ -69,34 +76,44 @@ enum class PracticeRules(val title: String, val rules: MiniGameRules) {
     }
 }
 
-private enum class PracticeMode(val title: String) { ONE("One game"), SEVERAL("Several games") }
+private enum class PracticeMode(val title: String) { ONE("One game"), SEVERAL("Several games"), HIGH_SCORE("High score") }
+
+/** Every tier Practice offers: the 6 tiers, then the faster levels 7...12. */
+private val practiceLevels = (1..RunLevel.TOP).map(::RunLevel)
 
 /**
  * Play mini games with no time bank: one game at a chosen tier, or a mix of several games and tiers back
- * to back. Used for learning games, testing and tuning.
+ * to back. Or High score: one game over and over on the Timed clock, a tier harder every 3 wins, with a
+ * best score for each game. Used for learning games, testing and tuning.
  */
 @Composable
 fun PracticeView(
     onExit: () -> Unit,
-    initialTier: Tier = Tier.ONE,
+    initialLevel: RunLevel = RunLevel(1),
     initialGame: MiniGameID? = null,
     initialRules: PracticeRules = PracticeRules.STANDARD,
     initialSeed: Long? = null,
 ) {
     var mode by remember { mutableStateOf(PracticeMode.ONE) }
-    var tier by remember { mutableStateOf(initialTier) }
-    var rules by remember { mutableStateOf(initialRules) }
-    var tiers by remember { mutableStateOf(setOf(initialTier)) }
+    // Past 6 the game keeps its tier 6 settings and runs faster (`RunLevel`).
+    var level by remember { mutableStateOf(initialLevel) }
+    var levels by remember { mutableStateOf(setOf(initialLevel)) }
     var picked by remember { mutableStateOf(setOf<MiniGameID>()) }
     var selected by remember { mutableStateOf(initialGame) }
-    var plan by remember { mutableStateOf<Pair<List<MiniGameID>, List<Tier>>?>(null) }
+    var plan by remember { mutableStateOf<Pair<List<MiniGameID>, List<RunLevel>>?>(null) }
+    var highScoreGame by remember { mutableStateOf<MiniGameID?>(null) }
 
     val current = selected
     val currentPlan = plan
+    val currentHighScore = highScoreGame
     when {
+        currentHighScore != null -> {
+            RunView(remember { RunConfig.highScore(currentHighScore) }, onExit = { highScoreGame = null })
+            return
+        }
         current != null -> {
             BackHandler { selected = null }
-            PracticeGameScreen(MiniGameRegistry.info(current), tier, rules.rules, onClose = { selected = null }, initialSeed = initialSeed)
+            PracticeGameScreen(MiniGameRegistry.info(current), level, initialRules.rules, onClose = { selected = null }, initialSeed = initialSeed)
             return
         }
         currentPlan != null -> {
@@ -107,36 +124,26 @@ fun PracticeView(
     }
     BackHandler(onBack = onExit)
 
-    val canStart = mode == PracticeMode.SEVERAL && picked.isNotEmpty() && tiers.isNotEmpty()
+    val canStart = mode == PracticeMode.SEVERAL && picked.isNotEmpty()
     Column(Modifier.fillMaxSize().background(Theme.background)) {
-        TopBar("Practice", leading = "Done", onLeading = onExit)
+        TopBar("Practice", onClose = onExit)
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Segmented(PracticeMode.entries.map { it.title }, mode.ordinal) { mode = PracticeMode.entries[it] } }
-            if (mode == PracticeMode.ONE) {
-                item { SectionHeader("Rules") }
-                item { Segmented(PracticeRules.entries.map { it.title }, rules.ordinal) { rules = PracticeRules.entries[it] } }
-                item { SectionHeader("Tier") }
-                item { Segmented(Tier.entries.map { "${it.rawValue}" }, tier.ordinal) { tier = Tier.entries[it] } }
-            } else {
-                item { SectionHeader("Tiers") }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (t in Tier.entries) {
-                            val on = t in tiers
-                            Box(
-                                Modifier.weight(1f).heightIn(min = 34.dp)
-                                    .background(if (on) Theme.ink else Theme.surfaceStrong, RoundedCornerShape(50))
-                                    .clickableNoRipple { tiers = if (on) (if (tiers.size > 1) tiers - t else tiers) else tiers + t },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text("${t.rawValue}", style = AppFont.headline, fontWeight = FontWeight.Bold, color = if (on) Theme.background else Theme.ink)
-                            }
-                        }
-                    }
+            when (mode) {
+                PracticeMode.ONE -> {
+                    item { SectionHeader("Tier") }
+                    item { Segmented(practiceLevels.map { "${it.number}" }, practiceLevels.indexOf(level)) { level = practiceLevels[it] } }
                 }
-                item {
-                    Text("Every game is played at the lowest tier, then every game at the next tier, and so on.",
-                        style = AppFont.footnote, color = Theme.mutedInk)
+                PracticeMode.SEVERAL -> {
+                    item { SectionHeader("Tiers") }
+                    item {
+                        // Any number can be on, but not none.
+                        TierToggles(levels) { tapped -> levels = if (tapped !in levels) levels + tapped else if (levels.size > 1) levels - tapped else levels }
+                    }
+                    item { Footer("Every game is played at the lowest tier, then every game at the next tier, and so on.") }
+                }
+                PracticeMode.HIGH_SCORE -> item {
+                    Footer("Play one game over and over on the clock. Every ${HighScorePractice.WINS_PER_TIER} wins it gets a tier harder.")
                 }
             }
             item {
@@ -159,8 +166,11 @@ fun PracticeView(
                 val isPicked = game.id in picked
                 Row(
                     Modifier.fillMaxWidth().card().clickableNoRipple {
-                        if (mode == PracticeMode.ONE) selected = game.id
-                        else picked = if (isPicked) picked - game.id else picked + game.id
+                        when (mode) {
+                            PracticeMode.ONE -> selected = game.id
+                            PracticeMode.HIGH_SCORE -> highScoreGame = game.id
+                            PracticeMode.SEVERAL -> picked = if (isPicked) picked - game.id else picked + game.id
+                        }
                     }.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -172,17 +182,21 @@ fun PracticeView(
                     Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                         Icon(game.id.symbol, null, tint = Theme.ink, modifier = Modifier.size(20.dp))
                     }
-                    Text(game.title, style = AppFont.body, color = Theme.ink)
+                    Text(game.title, style = AppFont.body, color = Theme.ink, modifier = Modifier.weight(1f))
+                    if (mode == PracticeMode.HIGH_SCORE) {
+                        val best = PracticeBestStore.best(game.id)
+                        Text(if (best > 0) "$best" else "–", style = AppFont.headline, fontWeight = AppFont.heavy, color = if (best > 0) Theme.ink else Theme.mutedInk)
+                    }
                 }
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
         if (canStart) {
-            Box(Modifier.fillMaxWidth().background(Theme.surface).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Box(Modifier.fillMaxWidth().background(Theme.background).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Theme.ink, RoundedCornerShape(Theme.cornerRadius))
                         .clickableNoRipple {
-                            plan = MiniGameRegistry.all.map { it.id }.filter { it in picked } to Tier.entries.filter { it in tiers }
+                            plan = MiniGameRegistry.all.map { it.id }.filter { it in picked } to practiceLevels.filter { it in levels }
                         },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -197,6 +211,33 @@ fun PracticeView(
 @Composable
 private fun SectionHeader(title: String) {
     Text(title.uppercase(), style = AppFont.footnote, color = Theme.mutedInk, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun Footer(text: String) {
+    Text(text, style = AppFont.footnote, color = Theme.mutedInk)
+}
+
+/** One capsule per tier, in two rows. */
+@Composable
+private fun TierToggles(on: Set<RunLevel>, onTap: (RunLevel) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in practiceLevels.chunked(6)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (level in row) {
+                    val isOn = level in on
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 34.dp)
+                            .background(if (isOn) Theme.ink else Theme.surfaceStrong, RoundedCornerShape(50))
+                            .clickableNoRipple { onTap(level) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("${level.number}", style = AppFont.headline, fontWeight = FontWeight.Bold, color = if (isOn) Theme.background else Theme.ink)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** A segmented control: one capsule per option, the selected one highlighted. */
@@ -218,11 +259,11 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** A navigation bar: a text button on the left and a centred title (and caption). */
+/** A navigation bar: a close button on the left and a centred title (and caption). */
 @Composable
-fun TopBar(title: String, caption: String? = null, leading: String, onLeading: () -> Unit, trailing: @Composable () -> Unit = {}) {
+fun TopBar(title: String, caption: String? = null, onClose: () -> Unit, trailing: @Composable () -> Unit = {}) {
     Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp)) {
-        Text(leading, style = AppFont.body, color = Theme.ink, modifier = Modifier.align(Alignment.CenterStart).clickableNoRipple(onLeading))
+        CloseButton(Modifier.align(Alignment.CenterStart), onClose)
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, style = AppFont.headline, color = Theme.ink)
             if (caption != null) Text(caption, style = AppFont.caption, color = Theme.mutedInk)
@@ -236,7 +277,7 @@ fun TopBar(title: String, caption: String? = null, leading: String, onLeading: (
  * next tier, and so on. After the highest tier it starts over at the lowest.
  */
 @Composable
-private fun PracticeSessionScreen(games: List<MiniGameID>, tiers: List<Tier>, onClose: () -> Unit) {
+private fun PracticeSessionScreen(games: List<MiniGameID>, levels: List<RunLevel>, onClose: () -> Unit) {
     val rng = remember { SeededRNG(Random.nextLong()) }
     val selector = remember { GameSelector(games) }
     var game by remember { mutableStateOf(selector.next(rng)) }
@@ -245,11 +286,11 @@ private fun PracticeSessionScreen(games: List<MiniGameID>, tiers: List<Tier>, on
     var round by remember { mutableIntStateOf(0) }
     var played by remember { mutableIntStateOf(0) }
     var wins by remember { mutableIntStateOf(0) }
-    val tier = tiers[tierIndex]
+    val level = levels[tierIndex]
     key(round) {
         PracticeGameScreen(
-            MiniGameRegistry.info(game), tier, MiniGameRules.standard, onClose = onClose,
-            caption = if (played == 0) "Tier ${tier.rawValue}" else "Tier ${tier.rawValue} · $wins of $played won",
+            MiniGameRegistry.info(game), level, MiniGameRules.standard, onClose = onClose,
+            caption = if (played == 0) "Tier ${level.number}" else "Tier ${level.number} · $wins of $played won",
             nextTitle = "Next game",
             onResult = { result ->
                 played += 1
@@ -258,7 +299,7 @@ private fun PracticeSessionScreen(games: List<MiniGameID>, tiers: List<Tier>, on
             onNext = {
                 // The selector starts a fresh cycle once every game has been played, which is when the tier steps up.
                 if (playedAtTier >= games.size) {
-                    tierIndex = (tierIndex + 1) % tiers.size
+                    tierIndex = (tierIndex + 1) % levels.size
                     playedAtTier = 0
                 }
                 game = selector.next(rng)
@@ -272,7 +313,8 @@ private fun PracticeSessionScreen(games: List<MiniGameID>, tiers: List<Tier>, on
 @Composable
 fun PracticeGameScreen(
     game: MiniGameInfo,
-    tier: Tier,
+    /** Past tier 6 the game keeps its tier 6 settings and runs faster. */
+    level: RunLevel,
     rules: MiniGameRules,
     onClose: () -> Unit,
     /** Shown under the title; defaults to the tier. */
@@ -300,12 +342,12 @@ fun PracticeGameScreen(
     }
 
     val captionText = caption ?: if (rules.scored && quality != null) {
-        "Tier ${tier.rawValue} · Quality ${(quality!! * 100).toInt()}%"
+        "Tier ${level.number} · Quality ${(quality!! * 100).roundToIntAway()}%"
     } else {
-        "Tier ${tier.rawValue}"
+        "Tier ${level.number}"
     }
     Column(Modifier.fillMaxSize().background(Theme.background)) {
-        TopBar(game.title, captionText, leading = "Close", onLeading = onClose) {
+        TopBar(game.title, captionText, onClose) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (bonuses > 0) Text("+%.0fs".format(bonuses), style = AppFont.headline, color = Theme.success)
                 if (penalties > 0) Text("−%.0fs".format(penalties), style = AppFont.headline, color = Theme.failure)
@@ -317,8 +359,8 @@ fun PracticeGameScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
                     ResultCard(
                         finished,
-                        if (finished == MiniGameResult.SUCCESS) tier.reward(game.reward) else -tier.failurePenalty,
-                        RunSession.RoundSummary(gameBonus = if (finished == MiniGameResult.SUCCESS) bonuses else 0.0),
+                        if (finished == MiniGameResult.SUCCESS) level.reward(game.reward) else -level.failurePenalty,
+                        summary = RunSession.RoundSummary(gameBonus = if (finished == MiniGameResult.SUCCESS) bonuses else 0.0),
                     )
                     Text("Seed ${java.lang.Long.toHexString(seed)}", style = AppFont.caption, fontFamily = FontFamily.Monospace, color = Theme.mutedInk)
                     Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -333,7 +375,7 @@ fun PracticeGameScreen(
                     val thisAttempt = attempt
                     val ctx = remember {
                         MiniGameContext(
-                            difficulty = tier.difficulty,
+                            difficulty = level.tier.difficulty,
                             seed = seed,
                             finish = { outcome ->
                                 if (attempt == thisAttempt && result == null) {
@@ -358,7 +400,7 @@ fun PracticeGameScreen(
                             score = { q -> if (attempt == thisAttempt) quality = q },
                         )
                     }
-                    MiniGameView(game.id, ctx)
+                    GameLoopPaused(paused = false, speed = level.speed) { MiniGameView(game.id, ctx) }
                 }
             }
         }

@@ -3,13 +3,13 @@ package com.mgibson.loopinggame.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,8 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WatchLater
-import com.mgibson.loopinggame.ui.components.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,25 +29,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mgibson.loopinggame.core.DailyChallenge
+import com.mgibson.loopinggame.core.DailyStore
 import com.mgibson.loopinggame.core.GameStats
 import com.mgibson.loopinggame.core.HighScoreStore
+import com.mgibson.loopinggame.core.MiniGameID
+import com.mgibson.loopinggame.core.MiniGameRegistry
+import com.mgibson.loopinggame.core.PracticeBestStore
 import com.mgibson.loopinggame.core.RunHistory
 import com.mgibson.loopinggame.core.RunMode
 import com.mgibson.loopinggame.core.RunStyle
-import com.mgibson.loopinggame.core.Tier
 import com.mgibson.loopinggame.ui.components.AppFont
+import com.mgibson.loopinggame.ui.components.Divider
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.card
 import kotlin.math.ceil
@@ -61,6 +66,10 @@ fun GameOverView(
     score: Int,
     isNewBest: Boolean,
     history: RunHistory,
+    /** The daily challenge the run was a try at, if it was one. */
+    daily: DailyChallenge? = null,
+    /** The game of a High score practice, if it was one. */
+    highScoreGame: MiniGameID? = null,
     onPlayAgain: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -69,28 +78,46 @@ fun GameOverView(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            Header(mode, score, isNewBest, history)
+            Header(mode, score, isNewBest, history, daily, highScoreGame)
             if (mode.style == RunStyle.TIMED) TimeBankChart(history)
-            for (tier in history.tiersPlayed) TierRounds(tier, history.rounds.filter { it.tier == tier })
+            for (level in history.levelsPlayed) TierRounds(level, history.rounds.filter { it.level == level })
         }
         Row(
-            Modifier.fillMaxWidth().background(Theme.surface).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().background(Theme.background).padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            BarButton("Home", prominent = false, modifier = Modifier.weight(1f), onClick = onExit)
-            BarButton("Play again", prominent = true, modifier = Modifier.weight(1f), onClick = onPlayAgain)
+            BarButton(if (highScoreGame == null) "Home" else "Practice", prominent = false, modifier = Modifier.weight(1f).height(56.dp), onClick = onExit)
+            if (daily == null) {
+                BarButton("Play again", prominent = true, modifier = Modifier.weight(1f).height(56.dp), onClick = onPlayAgain)
+            } else {
+                // One try a day, so no Play again.
+                LocalShare.current?.let { share ->
+                    BarButton("Share", prominent = false, icon = Icons.Filled.Share, modifier = Modifier.weight(1f).height(56.dp)) {
+                        share("Two Thumbs Up ${daily.title}: $score")
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun Header(mode: RunMode, score: Int, isNewBest: Boolean, history: RunHistory) {
+private fun Header(
+    mode: RunMode, score: Int, isNewBest: Boolean, history: RunHistory, daily: DailyChallenge?, highScoreGame: MiniGameID?,
+) {
+    val subtitle = daily?.title ?: highScoreGame?.let { "High score · ${MiniGameRegistry.info(it).title}" } ?: mode.title
+    val best = when {
+        highScoreGame != null -> PracticeBestStore.best(highScoreGame)
+        // The best of every day's try at this daily.
+        daily != null -> DailyStore.allTimeBest(daily.kind)
+        else -> HighScoreStore.best(mode)
+    }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(if (mode.style == RunStyle.TIMED) "Time's up" else "Out of lives", style = AppFont.title, fontWeight = AppFont.heavy, color = Theme.ink)
-        Text(mode.title, style = AppFont.subheadline, fontWeight = FontWeight.SemiBold, color = Theme.mutedInk)
+        Text(subtitle, style = AppFont.subheadline, fontWeight = FontWeight.SemiBold, color = Theme.mutedInk)
         Text("$score", fontSize = 96.sp, fontWeight = AppFont.heavy, color = if (isNewBest) Theme.highlight else Theme.ink)
         Text(
-            if (isNewBest) "New best!" else "Best: ${HighScoreStore.best(mode)}",
+            if (isNewBest) "New best!" else "Best: $best",
             style = AppFont.title3, fontWeight = FontWeight.SemiBold, color = if (isNewBest) Theme.highlight else Theme.mutedInk,
         )
         val games = history.rounds.size
@@ -153,10 +180,10 @@ private fun TimeBankChart(history: RunHistory) {
                 label(measurer, "Sudden death", Offset(x(start) + 4f, top + 2f),
                     androidx.compose.ui.text.TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = failure))
             }
-            for (start in history.tierStarts) {
+            for (start in history.levelStarts) {
                 drawLine(warning.copy(alpha = 0.7f), Offset(x(start.playTime), top), Offset(x(start.playTime), top + plotH),
                     1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
-                label(measurer, "T${start.tier.rawValue}", Offset(x(start.playTime) + 2f, 0f),
+                label(measurer, "T${start.level}", Offset(x(start.playTime) + 2f, 0f),
                     androidx.compose.ui.text.TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = warning))
             }
             // Score labels along the bottom.
@@ -169,7 +196,7 @@ private fun TimeBankChart(history: RunHistory) {
             history.bankSamples.forEachIndexed { index, sample ->
                 if (index == 0) path.moveTo(x(sample.playTime), y(sample.bank)) else path.lineTo(x(sample.playTime), y(sample.bank))
             }
-            drawPath(path, accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }
@@ -182,10 +209,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.label(
 
 /** The games played at one tier, in order. */
 @Composable
-private fun TierRounds(tier: Tier, rounds: List<RunHistory.Round>) {
+private fun TierRounds(/** The tier's number, or past tier 6 the level's (`RunLevel`). */ level: Int, rounds: List<RunHistory.Round>) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Tier ${tier.rawValue}", style = AppFont.headline, color = Theme.ink)
+            Text("Tier $level", style = AppFont.headline, color = Theme.ink)
             Spacer(Modifier.weight(1f))
             Text("${rounds.count { it.outcome == GameStats.Outcome.WIN }} of ${rounds.size} won", style = AppFont.subheadline, color = Theme.mutedInk)
         }
@@ -213,18 +240,21 @@ private fun RoundRow(round: RunHistory.Round) {
     }
 }
 
-/** A wide button for the bottom bar of a screen. */
+/** A menu button: ink for the main action on a screen, a flat card for any other. Set its width with `modifier`. */
 @Composable
-fun BarButton(title: String, prominent: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
+fun BarButton(title: String, prominent: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+    val color = if (prominent) Theme.background else Theme.ink
+    Row(
         modifier
-            .height(50.dp)
+            .heightIn(min = 48.dp)
             .background(if (prominent) Theme.ink else Theme.surface, RoundedCornerShape(Theme.cornerRadius))
-            .clickableNoRipple(onClick),
-        contentAlignment = Alignment.Center,
+            .clickableNoRipple(onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        Text(title, style = AppFont.headline, fontWeight = AppFont.heavy,
-            color = if (prominent) Theme.background else Theme.ink)
+        if (icon != null) Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
+        Text(title, style = AppFont.headline, fontWeight = AppFont.heavy, color = color)
     }
 }
 

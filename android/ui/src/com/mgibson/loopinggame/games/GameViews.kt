@@ -1,6 +1,8 @@
 package com.mgibson.loopinggame.games
 
 import androidx.compose.runtime.Composable
+import com.mgibson.loopinggame.core.MiniGameContext
+import com.mgibson.loopinggame.core.MiniGameID
 import com.mgibson.loopinggame.games.baseball.BaseballView
 import com.mgibson.loopinggame.games.beattap.BeatTapView
 import com.mgibson.loopinggame.games.bricks.BricksView
@@ -8,6 +10,7 @@ import com.mgibson.loopinggame.games.cubecount.CubeCountView
 import com.mgibson.loopinggame.games.deer.DeerView
 import com.mgibson.loopinggame.games.echo.EchoView
 import com.mgibson.loopinggame.games.flashcount.FlashCountView
+import com.mgibson.loopinggame.games.flurry.FlurryView
 import com.mgibson.loopinggame.games.flutter.FlutterView
 import com.mgibson.loopinggame.games.gridmath.GridMathView
 import com.mgibson.loopinggame.games.gridmemory.GridMemoryView
@@ -15,6 +18,7 @@ import com.mgibson.loopinggame.games.icecoldbeer.IceColdBeerView
 import com.mgibson.loopinggame.games.innerclock.InnerClockView
 import com.mgibson.loopinggame.games.islandgolf.IslandGolfView
 import com.mgibson.loopinggame.games.jumper.JumperView
+import com.mgibson.loopinggame.games.keepcount.KeepCountView
 import com.mgibson.loopinggame.games.ledges.LedgesView
 import com.mgibson.loopinggame.games.memorysequence.MemorySequenceView
 import com.mgibson.loopinggame.games.numberorder.NumberOrderView
@@ -30,8 +34,6 @@ import com.mgibson.loopinggame.games.stacker.StackerView
 import com.mgibson.loopinggame.games.targetpractice.TargetPracticeView
 import com.mgibson.loopinggame.games.tetrisplacement.TetrisPlacementView
 import com.mgibson.loopinggame.games.unscramble.UnscrambleView
-import com.mgibson.loopinggame.core.MiniGameContext
-import com.mgibson.loopinggame.core.MiniGameID
 
 /** The view for each game (Swift's `MiniGameDescriptor.makeView`). */
 @Composable
@@ -66,5 +68,7 @@ fun MiniGameView(id: MiniGameID, ctx: MiniGameContext) {
         MiniGameID.LEDGES -> LedgesView(ctx)
         MiniGameID.DEER -> DeerView(ctx)
         MiniGameID.INNER_CLOCK -> InnerClockView(ctx)
+        MiniGameID.FLURRY -> FlurryView(ctx)
+        MiniGameID.KEEP_COUNT -> KeepCountView(ctx)
     }
 }

@@ -102,8 +102,7 @@ fun TargetPracticeView(ctx: MiniGameContext) {
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio((TargetPracticeTuning.FIELD_WIDTH / TargetPracticeTuning.FIELD_HEIGHT).toFloat())
-                    .clip(RoundedCornerShape(Theme.cornerRadius))
-                    .background(Theme.surface),
+                    .clip(RoundedCornerShape(Theme.cornerRadius)),
             ) { drawField(game.model, scored) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ShotsRemaining(model.puzzle.shots, model.shotsRemaining)
@@ -145,10 +144,6 @@ private fun DrawScope.drawField(model: TargetPracticeModel, scored: Boolean) {
     val height = size.height
     fun screen(p: Vec2) = Offset((p.x * s).toFloat(), height - (p.y * s).toFloat())
     fun screen(x: Double, y: Double) = screen(Vec2(x, y))
-
-    // Ground.
-    val groundDepth = 0.16f * s
-    drawRect(Theme.surfaceStrong, Offset(0f, height - groundDepth), Size(size.width, groundDepth))
 
     // Target on a post: a tall board with the bullseye strip across its middle.
     val puzzle = model.puzzle

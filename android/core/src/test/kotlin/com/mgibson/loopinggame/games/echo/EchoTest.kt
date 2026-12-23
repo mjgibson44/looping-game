@@ -68,12 +68,10 @@ class EchoTest {
         assertEquals((0 until 4).toSet(), seen)
     }
 
-    @Test fun padsHaveDistinctNotesAndColours() {
+    @Test fun padsHaveDistinctNotes() {
         assertEquals(EchoPuzzle.PAD_COUNT, EchoPuzzle.padNotes.size)
         assertEquals(EchoPuzzle.PAD_COUNT, EchoPuzzle.padNotes.toSet().size)
         assertTrue(EchoPuzzle.padNotes.all { it < Sound.noteCount })
-        assertEquals(EchoPuzzle.PAD_COUNT, EchoPalette.colors.size)
-        assertEquals(EchoPuzzle.PAD_COUNT, EchoPalette.colors.toSet().size)
     }
 
     /** The reward covers the playback, a second to start, ~0.6s per tap and the win pause, at every tier. */

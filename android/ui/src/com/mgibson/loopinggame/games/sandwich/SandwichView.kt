@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -49,12 +48,12 @@ import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.ModelState
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 fun SandwichView(ctx: MiniGameContext) {
-    val game = rememberModel { SandwichModel(SandwichGenerator.make(ctx.difficulty, ctx.makeRNG())) }
+    val game = rememberModel { SandwichModel(SandwichGenerator.make(ctx.difficulty, ctx.makeRNG()), ctx.rules.untimedStudy) }
     val reported = remember { mutableStateOf(false) }
     val model = game.model
     val isStudying = model.phase == SandwichModel.Phase.STUDYING
@@ -74,10 +73,9 @@ fun SandwichView(ctx: MiniGameContext) {
             Canvas(
                 Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius)),
+                    .weight(1f),
             ) { drawStack(game.model) }
-            StudyControls(isStudying, model.studyRemainingFraction.toFloat()) {
+            StudyControls(isStudying, showsBar = !ctx.rules.untimedStudy, model.studyRemainingFraction.toFloat()) {
                 Haptics.tap()
                 game.update { startEarly() }
             }
@@ -123,9 +121,10 @@ private fun DrawScope.drawStack(model: SandwichModel) {
 }
 
 @Composable
-private fun StudyControls(isStudying: Boolean, remaining: Float, onStart: () -> Unit) {
+private fun StudyControls(isStudying: Boolean, showsBar: Boolean, remaining: Float, onStart: () -> Unit) {
     Column(Modifier.alpha(if (isStudying) 1f else 0f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(4.dp).background(Theme.surfaceStrong, RoundedCornerShape(50))) {
+        // With no time limit there's nothing to count down, but the bar keeps its space.
+        BoxWithConstraints(Modifier.fillMaxWidth().height(4.dp).alpha(if (showsBar) 1f else 0f).background(Theme.surfaceStrong, RoundedCornerShape(50))) {
             Box(Modifier.fillMaxHeight().width(maxWidth * remaining).background(Theme.accent, RoundedCornerShape(50)))
         }
         // iOS's bordered button: an accent label on a light accent tint.

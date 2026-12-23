@@ -25,15 +25,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotateRad
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.rotateRad
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -45,18 +46,22 @@ import com.mgibson.loopinggame.core.MiniGameContext
 import com.mgibson.loopinggame.core.MiniGameResult
 import com.mgibson.loopinggame.core.Sound
 import com.mgibson.loopinggame.ui.components.AppFont
+import com.mgibson.loopinggame.ui.components.BrandShapes
+import com.mgibson.loopinggame.ui.components.EDGE_TO_EDGE_EXTRA
 import com.mgibson.loopinggame.ui.components.GameLoop
 import com.mgibson.loopinggame.ui.components.MIN_HEIGHT
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.PressButton
 import com.mgibson.loopinggame.ui.components.Theme
+import com.mgibson.loopinggame.ui.components.drawSparks
+import com.mgibson.loopinggame.ui.components.miniGameEdgeToEdge
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.atan2
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 fun FlutterView(ctx: MiniGameContext) {
@@ -99,7 +104,7 @@ fun FlutterView(ctx: MiniGameContext) {
             val aspect = (FlutterTuning.VIEW_WIDTH / (FlutterTuning.VIEW_HEIGHT + FlutterTuning.GROUND_DEPTH)).toFloat()
             // The board takes what it needs first; the button fills the rest.
             val boardHeight = floor(min(
-                (maxWidth / aspect).value,
+                ((maxWidth + EDGE_TO_EDGE_EXTRA) / aspect).value,
                 (maxHeight - PIPS_HEIGHT - spacing * 2 - MIN_HEIGHT).value,
             )).dp
             Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
@@ -109,11 +114,12 @@ fun FlutterView(ctx: MiniGameContext) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     GatePips(model.puzzle.gates.size, model.passedGates, model.outcome)
+                    // Out to the screen's sides.
                     Canvas(
                         Modifier
+                            .miniGameEdgeToEdge()
                             .size(boardHeight * aspect, boardHeight)
-                            .clip(RoundedCornerShape(Theme.cornerRadius))
-                            .background(Theme.surface)
+                            .clipToBounds()
                             // Tapping the board flaps too, on touch-down (one flap per touch).
                             .pointerInput(Unit) {
                                 awaitEachGesture {
@@ -141,7 +147,7 @@ fun FlutterView(ctx: MiniGameContext) {
 
 private val PIPS_HEIGHT = 16.dp
 
-/** One pip per gate: green once passed, red where the bird crashed. */
+/** One pip per gate: ink once passed, red where the bird crashed. */
 @Composable
 private fun GatePips(count: Int, passed: Int, outcome: FlutterModel.Outcome) {
     Row(Modifier.height(PIPS_HEIGHT), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -195,8 +201,7 @@ private fun DrawScope.drawBoard(model: FlutterModel, scored: Boolean, measurer: 
         }
     }
 
-    // Ground below the floor.
-    drawRect(Theme.surfaceStrong, Offset(0f, floorY), Size(size.width, size.height - floorY))
+    // No ground drawn: the floor pipes stand on the paper.
 
     // The bonus diamond, tucked against a pipe's lip.
     val bonus = model.puzzle.bonusPosition(time)
@@ -213,7 +218,7 @@ private fun DrawScope.drawBoard(model: FlutterModel, scored: Boolean, measurer: 
         drawPath(diamond, Theme.warning)
         val layout = measurer.measure(
             "+${t.BONUS_SECONDS}",
-            TextStyle(fontSize = (r * 0.8f).toSp(), fontWeight = AppFont.heavy, color = Color.White),
+            TextStyle(fontSize = (r * 0.8f).toSp(), fontWeight = AppFont.heavy, color = Theme.background),
         )
         drawText(layout, topLeft = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f))
     }
@@ -221,21 +226,25 @@ private fun DrawScope.drawBoard(model: FlutterModel, scored: Boolean, measurer: 
     drawBird(model, screen(t.BIRD_X, model.y), s)
 }
 
-/** The bird: a round body with a beak, tilted with its climb or dive. */
+/**
+ * The bird: the logo's thumbs-up hand and cuff, in the logo's colours, tilted with its climb or dive. When
+ * it crashes the logo's sparks fly off the thumb.
+ */
 private fun DrawScope.drawBird(model: FlutterModel, c: Offset, s: Float) {
-    val color = if (model.outcome == FlutterModel.Outcome.LOST) Theme.failure else Theme.accent
     val tilt = atan2(model.vy, model.puzzle.speed * 2)
-    translate(c.x, c.y) {
-        rotateRad((-min(max(tilt, -0.7), 0.5)).toFloat(), pivot = Offset.Zero) {
-            val r = FlutterTuning.BIRD_RADIUS.toFloat() * s
-            val beak = Path().apply {
-                moveTo(r * 0.5f, -r * 0.5f)
-                lineTo(r * 1.7f, 0f)
-                lineTo(r * 0.5f, r * 0.5f)
-                close()
-            }
-            drawPath(beak, Theme.ink)
-            drawCircle(color, r, Offset.Zero)
-        }
+    val r = FlutterTuning.BIRD_RADIUS.toFloat() * s
+    // The logo about as tall as the bird's circle is wide, a little taller, centred on the bird.
+    val bounds = BrandShapes.bounds
+    val scale = r * 2.3f / bounds.height
+    withTransform({
+        translate(c.x, c.y)
+        // Half the full tilt, so the thumb still reads as a thumbs up in a dive.
+        rotateRad((-min(max(tilt, -0.7), 0.5) * 0.5).toFloat(), Offset.Zero)
+        scale(scale, scale, Offset.Zero)
+        translate(-bounds.center.x, -bounds.center.y)
+    }) {
+        drawPath(BrandShapes.hand, BrandShapes.handColor)
+        drawPath(BrandShapes.cuff, BrandShapes.cuffColor)
+        if (model.outcome == FlutterModel.Outcome.LOST) drawSparks(1f)
     }
 }

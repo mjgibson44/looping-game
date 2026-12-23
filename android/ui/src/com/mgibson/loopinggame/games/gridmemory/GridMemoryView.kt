@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -36,11 +38,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.mgibson.loopinggame.core.Haptics
 import com.mgibson.loopinggame.core.MiniGameContext
 import com.mgibson.loopinggame.core.MiniGameResult
@@ -56,14 +61,14 @@ import com.mgibson.loopinggame.ui.components.ModelState
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 fun GridMemoryView(ctx: MiniGameContext) {
-    val game = rememberModel { GridMemoryModel(GridMemoryGenerator.make(ctx.difficulty, ctx.makeRNG())) }
+    val game = rememberModel { GridMemoryModel(GridMemoryGenerator.make(ctx.difficulty, ctx.makeRNG()), ctx.rules.untimedStudy) }
     val reported = remember { mutableStateOf(false) }
     val model = game.model
     val isStudying = model.phase == Phase.STUDYING
@@ -85,34 +90,49 @@ fun GridMemoryView(ctx: MiniGameContext) {
         ctx.finish(if (outcome == Outcome.WON) MiniGameResult.SUCCESS else MiniGameResult.FAILURE)
     }
 
-    val headline = if (isStudying) "Memorize the orange squares" else "Tap the orange squares"
+    // Shows the tile to look for, drawn in its orange ("Memorize the ■").
+    val headline = buildAnnotatedString {
+        append(if (isStudying) "Memorize the " else "Tap the ")
+        appendInlineContent("tile", "orange squares")
+    }
+    val tile = InlineTextContent(Placeholder(0.9.em, 0.9.em, PlaceholderVerticalAlign.TextCenter)) {
+        Box(Modifier.fillMaxSize().padding(1.dp).background(Theme.accent, RoundedCornerShape(4.dp)))
+    }
 
-    MiniGameScaffold(headline) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                // The study bar sits on top of the board, and the headline right above both.
-                val barGap = 16.dp
-                val side = max(0f, min(maxWidth.value, (maxHeight - 6.dp - barGap).value)).dp
-                Column(verticalArrangement = Arrangement.spacedBy(barGap), horizontalAlignment = Alignment.CenterHorizontally) {
-                    StudyBar(model.studyRemainingFraction, isStudying, Modifier.width(side).miniGamePlayArea())
-                    Board(game, side) { index ->
-                        when (game.update { tap(index) }) {
-                            TapResult.FOUND -> Sound.play(Sound.Effect.POP)
-                            else -> Unit // a wrong tap thuds when the outcome is reported
-                        }
+    MiniGameScaffold(headline, mapOf("tile" to tile)) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // The study bar sits on top of the board, and the headline right above both. The bar, the
+            // tiles and the button below all line up along the same sides.
+            val gap = 16.dp
+            val side = max(0f, min(maxWidth.value, (maxHeight - 6.dp - CONTROLS_HEIGHT - gap * 2).value)).dp
+            // Read here, not captured from outside: the model is the same object every frame.
+            val current = game.model
+            val studying = current.phase == Phase.STUDYING
+            Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
+                // With no time limit there's nothing to count down, but the bar keeps its space.
+                StudyBar(
+                    current.studyRemainingFraction, studying && !ctx.rules.untimedStudy,
+                    Modifier.width(side).miniGamePlayArea(),
+                )
+                Board(game, side) { index ->
+                    when (game.update { tap(index) }) {
+                        TapResult.FOUND -> Sound.play(Sound.Effect.POP)
+                        else -> Unit // a wrong tap thuds when the outcome is reported
                     }
                 }
-            }
-            Box(contentAlignment = Alignment.Center) {
-                ProgressPips(model.found.size, model.puzzle.lit.size, visible = !isStudying)
-                StartButton(visible = isStudying, enabled = model.isPatternVisible) {
-                    Haptics.tap()
-                    game.update { startEarly() }
+                Box(Modifier.width(side).height(CONTROLS_HEIGHT), contentAlignment = Alignment.Center) {
+                    ProgressPips(current.found.size, current.puzzle.lit.size, visible = !studying)
+                    StartButton(visible = studying, enabled = current.isPatternVisible) {
+                        Haptics.tap()
+                        game.update { startEarly() }
+                    }
                 }
             }
         }
     }
 }
+
+private val CONTROLS_HEIGHT = 40.dp
 
 /** Gap between tiles, as a fraction of the board side. */
 private fun spacingFraction(size: Int): Float = if (size <= 4) 0.028f else 0.024f
@@ -122,7 +142,8 @@ private fun Board(game: ModelState<GridMemoryModel>, side: Dp, onTap: (Int) -> U
     // Read through the holder so the board redraws on every change (the model is the same instance).
     val model = game.model
     val size = model.puzzle.size
-    val padding = side * 0.035f
+    // No margin round the tiles, so they line up with the bar and the button.
+    val padding = 0.dp
     val inner = side - padding * 2
     val spacing = inner * spacingFraction(size)
     val tile = (inner - spacing * (size - 1)) / size
@@ -136,7 +157,6 @@ private fun Board(game: ModelState<GridMemoryModel>, side: Dp, onTap: (Int) -> U
     Column(
         Modifier
             .size(side)
-            .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius))
             // Raw touches, so a tile reacts the moment a finger lands.
             .pointerInput(size) {
                 awaitEachGesture {
@@ -195,7 +215,7 @@ private fun Tile(state: TileState, celebrating: Boolean, side: Dp) {
             TileState.WRONG -> Icons.Filled.Close
             else -> null
         }
-        if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(side * 0.5f))
+        if (icon != null) Icon(icon, null, tint = Theme.background, modifier = Modifier.size(side * 0.5f))
     }
 }
 

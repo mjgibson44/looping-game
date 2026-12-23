@@ -28,11 +28,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -46,9 +45,9 @@ import com.mgibson.loopinggame.ui.components.ModelState
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 fun GridMathView(ctx: MiniGameContext) {
@@ -91,14 +90,13 @@ fun GridMathView(ctx: MiniGameContext) {
     }
 }
 
-/** The target number on a flat panel. */
+/** The target number. */
 @Composable
 private fun TargetBadge(target: Int) {
     Row(
         Modifier
             .height(84.dp)
             .widthIn(min = 170.dp)
-            .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius))
             .padding(horizontal = 28.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
@@ -175,7 +173,7 @@ private fun Tile(text: String, isSelected: Boolean, isWrong: Boolean, size: Dp, 
         Text(
             text,
             style = TextStyle(fontSize = (size.value * 0.34f).sp, fontWeight = FontWeight.Bold),
-            color = if (isSelected || isWrong) Color.White else Theme.ink,
+            color = if (isSelected || isWrong) Theme.background else Theme.ink,
             maxLines = 1,
         )
     }
