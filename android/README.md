@@ -31,6 +31,8 @@ Open this folder (`android/`) in Android Studio, or from the command line with t
 ```sh
 ./gradlew :app:assembleDebug      # build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:installDebug       # install on a connected device or emulator
+./gradlew :app:installPreview     # the shrunk release code, for judging how it plays (debug builds are slow)
+./gradlew :app:testDebugUnitTest  # starts the real app on the JVM and opens every game (Robolectric)
 ./gradlew :app:bundleRelease      # for Google Play (see PLAY_STORE.md)
 ./gradlew :core:test              # unit tests, and the check against the iOS rules (no SDK needed)
 ```

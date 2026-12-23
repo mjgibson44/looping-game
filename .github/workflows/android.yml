@@ -65,10 +65,10 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-      # The release build is unsigned here: it's only to check that it still builds when shrunk.
-      - run: ./gradlew :desktop:compileKotlin :app:lintDebug :app:assembleDebug :app:assembleRelease
+      # The preview build is the shrunk release code, signed with a debug key, to try on a phone.
+      - run: ./gradlew :desktop:compileKotlin :app:lintDebug :app:testDebugUnitTest :app:assemblePreview
         working-directory: android
       - uses: actions/upload-artifact@v4
         with:
-          name: two-thumbs-up-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: two-thumbs-up-preview-apk
+          path: android/app/build/outputs/apk/preview/app-preview.apk

@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -85,8 +86,8 @@ fun MiniGameScaffold(
             .onGloballyPositioned { tracker.scaffold = it },
     ) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            // Reserves the headline's space at the top; the visible copy is drawn on top.
-            Headline(headline, inlineContent, Modifier.alpha(0f).onSizeChanged { headlineHeight = it.height })
+            // Reserves the headline's space at the top; the visible copy is drawn on top. Hidden from TalkBack.
+            Headline(headline, inlineContent, Modifier.alpha(0f).clearAndSetSemantics {}.onSizeChanged { headlineHeight = it.height })
             CompositionLocalProvider(LocalPlayAreaTracker provides tracker) {
                 Box(Modifier.fillMaxWidth().weight(1f), content = content)
             }

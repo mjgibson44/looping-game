@@ -75,7 +75,7 @@ If you change duel or party rules on iOS, there's nothing to port. The "Points" 
 |---|---|---|
 | Steps | `docs/TESTFLIGHT.md`, `RELEASE_TODO.md` | `android/PLAY_STORE.md` |
 | Build number | TestFlight build | `versionCode`. The two are unrelated |
-| Debug build | Replaces the store app | Installs beside it as "Thumbs Debug" |
+| Test builds | Replace the store app | Install beside it: "Thumbs Debug", and "Thumbs Preview" at full speed |
 | Debug options | Launch arguments | The same ones, in an `args` extra. No `-autoplay`, `-duelBot` or `-partyBots` |
 
 **When you add a difference on purpose, add it here.** Anything that differs and isn't on this page is a bug.

@@ -364,8 +364,8 @@ fun PracticeGameScreen(
                     )
                     Text("Seed ${java.lang.Long.toHexString(seed)}", style = AppFont.caption, fontFamily = FontFamily.Monospace, color = Theme.mutedInk)
                     Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BarButton("Same puzzle", prominent = false, modifier = Modifier.width(150.dp)) { restart(newSeed = false) }
-                        BarButton(nextTitle, prominent = true, modifier = Modifier.width(150.dp)) {
+                        BarButton("Same puzzle", prominent = false, modifier = Modifier.width(166.dp)) { restart(newSeed = false) }
+                        BarButton(nextTitle, prominent = true, modifier = Modifier.width(166.dp)) {
                             if (onNext != null) onNext() else restart(newSeed = true)
                         }
                     }

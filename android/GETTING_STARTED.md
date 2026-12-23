@@ -150,7 +150,7 @@ and everything Google Play asks for. **Never commit the keystore or its password
 
 ## What's not done yet
 
-- **Testing on real phones.** It has been tested on the desktop build and with unit tests, but not yet on
-  Android devices. How it feels on yours (touch timing, sound, vibration, layout) is the most useful thing to know.
+- **Testing on real phones.** It has been tested on the desktop build and with automated tests, but not
+  yet on Android devices. `./gradlew :app:installPreview` installs a full-speed build to judge it by. How it feels on yours (touch timing, sound, vibration, layout) is the most useful thing to know.
 - **Multiplayer and online leaderboards**: see `../docs/PARITY.md` for what they would take.
 - **The Google Play release**: see `PLAY_STORE.md`.

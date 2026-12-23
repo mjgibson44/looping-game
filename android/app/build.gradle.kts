@@ -55,6 +55,28 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("upload")
         }
+        // For trying the game on a phone: the shrunk, full-speed release code, which needs no upload key
+        // and installs beside the store version. (Debug builds of Compose run slowly.)
+        create("preview") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { test ->
+                // A mirror to download Robolectric's Android from, if Maven Central refuses.
+                (findProperty("robolectricRepo") as String?)?.let {
+                    test.systemProperty("robolectric.dependency.repo.url", it)
+                    test.systemProperty("robolectric.dependency.repo.id", "mirror")
+                }
+            }
+        }
     }
 
     lint {
@@ -88,4 +110,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
+
+    // Starts the real app on the JVM (Robolectric), to catch a crash at launch without a phone.
+    testImplementation(platform("androidx.compose:compose-bom:2025.06.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16")
 }

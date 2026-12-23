@@ -33,10 +33,10 @@ CI can use the environment variables `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_
 
 `versionCode` must go up with every upload. The version name comes from `MARKETING_VERSION` in `../project.yml`.
 
-- [ ] Try the **release** build on a real phone, not only the debug one: it's shrunk, which can break things that work in debug. `./gradlew :app:assembleRelease`, then `adb install app/build/outputs/apk/release/app-release.apk`.
+- [ ] Try the shrunk code on a real phone, not only a debug build: shrinking can break things that work in debug. `./gradlew :app:installPreview` installs it as "Thumbs Preview", without the upload key. CI attaches the same APK to every run.
 
 ## 4. Test on phones
-Not done yet: the app has only run in the desktop build and unit tests.
+Not done yet: the app has only run on the JVM (the desktop build, and Robolectric, which opens every game).
 - [ ] Every game at tiers 1 and 6, on a small phone and a tall one
 - [ ] The timing games (Beat Tap, Piano, Echo, Keep Count): is the sound late?
 - [ ] Two fingers at once: Ice Cold Beer's two joysticks, Jumper
