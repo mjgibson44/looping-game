@@ -1,15 +1,11 @@
 package com.mgibson.loopinggame.games.jumper
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -19,11 +15,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -32,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.VectorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
@@ -39,17 +36,22 @@ import com.mgibson.loopinggame.core.Haptics
 import com.mgibson.loopinggame.core.MiniGameContext
 import com.mgibson.loopinggame.core.MiniGameResult
 import com.mgibson.loopinggame.games.jumper.JumperModel.Outcome
+import com.mgibson.loopinggame.ui.components.BrandShapes
 import com.mgibson.loopinggame.ui.components.GameLoop
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.PressButton
 import com.mgibson.loopinggame.ui.components.Theme
+import com.mgibson.loopinggame.ui.components.drawSparks
+import com.mgibson.loopinggame.ui.components.miniGameEdgeToEdge
+import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 @Composable
 fun JumperView(ctx: MiniGameContext) {
@@ -69,29 +71,26 @@ fun JumperView(ctx: MiniGameContext) {
     }
 
     MiniGameScaffold("Don't get hit") {
+        // The course (straight on the paper, to the screen's sides) and the buttons split the height
+        // evenly. The course is scaled by its width, so a taller one shows more sky.
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            ProgressBar(model.progress)
-            Canvas(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio((JumperTuning.VIEW_WIDTH / JumperTuning.VIEW_HEIGHT).toFloat())
-                    .clip(RoundedCornerShape(Theme.cornerRadius))
-                    .background(Theme.surface),
-            ) { drawLevel(game.model, flag) }
-            Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ProgressBar(model.progress, Modifier.miniGamePlayArea())
+            Canvas(Modifier.weight(1f).miniGameEdgeToEdge().fillMaxWidth().clipToBounds()) { drawLevel(game.model, flag) }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PressButton(
                     "Duck",
                     Modifier.weight(1f),
                     icon = Icons.Filled.ArrowDownward,
-                    tint = Theme.warning,
+                    tint = Theme.ink,
                     isEnabled = model.outcome == Outcome.PLAYING,
+                    fillsHeight = true,
                 ) { game.update { duck() } }
                 PressButton(
                     "Jump",
                     Modifier.weight(1f),
                     icon = Icons.Filled.ArrowUpward,
                     isEnabled = model.outcome == Outcome.PLAYING,
+                    fillsHeight = true,
                 ) { game.update { jump() } }
             }
         }
@@ -100,10 +99,10 @@ fun JumperView(ctx: MiniGameContext) {
 
 /** How far through the level. */
 @Composable
-private fun ProgressBar(progress: Double) {
+private fun ProgressBar(progress: Double, modifier: Modifier) {
     val track = Theme.surfaceStrong
     val fill = Theme.success
-    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+    Canvas(modifier.fillMaxWidth().height(6.dp)) {
         val r = CornerRadius(size.height / 2)
         drawRoundRect(track, cornerRadius = r)
         drawRoundRect(fill, size = Size(size.width * progress.toFloat(), size.height), cornerRadius = r)
@@ -118,6 +117,8 @@ private fun DrawScope.drawLevel(model: JumperModel, flag: VectorPainter) {
     val groundY = size.height - t.GROUND_DEPTH.toFloat() * s
     fun screen(x: Double, y: Double) = Offset(x.toFloat() * s, groundY - y.toFloat() * s)
     val scroll = model.scroll
+    // World height at the top of the canvas: hanging blocks hang from here.
+    val top = (groundY / s).toDouble()
 
     // A pillar is a platform standing between pits: it reaches down through the pit.
     val obstacles = model.puzzle.obstacles
@@ -168,7 +169,7 @@ private fun DrawScope.drawLevel(model: JumperModel, flag: VectorPainter) {
         drawLine(
             Theme.success,
             screen(finishX, 0.0),
-            screen(finishX, t.VIEW_HEIGHT),
+            screen(finishX, top),
             strokeWidth = line * 1.5f,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(s * 0.2f, s * 0.15f)),
         )
@@ -181,7 +182,6 @@ private fun DrawScope.drawLevel(model: JumperModel, flag: VectorPainter) {
 
     // Platforms are ground you can stand on (a pillar between pits reaches down through the pit);
     // walls (to jump) and hanging blocks (to duck under, or not to jump into) are hazards.
-    val top = t.VIEW_HEIGHT - t.GROUND_DEPTH
     val floorColor = Theme.mutedInk.let { it.copy(alpha = it.alpha * 0.45f) }
     val corner = CornerRadius(s * 0.08f)
     for ((index, obstacle) in obstacles.withIndex()) {
@@ -211,55 +211,63 @@ private fun DrawScope.drawLevel(model: JumperModel, flag: VectorPainter) {
         drawRoundRect(color, origin, rectSize, corner)
     }
 
-    // Player: a stick figure filling its hitbox. It runs, tucks its legs in the air and crouches to duck.
+    // Player: the logo's thumbs-up hand, in the logo's colours, on two legs inside its hitbox. It runs,
+    // tucks its legs in the air and crouches to duck. A crash throws the logo's sparks.
     val height = model.playerVisualHeight
     val origin = screen(t.PLAYER_X - t.PLAYER_WIDTH / 2, model.playerBottom + height)
-    val color = if (model.outcome == Outcome.LOST) Theme.failure else Theme.accent
-    drawStickFigure(model, origin, Size(t.PLAYER_WIDTH.toFloat() * s, height.toFloat() * s), color, s)
+    drawThumb(model, Rect(origin, Size(t.PLAYER_WIDTH.toFloat() * s, height.toFloat() * s)), s)
 }
 
-private fun DrawScope.drawStickFigure(model: JumperModel, origin: Offset, box: Size, color: Color, s: Float) {
+private fun DrawScope.drawThumb(model: JumperModel, box: Rect, s: Float) {
     val w = box.width
     val h = box.height
-    fun p(fx: Float, fy: Float) = Offset(origin.x + fx * w, origin.y + fy * h)
-    val limbs = Path()
-    fun line(a: Offset, b: Offset, c: Offset? = null) {
-        limbs.moveTo(a.x, a.y)
-        limbs.lineTo(b.x, b.y)
-        if (c != null) limbs.lineTo(c.x, c.y)
-    }
-    val head: Offset
-    val r: Float
-    if (model.isDucking) {
-        // Crouched low, leaning forward.
-        r = h * 0.2f
-        head = p(0.74f, 0.22f)
-        val hip = p(0.3f, 0.55f)
-        line(p(0.6f, 0.38f), hip)
-        line(hip, p(0.5f, 0.75f), p(0.38f, 1f))
-        line(hip, p(0.2f, 0.8f), p(0.1f, 1f))
-        line(p(0.55f, 0.42f), p(0.9f, 0.6f))
-    } else {
-        r = min(w * 0.24f, h * 0.13f)
-        head = p(0.55f, 0.13f)
-        val neck = p(0.5f, 0.26f)
-        val hip = p(0.46f, 0.6f)
-        line(neck, hip)
-        if (model.isAirborne) {
-            // In the air: knees up, arms raised.
-            line(hip, p(0.85f, 0.7f), p(0.5f, 0.92f))
-            line(hip, p(0.7f, 0.8f), p(0.3f, 0.95f))
-            line(p(0.5f, 0.32f), p(0.95f, 0.12f))
-            line(p(0.5f, 0.32f), p(0.1f, 0.18f))
-        } else {
-            // Running: legs and arms swing in opposite phase.
-            val swing = sin(model.time * 2 * PI * 3).toFloat()
-            line(hip, p(0.5f + 0.3f * swing, 0.8f), p(0.46f + 0.42f * swing, 1f))
-            line(hip, p(0.5f - 0.3f * swing, 0.8f), p(0.46f - 0.42f * swing, 1f))
-            line(p(0.5f, 0.33f), p(0.5f - 0.35f * swing, 0.5f))
-            line(p(0.5f, 0.33f), p(0.5f + 0.35f * swing, 0.5f))
+    val bounds = BrandShapes.bounds
+    // Standing, the legs take the bottom third. Crouched, the hand drops onto its feet and only the toes
+    // peek out underneath (the hand keeps its shape, sized to the lower duck box).
+    val handHeight = h * (if (model.isDucking) 0.88f else 0.66f)
+    val scale = min(w / bounds.width, handHeight / bounds.height)
+    val handBottom = box.top + handHeight
+    val handLeft = box.center.x - bounds.width * scale / 2
+
+    // Legs come from under the fist, in the cuff's colour, each ending in a foot pointing ahead.
+    val hipY = handBottom - 0.03f * h
+    val toe = 0.16f * w
+    val legs = Path()
+    for ((i, x) in listOf(54f, 80f).withIndex()) {
+        val hipX = handLeft + (x - bounds.left) * scale
+        if (model.isDucking) {
+            // Just the feet, flat under the fist.
+            legs.moveTo(hipX - 0.04f * w, box.bottom)
+            legs.lineTo(hipX + toe, box.bottom)
+            continue
         }
+        val foot: Offset
+        legs.moveTo(hipX, hipY)
+        if (model.isAirborne) {
+            // Knees up, feet tucked back.
+            legs.lineTo(hipX + 0.14f * w, hipY + (box.bottom - hipY) * 0.45f)
+            foot = if (i == 0) Offset(hipX - 0.08f * w, box.bottom) else Offset(hipX - 0.02f * w, box.bottom - 0.06f * h)
+        } else {
+            // Running: the legs swing in opposite phase, the foot off the ground on the way forward.
+            val phase = model.time * 2 * PI * 3 + if (i == 0) 0.0 else PI
+            val lift = max(0f, cos(phase).toFloat()) * 0.08f * h
+            foot = Offset(hipX + 0.2f * w * sin(phase).toFloat(), box.bottom - lift)
+        }
+        legs.lineTo(foot.x, foot.y)
+        legs.lineTo(foot.x + toe, foot.y)
     }
-    drawPath(limbs, color, style = Stroke(max(2f * density, 0.08f * s), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawCircle(color, r, head)
+    drawPath(
+        legs, BrandShapes.cuffColor,
+        style = Stroke(max(2f * density, 0.08f * s), cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
+
+    withTransform({
+        translate(handLeft, handBottom - bounds.height * scale)
+        scale(scale, scale, Offset.Zero)
+        translate(-bounds.left, -bounds.top)
+    }) {
+        drawPath(BrandShapes.hand, BrandShapes.handColor)
+        drawPath(BrandShapes.cuff, BrandShapes.cuffColor)
+        if (model.outcome == Outcome.LOST) drawSparks(1f)
+    }
 }

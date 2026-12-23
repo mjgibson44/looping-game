@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,18 +15,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
-import com.mgibson.loopinggame.ui.components.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -45,6 +45,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mgibson.loopinggame.core.DailyChallenge
+import com.mgibson.loopinggame.core.DailyDay
+import com.mgibson.loopinggame.core.DailyKind
+import com.mgibson.loopinggame.core.DailyStore
 import com.mgibson.loopinggame.core.GameStats
 import com.mgibson.loopinggame.core.GameStatsStore
 import com.mgibson.loopinggame.core.Haptics
@@ -57,24 +61,43 @@ import com.mgibson.loopinggame.core.RunMode
 import com.mgibson.loopinggame.core.RunStyle
 import com.mgibson.loopinggame.core.Sound
 import com.mgibson.loopinggame.ui.components.AppFont
+import com.mgibson.loopinggame.ui.components.BrandMark
+import com.mgibson.loopinggame.ui.components.Divider
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.card
 import com.mgibson.loopinggame.ui.components.symbol
 import kotlin.math.ceil
 import kotlin.math.max
 
+/**
+ * The logo, the best scores, today's dailies and the ways to play. iOS also has Multiplayer and a
+ * leaderboard button here; both need Game Center (docs/PARITY.md).
+ */
 @Composable
-fun HomeView(onPlay: (RunMode) -> Unit, onPractice: () -> Unit) {
-    val bests = remember { RunMode.all.associateWith { HighScoreStore.best(it) } }
-    val topBest = bests.values.maxOrNull() ?: 0
+fun HomeView(onPlay: (RunMode) -> Unit, onDaily: (DailyChallenge) -> Unit, onPractice: () -> Unit) {
     var soundOn by remember { mutableStateOf(Sound.isEnabled) }
-    var showsSetup by remember { mutableStateOf(false) }
+    var showsSolo by remember { mutableStateOf(false) }
+    var showsDaily by remember { mutableStateOf(false) }
     var showsStats by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Top) {
-                Wordmark(Modifier.weight(1f))
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.fillMaxSize().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // The logo sits in the middle of the space above the cards, and runs the full width of the
+            // screen so its hands can fly in from the sides.
+            Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                BrandMark(Modifier.fillMaxWidth().heightIn(max = 150.dp).fillMaxHeight(), animatesEntrance = true)
+            }
+            Column(Modifier.widthIn(max = 560.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BestCards()
+                DailyCard()
+                Spacer(Modifier.height(2.dp))
+                PlayButton("Solo", Icons.Filled.Person, Modifier.fillMaxWidth()) { showsSolo = true }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PlayButton("Daily", Icons.Filled.CalendarMonth, Modifier.weight(1f)) { showsDaily = true }
+                    PlayButton("Practice", Icons.Filled.FitnessCenter, Modifier.weight(1f), onPractice)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 IconButton(if (soundOn) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, if (soundOn) "Sound on" else "Sound off") {
                     soundOn = !soundOn
                     Sound.isEnabled = soundOn
@@ -82,72 +105,93 @@ fun HomeView(onPlay: (RunMode) -> Unit, onPractice: () -> Unit) {
                 }
                 IconButton(Icons.Filled.BarChart, "Stats") { showsStats = true }
             }
-            Spacer(Modifier.weight(1f))
-            RunDifficulty.entries.forEach { difficulty ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RunStyle.entries.forEach { style ->
-                        ScoreCard(RunMode(style, difficulty), bests[RunMode(style, difficulty)] ?: 0, topBest, Modifier.weight(1f))
-                    }
-                }
-            }
-            Box(
-                Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 68.dp).background(Theme.ink, RoundedCornerShape(18.dp))
-                    .clickableNoRipple { showsSetup = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Play", style = AppFont.title, fontWeight = AppFont.heavy, color = Theme.background)
-            }
-            Box(
-                Modifier.fillMaxWidth().heightIn(min = 50.dp).card().clickableNoRipple(onPractice),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Practice", style = AppFont.headline, fontWeight = AppFont.heavy, color = Theme.ink)
-            }
         }
         if (showsStats) {
             BackHandler { showsStats = false }
             StatsScreen(onClose = { showsStats = false })
         }
-        if (showsSetup) {
-            BackHandler { showsSetup = false }
-            RunSetupSheet(onDismiss = { showsSetup = false }, onStart = { mode ->
-                showsSetup = false
+        if (showsSolo) {
+            BackHandler { showsSolo = false }
+            RunSetupSheet(onDismiss = { showsSolo = false }, onStart = { mode ->
+                showsSolo = false
                 onPlay(mode)
+            })
+        }
+        if (showsDaily) {
+            BackHandler { showsDaily = false }
+            DailySetupSheet(onDismiss = { showsDaily = false }, onStart = { challenge ->
+                showsDaily = false
+                onDaily(challenge)
             })
         }
     }
 }
 
-/** The name over a part-drained time bar, the game's clock. */
+/** A card for Classic and one for Expert, each with a row for Timed and Lives. The top best is highlighted. */
 @Composable
-private fun Wordmark(modifier: Modifier) {
-    Column(modifier) {
-        Text("Tiny", fontSize = 52.sp, lineHeight = 50.sp, fontWeight = AppFont.heavy, color = Theme.ink)
-        Text("Trials", fontSize = 52.sp, lineHeight = 50.sp, fontWeight = AppFont.heavy, color = Theme.ink)
-        Spacer(Modifier.height(10.dp))
-        Box(Modifier.size(168.dp, 12.dp).background(Theme.surfaceStrong, RoundedCornerShape(50))) {
-            Box(Modifier.size(104.dp, 12.dp).background(Theme.highlight, RoundedCornerShape(50)))
+private fun BestCards() {
+    val bests = remember { RunMode.all.associateWith { HighScoreStore.best(it) } }
+    val topBest = bests.values.maxOrNull() ?: 0
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (difficulty in RunDifficulty.entries) {
+            Column(Modifier.weight(1f).card(16.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CardTitle(difficulty.title)
+                for (style in RunStyle.entries) {
+                    val best = bests[RunMode(style, difficulty)] ?: 0
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(style.symbol, null, tint = Theme.mutedInk, modifier = Modifier.size(16.dp))
+                        Text(style.title, style = AppFont.subheadline, fontWeight = FontWeight.SemiBold, color = Theme.mutedInk, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text(
+                            if (best > 0) "$best" else "–", style = AppFont.title3, fontWeight = AppFont.heavy,
+                            color = when (best) {
+                                0 -> Theme.surfaceStrong
+                                topBest -> Theme.highlight
+                                else -> Theme.ink
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
-/** A mode's best score: its style's symbol, its difficulty and the number. The top best is highlighted. */
+/** Today's dailies side by side: each one's name and the day's score (a dash until it's played). */
 @Composable
-private fun ScoreCard(mode: RunMode, best: Int, topBest: Int, modifier: Modifier) {
-    Column(modifier.height(116.dp).card(18.dp).padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(if (mode.style == RunStyle.TIMED) Icons.Filled.Timer else Icons.Filled.Favorite, null, tint = Theme.mutedInk, modifier = Modifier.size(16.dp))
-            Text(mode.difficulty.title, style = AppFont.subheadline, fontWeight = FontWeight.SemiBold, color = Theme.mutedInk)
+private fun DailyCard() {
+    val day = remember { DailyDay.today }
+    Column(Modifier.fillMaxWidth().card(16.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CardTitle("Daily #${day.number}")
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (kind in DailyKind.entries) {
+                val record = remember { DailyStore.record(DailyChallenge(kind, day)) }
+                val played = record.tries > 0
+                // Longer names get more of the width, so none is cut off.
+                val share = kind.shortTitle.length.coerceAtLeast(9).toFloat()
+                Column(Modifier.weight(share), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(kind.shortTitle.uppercase(), fontSize = 8.5.sp, fontWeight = AppFont.heavy, color = Theme.mutedInk, maxLines = 1, softWrap = false)
+                    Text(if (played) "${record.best}" else "–", style = AppFont.title3, fontWeight = AppFont.heavy, color = if (played) Theme.ink else Theme.surfaceStrong)
+                }
+            }
         }
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (best > 0) "$best" else "–", fontSize = 44.sp, lineHeight = 46.sp, fontWeight = AppFont.heavy,
-            color = when {
-                best == 0 -> Theme.surfaceStrong
-                best == topBest -> Theme.highlight
-                else -> Theme.ink
-            },
-        )
+    }
+}
+
+@Composable
+private fun CardTitle(title: String) {
+    Text(title.uppercase(), style = AppFont.caption, fontWeight = AppFont.heavy, color = Theme.mutedInk)
+}
+
+/** One of the ways to play: a symbol over a name, on the accent. */
+@Composable
+private fun PlayButton(title: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.height(96.dp).background(Theme.accent, RoundedCornerShape(18.dp)).clickableNoRipple(onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, null, tint = Theme.background, modifier = Modifier.size(26.dp))
+        Text(title, style = AppFont.title3, fontWeight = AppFont.heavy, color = Theme.background)
     }
 }
 
@@ -169,9 +213,7 @@ private fun StatsScreen(onClose: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Stats", style = AppFont.largeTitle, fontWeight = AppFont.heavy, color = Theme.ink, modifier = Modifier.weight(1f))
-            Box(Modifier.size(40.dp).background(Theme.surface, RoundedCornerShape(50)).clickableNoRipple(onClose), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Close, "Close", tint = Theme.ink, modifier = Modifier.size(20.dp))
-            }
+            CloseButton(onClick = onClose)
         }
         if (runLog.totalRuns > 0) RunsCard(runLog)
         StatsTable(stats, Modifier.weight(1f))

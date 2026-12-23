@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SportsBaseball
 import androidx.compose.material3.Text
@@ -21,7 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -44,12 +42,13 @@ import com.mgibson.loopinggame.core.Haptics
 import com.mgibson.loopinggame.core.MiniGameContext
 import com.mgibson.loopinggame.core.MiniGameResult
 import com.mgibson.loopinggame.ui.components.AppFont
+import com.mgibson.loopinggame.ui.components.EDGE_TO_EDGE_EXTRA
 import com.mgibson.loopinggame.ui.components.GameLoop
 import com.mgibson.loopinggame.ui.components.MIN_HEIGHT
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.PressButton
-import com.mgibson.loopinggame.ui.components.SystemColors
 import com.mgibson.loopinggame.ui.components.Theme
+import com.mgibson.loopinggame.ui.components.miniGameEdgeToEdge
 import com.mgibson.loopinggame.ui.components.rememberModel
 import kotlin.math.PI
 import kotlin.math.cos
@@ -87,16 +86,17 @@ fun BaseballView(ctx: MiniGameContext) {
             val spacing = 14.dp
             // The field takes what it needs first; the button fills the rest.
             val fieldHeight = floor(min(
-                (maxWidth / ASPECT).value,
+                ((maxWidth + EDGE_TO_EDGE_EXTRA) / ASPECT).value,
                 (maxHeight - COUNT_HEIGHT - spacing * 2 - MIN_HEIGHT).value,
             )).dp
             Column(verticalArrangement = Arrangement.spacedBy(spacing), horizontalAlignment = Alignment.CenterHorizontally) {
                 Count(model.scored, model.strikes, model.puzzle.strikesAllowed, model.results)
+                // No card: the field runs out to the screen's sides.
                 Canvas(
                     Modifier
+                        .miniGameEdgeToEdge()
                         .size(fieldHeight * ASPECT, fieldHeight)
-                        .clip(RoundedCornerShape(Theme.cornerRadius))
-                        .background(Theme.surface),
+                        .clipToBounds(),
                 ) { drawField(game.model, bonuses, measurer) }
                 PressButton(
                     "Swing",
@@ -172,7 +172,7 @@ private fun DrawScope.drawField(model: BaseballModel, bonuses: Boolean, measurer
         }
         close()
     }
-    drawPath(fair, Theme.success.copy(alpha = 0.12f))
+    drawPath(fair, Theme.surfaceStrong.copy(alpha = 0.6f))
     drawPath(fair, muted.copy(alpha = muted.alpha * 0.5f), style = Stroke(hairline))
 
     // Scored: a dashed guide straight up the middle, where perfect contact sends the ball and scores the most.
@@ -289,7 +289,7 @@ private fun DrawScope.drawField(model: BaseballModel, bonuses: Boolean, measurer
         val capRadius = 0.013f * unit
         addOval(Rect(barrelEnd.x - capRadius, barrelEnd.y - capRadius, barrelEnd.x + capRadius, barrelEnd.y + capRadius))
     }
-    drawPath(bat, SystemColors.brown)
+    drawPath(bat, Theme.ink)
 
     // Ball: held by the pitcher during the windup, then pitched, then batted.
     val ballRadius = unit * 0.018f

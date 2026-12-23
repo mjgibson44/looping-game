@@ -5,3 +5,8 @@ local.properties
 *.iml
 .kotlin/
 captures/
+
+# The Play upload key and its passwords. Never commit them.
+keystore.properties
+*.jks
+*.keystore

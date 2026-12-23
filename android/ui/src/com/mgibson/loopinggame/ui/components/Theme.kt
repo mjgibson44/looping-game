@@ -29,17 +29,21 @@ object Theme {
     val surfaceStrong get() = dynamic(Color(0xFFE7E0D0), Color(0xFF3A362D))
     val ink get() = dynamic(Color(0xFF1D1B16), Color(0xFFF6F1E7))
     val mutedInk get() = dynamic(Color(0xFF7A7466), Color(0xFFA39C8C))
-    /** The thing the player controls. */
-    val accent get() = dynamic(Color(0xFF0072B2), Color(0xFF2F8FD6))
-    val success get() = dynamic(Color(0xFF2E9E5B), Color(0xFF45BD78))
-    val failure get() = dynamic(Color(0xFFD32F2F), Color(0xFFF05A5A))
-    /** Bonus targets and the one extra highlight inside a game. */
-    val warning get() = dynamic(Color(0xFFE08E00), Color(0xFFF0A51E))
+    /** The thing the player controls: the brand vermillion, so you are always the one orange-red thing. */
+    val accent get() = dynamic(Color(0xFFD55E00), Color(0xFFF07A2A))
+    /** Goals, targets and correct feedback: ink, so a game is paper, ink and one vermillion. */
+    val success get() = dynamic(Color(0xFF1D1B16), Color(0xFFF6F1E7))
+    /** What went wrong: a deep red, darker than the accent so a hit still reads. */
+    val failure get() = dynamic(Color(0xFF9E1B14), Color(0xFFE5483C))
+    /** Bonus targets and the one extra highlight inside a game: a warm ochre. */
+    val warning get() = dynamic(Color(0xFFC98A00), Color(0xFFE8B030))
     /**
-     * The brand colour: the logo's time bar and the player's best score. Menus only; games use
-     * [warning], so a highlight is never mistaken for [failure].
+     * The brand colour: the logo's cuffs and sparks, the run's time bar and the player's best score.
+     * Menus only; games use [warning], so a highlight is never mistaken for [failure].
      */
     val highlight get() = dynamic(Color(0xFFD55E00), Color(0xFFF07A2A))
+    /** Near-black in both modes: a mark drawn on an accent fill (Pathfinder's goal flag). */
+    val onAccent get() = dynamic(Color(0xFF1D1B16), Color(0xFF16140F))
 
     val cornerRadius = 14.dp
 }

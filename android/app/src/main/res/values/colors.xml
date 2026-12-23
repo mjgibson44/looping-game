@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#007AFF</color>
+    <color name="ic_launcher_background">#1D1B16</color>
+    <!-- Theme.background, shown before Compose draws. -->
+    <color name="window_background">#F6F1E7</color>
 </resources>

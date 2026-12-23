@@ -50,7 +50,7 @@ object UnscrambleGenerator {
         val original = word.toList()
         var letters = original
         for (attempt in 0 until 500) {
-            letters = rng.shuffled(original)
+            letters = shuffled(original, rng)
             if (isFairScramble(letters, accepted)) break
         }
         if (!isFairScramble(letters, accepted)) {
@@ -78,4 +78,14 @@ object UnscrambleGenerator {
     }
 
     fun commonPrefix(a: List<Char>, b: List<Char>): Int = a.zip(b).takeWhile { it.first == it.second }.size
+
+    /** Fisher–Yates from the back, as iOS has it here (the standard library's shuffle walks from the front). */
+    private fun shuffled(letters: List<Char>, rng: SeededRNG): List<Char> {
+        val result = letters.toMutableList()
+        for (i in result.lastIndex downTo 1) {
+            val j = rng.nextInt(0..i)
+            result[i] = result[j].also { result[j] = result[i] }
+        }
+        return result
+    }
 }

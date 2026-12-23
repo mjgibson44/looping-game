@@ -26,16 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -53,8 +49,8 @@ import com.mgibson.loopinggame.ui.components.AppFont
 import com.mgibson.loopinggame.ui.components.GameLoop
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.PressButton
-import com.mgibson.loopinggame.ui.components.SystemColors
 import com.mgibson.loopinggame.ui.components.Theme
+import com.mgibson.loopinggame.ui.components.miniGameEdgeToEdge
 import com.mgibson.loopinggame.ui.components.rememberModel
 import kotlin.math.PI
 import kotlin.math.cos
@@ -89,7 +85,8 @@ fun IslandGolfView(ctx: MiniGameContext) {
     MiniGameScaffold("Hit the green") {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Info(model.puzzle)
-            Canvas(Modifier.fillMaxWidth().weight(1f)) { drawHole(game.model, bonuses, textMeasurer) }
+            // The water runs out to the screen's sides.
+            Canvas(Modifier.weight(1f).miniGameEdgeToEdge().fillMaxWidth()) { drawHole(game.model, bonuses, textMeasurer) }
             Canvas(Modifier.fillMaxWidth().height(40.dp)) { drawMeter(game.model) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PressButton("", Modifier.width(72.dp), icon = Icons.Filled.ArrowBack, tint = Theme.mutedInk,
@@ -125,16 +122,11 @@ private fun Info(puzzle: IslandGolfPuzzle) {
 
 // Drawing
 
-private val water get() = SystemColors.cyan.copy(alpha = 0.35f)
-/** Brighter in dark mode so the bank reads against the dark water as well as it does in light. */
-private val sand get() = Theme.dynamic(Color(0xFFFFCC00).copy(alpha = 0.35f), Color(0xFFFFD60A).copy(alpha = 0.6f))
-private val rough get() = Theme.success.copy(alpha = 0.5f)
-
-/** Ripple marks, as fractions of the canvas, fixed so they don't shift between rounds. */
-private val ripplePositions = listOf(
-    0.12f to 0.10f, 0.78f to 0.07f, 0.30f to 0.24f, 0.88f to 0.30f, 0.08f to 0.42f, 0.62f to 0.47f,
-    0.86f to 0.60f, 0.20f to 0.64f, 0.48f to 0.74f, 0.90f to 0.84f, 0.10f to 0.88f, 0.70f to 0.93f,
-)
+/**
+ * No water drawn: the paper is the water, and land is the strong surface with an ink edge on the green, so
+ * the islands stand out in both modes.
+ */
+private val land get() = Theme.surfaceStrong
 
 private fun DrawScope.drawHole(model: IslandGolfModel, bonuses: Boolean, textMeasurer: TextMeasurer) {
     val puzzle = model.puzzle
@@ -147,31 +139,14 @@ private fun DrawScope.drawHole(model: IslandGolfModel, bonuses: Boolean, textMea
     fun point(p: Vec2) = Offset(size.width / 2 + (p.x - centerX).toFloat() * scale, size.height - (p.y - bottom).toFloat() * scale)
     val line = 1.5f * pt
 
-    // Play area, filled with water, with a few flat ripples scattered across it.
-    val field = Path().apply {
-        addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(Theme.cornerRadius.toPx())))
-    }
-    clipPath(field) {
-        drawRect(Theme.surface)
-        drawRect(water)
-        val ripples = Path()
-        for ((fx, fy) in ripplePositions) {
-            val c = Offset(fx * size.width, fy * size.height)
-            ripples.moveTo(c.x - 9 * pt, c.y)
-            ripples.quadraticBezierTo(c.x - 4.5f * pt, c.y - 4 * pt, c.x, c.y)
-            ripples.quadraticBezierTo(c.x + 4.5f * pt, c.y - 4 * pt, c.x + 9 * pt, c.y)
-        }
-        drawPath(ripples, Color.White.copy(alpha = 0.5f), style = Stroke(line, cap = StrokeCap.Round))
-
-        // Tee: a small grassy island with the tee box on it.
+    clipRect {
+        // Tee: a small island with the tee box on it.
         val tee = point(Vec2.zero)
         val islandTopLeft = Offset(tee.x - 11 * scale, tee.y - 6 * scale)
         val islandSize = Size(22 * scale, 12 * scale)
-        drawOval(sand, islandTopLeft, islandSize)
-        val inset = 1.2f * scale
-        drawOval(rough, islandTopLeft + Offset(inset, inset), Size(islandSize.width - inset * 2, islandSize.height - inset * 2))
+        drawOval(land, islandTopLeft, islandSize)
         drawRoundRect(
-            Theme.success, Offset(tee.x - 4 * scale, tee.y - 2.5f * scale), Size(8 * scale, 5 * scale),
+            Theme.mutedInk.let { it.copy(alpha = it.alpha * 0.35f) }, Offset(tee.x - 4 * scale, tee.y - 2.5f * scale), Size(8 * scale, 5 * scale),
             CornerRadius(1.5f * scale),
         )
 
@@ -185,18 +160,16 @@ private fun DrawScope.drawHole(model: IslandGolfModel, bonuses: Boolean, textMea
             if (i == 0) green.moveTo(p.x, p.y) else green.lineTo(p.x, p.y)
         }
         green.close()
-        // A sandy bank just outside the green's edge, so it reads as an island.
-        drawPath(green, sand, style = Stroke(5 * pt))
-        drawPath(green, Theme.success)
+        drawPath(green, land)
+        drawPath(green, Theme.ink, style = Stroke(line))
 
-        // The bonus bullseye around the pin, under the flag: bonus-colour rings split and edged with
-        // white, so the orange never sits straight on the green.
+        // The bonus bullseye around the pin, under the flag: bonus-colour rings split by the land.
         if (bonuses) {
             val bullseye = point(puzzle.pin)
             val ringRadius = puzzle.bullseyeRadius.toFloat() * scale
-            drawCircle(Color.White, ringRadius + 1.5f * pt, bullseye)
+            drawCircle(land, ringRadius + 1.5f * pt, bullseye)
             drawCircle(Theme.warning, ringRadius, bullseye)
-            drawCircle(Color.White, ringRadius * 0.64f, bullseye)
+            drawCircle(land, ringRadius * 0.64f, bullseye)
             drawCircle(Theme.warning, ringRadius * 0.3f, bullseye)
         }
 
@@ -238,7 +211,7 @@ private fun DrawScope.drawHole(model: IslandGolfModel, bonuses: Boolean, textMea
             val progress = min(model.phaseTime / IslandGolfModel.RESULT_PAUSE, 1.0).toFloat()
             val r = (6 + 14 * progress) * pt
             drawOval(
-                Color.White.copy(alpha = 1 - progress), Offset(ground.x - r, ground.y - r * 0.6f), Size(r * 2, r * 1.2f),
+                Theme.ink.copy(alpha = (1 - progress) * 0.6f), Offset(ground.x - r, ground.y - r * 0.6f), Size(r * 2, r * 1.2f),
                 style = Stroke(line * 1.5f),
             )
         } else {

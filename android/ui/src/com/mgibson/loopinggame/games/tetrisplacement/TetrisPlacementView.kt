@@ -43,13 +43,12 @@ import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.ModelState
 import com.mgibson.loopinggame.ui.components.PressButton
 import com.mgibson.loopinggame.ui.components.Theme
-import com.mgibson.loopinggame.ui.components.card
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 /** Queue column width, in board cells. */
 private const val QUEUE_COLUMNS = 2.6f
@@ -88,7 +87,7 @@ fun TetrisPlacementView(ctx: MiniGameContext) {
                 ((maxWidth - QUEUE_SPACING) / (TetrisPuzzle.WIDTH + QUEUE_COLUMNS)).value,
                 ((maxHeight - MIN_HEIGHT - 12.dp - PROGRESS_HEIGHT - 12.dp) / TetrisPuzzle.HEIGHT).value,
             )).dp
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(
                     Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -105,7 +104,8 @@ fun TetrisPlacementView(ctx: MiniGameContext) {
                 val current = game.model
                 PressButton(
                     "Drop",
-                    Modifier.weight(1f),
+                    // As wide as the board and queue above it.
+                    Modifier.weight(1f).width(cell * (TetrisPuzzle.WIDTH + QUEUE_COLUMNS) + QUEUE_SPACING),
                     isEnabled = current.outcome == TetrisPlacementModel.Outcome.PLAYING &&
                         current.phase == TetrisPlacementModel.Phase.Aiming,
                     fillsHeight = true,
@@ -144,9 +144,8 @@ private fun DrawScope.drawBoard(model: TetrisPlacementModel, cell: Float) {
         )
     }
 
-    // Well (playable rows only); the spawn zone stays open.
+    // No well drawn: the blocks sit straight on the paper, below the danger line.
     val wellTop = (height - TetrisPuzzle.DANGER_ROW) * cell
-    drawRoundRect(Theme.surface, Offset(0f, wellTop), Size(size.width, size.height - wellTop), CornerRadius(6 * density))
 
     // Locked blocks.
     val lockedColor = Theme.mutedInk.copy(alpha = Theme.mutedInk.alpha * 0.5f)
@@ -173,7 +172,6 @@ private fun Queue(game: ModelState<TetrisPlacementModel>, cell: Dp) {
     Column(
         Modifier
             .fillMaxWidth()
-            .card(10.dp)
             .padding(top = cell * 0.3f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(cell * 0.25f),

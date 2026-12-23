@@ -147,12 +147,12 @@ object LedgesGenerator {
                 continue
             }
             val options = steps(previous, allowed)
-            heights.add(options[rng.nextInt(options.size)])
+            heights.add(options[rng.nextModulo(options.size)])
         }
         val fork = forkColumn?.let { f ->
             val deadRange = if (deadIsUpper) upperBottom until s.levels else 0..lowerTop
             val options = steps(heights[f - 1], deadRange)
-            LedgesFork(f, options[rng.nextInt(options.size)], deadIsUpper, lowerTop, upperBottom)
+            LedgesFork(f, options[rng.nextModulo(options.size)], deadIsUpper, lowerTop, upperBottom)
         }
         return LedgesPuzzle(heights.toList(), s.levels, s.columnTime, s.leadIn, fork)
     }

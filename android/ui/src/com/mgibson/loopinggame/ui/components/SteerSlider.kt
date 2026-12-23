@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -91,7 +90,7 @@ fun SteerSlider(
                     .align(Alignment.CenterStart)
                     .offset(x = with(density) { (thumbX - thumbPx / 2).toDp() })
                     .size(thumb)
-                    .background(Theme.ink, CircleShape),
+                    .background(Theme.accent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(symbol, null, tint = Theme.background, modifier = Modifier.size(thumb / 2))

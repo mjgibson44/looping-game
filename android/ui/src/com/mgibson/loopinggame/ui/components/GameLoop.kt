@@ -17,6 +17,12 @@ import kotlin.math.roundToInt
 val LocalGameLoopPaused = compositionLocalOf { false }
 
 /**
+ * How fast every mini game's simulation runs; 1 is normal. A run past tier 6 (`RunLevel`) sets it above
+ * 1, which makes each step count for that much more time.
+ */
+val LocalGameSpeed = compositionLocalOf { 1.0 }
+
+/**
  * Calls `step(dt)` at a fixed 120 Hz rate while `running` is true, the game isn't paused by the run
  * ([LocalGameLoopPaused]) and the composable is on screen. Swift's `.gameLoop(running:step:)`.
  */
@@ -24,6 +30,7 @@ val LocalGameLoopPaused = compositionLocalOf { false }
 fun GameLoop(running: Boolean = true, step: (Double) -> Unit) {
     val paused = LocalGameLoopPaused.current
     val currentStep by rememberUpdatedState(step)
+    val speed by rememberUpdatedState(LocalGameSpeed.current)
     val shouldRun = running && !paused
     LaunchedEffect(shouldRun) {
         if (!shouldRun) return@LaunchedEffect
@@ -42,11 +49,11 @@ fun GameLoop(running: Boolean = true, step: (Double) -> Unit) {
                 val delta = min((now - previous) / 1e9, maxFrame)
                 val wholeSteps = (delta / fixedStep).roundToInt()
                 if (wholeSteps >= 1 && abs(delta - wholeSteps * fixedStep) < snapTolerance) {
-                    repeat(wholeSteps) { currentStep(fixedStep) }
+                    repeat(wholeSteps) { currentStep(fixedStep * speed) }
                 } else {
                     accumulator += delta
                     while (accumulator >= fixedStep) {
-                        currentStep(fixedStep)
+                        currentStep(fixedStep * speed)
                         accumulator -= fixedStep
                     }
                 }
@@ -89,8 +96,8 @@ class ModelState<T>(initial: T) {
 @Composable
 fun <T> rememberModel(init: () -> T): ModelState<T> = remember { ModelState(init()) }
 
-/** Freezes (or unfreezes) every [GameLoop] inside [content]. */
+/** Freezes (or unfreezes) every [GameLoop] inside [content], and sets how fast they run. */
 @Composable
-fun GameLoopPaused(paused: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalGameLoopPaused provides paused, content = content)
+fun GameLoopPaused(paused: Boolean, speed: Double = 1.0, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalGameLoopPaused provides paused, LocalGameSpeed provides speed, content = content)
 }

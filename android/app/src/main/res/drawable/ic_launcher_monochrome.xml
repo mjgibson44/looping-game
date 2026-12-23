@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon in one colour, which Android tints for themed icons. Drawn by scripts/make_android_icon.py: change it there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="0.36" android:scaleY="0.36" android:translateX="16.08" android:translateY="38">
+        <path android:fillColor="#FFFFFF" android:pathData="M18,70 C25,70 27,65 30,62 C36,54 43,46 45,32 C46,22 47,7 59,7 C70,7 73,16 72,26 C71,34 68,38 69,45 L92.463,45.000 A7.537,7.537 0 0 1 92.463,60.073 L66,60.073 A2,2 0 0 0 66,64.073 L95.193,64.073 A6.807,6.807 0 0 1 95.193,77.688 L66,77.688 A2,2 0 0 0 66,81.688 L91.436,81.688 A6.564,6.564 0 0 1 91.436,94.817 L66,94.817 A2,2 0 0 0 66,98.817 L86.408,98.817 A5.592,5.592 0 0 1 86.408,110.000 L46,110 C36,110 30,104 18,104 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M-90,62 H7 A5,5 0 0 1 12,67 V107 A5,5 0 0 1 7,112 H-90 Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="5.2" android:strokeLineCap="round" android:pathData="M59,-6 L59,-24 M51.5,-3.6 L41.2,-18.4 M66.5,-3.6 L76.8,-18.4 M46.8,2.6 L35.5,-1.6 M71.2,2.6 L82.5,-1.6" />
+    </group>
+    <group android:scaleX="-0.36" android:scaleY="0.36" android:translateX="91.92" android:translateY="38">
+        <path android:fillColor="#FFFFFF" android:pathData="M18,70 C25,70 27,65 30,62 C36,54 43,46 45,32 C46,22 47,7 59,7 C70,7 73,16 72,26 C71,34 68,38 69,45 L92.463,45.000 A7.537,7.537 0 0 1 92.463,60.073 L66,60.073 A2,2 0 0 0 66,64.073 L95.193,64.073 A6.807,6.807 0 0 1 95.193,77.688 L66,77.688 A2,2 0 0 0 66,81.688 L91.436,81.688 A6.564,6.564 0 0 1 91.436,94.817 L66,94.817 A2,2 0 0 0 66,98.817 L86.408,98.817 A5.592,5.592 0 0 1 86.408,110.000 L46,110 C36,110 30,104 18,104 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M-90,62 H7 A5,5 0 0 1 12,67 V107 A5,5 0 0 1 7,112 H-90 Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="5.2" android:strokeLineCap="round" android:pathData="M59,-6 L59,-24 M51.5,-3.6 L41.2,-18.4 M66.5,-3.6 L76.8,-18.4 M46.8,2.6 L35.5,-1.6 M71.2,2.6 L82.5,-1.6" />
+    </group>
+</vector>

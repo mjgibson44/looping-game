@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -40,16 +38,18 @@ import com.mgibson.loopinggame.core.Haptics
 import com.mgibson.loopinggame.core.MiniGameContext
 import com.mgibson.loopinggame.core.MiniGameResult
 import com.mgibson.loopinggame.ui.components.GameLoop
-import com.mgibson.loopinggame.ui.components.ModelState
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
+import com.mgibson.loopinggame.ui.components.ModelState
 import com.mgibson.loopinggame.ui.components.Theme
+import com.mgibson.loopinggame.ui.components.miniGameEdgeToEdge
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 @Composable
 fun NumberOrderView(ctx: MiniGameContext) {
@@ -75,15 +75,19 @@ fun NumberOrderView(ctx: MiniGameContext) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Progress(game, Modifier.miniGamePlayArea())
+            // No card: the numbers spread over all the space left, out to the screen's sides and down to
+            // the bottom.
             Canvas(
                 Modifier
-                    .weight(1f, fill = false)
-                    .aspectRatio((NumberOrderPuzzle.WIDTH / NumberOrderPuzzle.HEIGHT).toFloat())
+                    .weight(1f)
+                    .miniGameEdgeToEdge()
+                    .fillMaxWidth()
                     .pointerInput(Unit) {
                         detectTapGestures { location ->
-                            val scale = size.width / NumberOrderPuzzle.WIDTH
+                            val scaleX = size.width / NumberOrderPuzzle.WIDTH
+                            val scaleY = size.height / NumberOrderPuzzle.HEIGHT
                             Haptics.tap()
-                            game.update { tap(location.x / scale, location.y / scale) }
+                            game.update { tap(location.x / scaleX, location.y / scaleY) }
                         }
                     },
             ) { drawField(game.model, measurer) }
@@ -97,7 +101,7 @@ private fun Progress(game: ModelState<NumberOrderModel>, modifier: Modifier) {
     val model = game.model
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (index in 0 until model.puzzle.count) {
-            // Filled slots turn green with the number; the next slot to fill is tinted with the accent.
+            // Filled slots turn ink with the number; the next slot to fill is tinted with the accent.
             val isFilled = index < model.tapped.size
             val isNext = index == model.tapped.size && model.outcome == NumberOrderModel.Outcome.PLAYING
             val fill = if (isFilled) Theme.success else if (isNext) Theme.accent.copy(alpha = 0.25f) else Theme.surfaceStrong
@@ -111,7 +115,7 @@ private fun Progress(game: ModelState<NumberOrderModel>, modifier: Modifier) {
                         text,
                         fontSize = if (text.length > 4) 11.sp else 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = Theme.background,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
                     )
@@ -123,10 +127,16 @@ private fun Progress(game: ModelState<NumberOrderModel>, modifier: Modifier) {
 
 // Drawing
 
+/**
+ * The puzzle's field stretched over the whole space: positions scale on each axis separately, so the
+ * numbers spread out to fill it, while the shapes keep the smaller scale and stay round. Items sit at
+ * least a radius from the field's edges, so no shape is ever cut off.
+ */
 private fun DrawScope.drawField(model: NumberOrderModel, measurer: TextMeasurer) {
     if (size.width <= 0 || size.height <= 0) return
-    val scale = (size.width / NumberOrderPuzzle.WIDTH).toFloat()
-    drawRoundRect(Theme.surface, cornerRadius = CornerRadius(Theme.cornerRadius.toPx()))
+    val scaleX = size.width / NumberOrderPuzzle.WIDTH
+    val scaleY = size.height / NumberOrderPuzzle.HEIGHT
+    val shapeScale = min(scaleX, scaleY)
 
     for (item in model.items) {
         var pop = 0.0
@@ -135,12 +145,12 @@ private fun DrawScope.drawField(model: NumberOrderModel, measurer: TextMeasurer)
             pop = (model.time - tappedAt) / NumberOrderModel.POP_DURATION
             if (pop >= 1) continue
         }
-        val center = Offset((item.x * scale).toFloat(), (item.y * scale).toFloat())
-        val r = (NumberOrderPuzzle.RADIUS * scale * (1 + 0.3 * pop)).toFloat()
-        // Numbers to read are ink; a correct tap turns green as it fades, a wrong one red.
+        val center = Offset((item.x * scaleX).toFloat(), (item.y * scaleY).toFloat())
+        val r = (NumberOrderPuzzle.RADIUS * shapeScale * (1 + 0.3 * pop)).toFloat()
+        // Numbers to read are ink; a correct tap turns vermillion as it fades, a wrong one red.
         val fill = when {
             item.id == model.wrongItem -> Theme.failure
-            item.tappedAt != null -> Theme.success
+            item.tappedAt != null -> Theme.accent
             else -> Theme.ink
         }
         val alpha = (1 - pop).toFloat().coerceIn(0f, 1f)
