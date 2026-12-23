@@ -138,6 +138,10 @@ final class PartySession {
     private(set) var linkTrouble: String?
     /// The party has been found and this phone is still connecting to the players in it.
     private(set) var isLinking = false
+    /// TEMPORARY, see `PartyConnection.journal`. Not observed: the view that shows it redraws by
+    /// the clock.
+    var linkJournal: [String] { connection.journal }
+    var linkStanding: String { connection.standing }
 
     // The match
     private(set) var start: PartyStart?
@@ -559,6 +563,7 @@ final class PartySession {
     func setAway(_ nowAway: Bool) {
         guard nowAway != isAway else { return }
         if nowAway {
+            connection.note("app left the front")
             // The clock is shared, so the game can't wait: it ends here with what was scored.
             if phase == .countdown || phase == .playing { complete(.failure) }
             handOverHost()
@@ -619,6 +624,7 @@ final class PartySession {
     // MARK: Messages
 
     private func sayHello() {
+        connection.note("hello sent")
         connection.send(.hello(PartyHello(version: PartyRules.protocolVersion, name: myName, rating: myRating)))
     }
 
@@ -632,7 +638,11 @@ final class PartySession {
             sitOut(sender)
             names[sender] = hello.name
             hellos[sender] = hello
-            guard isHost, hello.version == PartyRules.protocolVersion else { return }
+            guard isHost, hello.version == PartyRules.protocolVersion else {
+                if isHost { connection.note("hello from \(hello.name), version \(hello.version): not let in") }
+                return
+            }
+            connection.note("hello from \(hello.name)")
             welcome(sender, hello)
         case .roster(let new):
             receive(new, from: sender)
@@ -719,6 +729,7 @@ final class PartySession {
         let old = roster
         roster = new
         for player in new.players { names[player.id] = player.name }
+        connection.note("roster in: \(new.players.count) players, \(new.contains(me) ? "lists" : "does not list") this phone")
         hostSilence = 0
         connection.setOpen(new.hostID == me)
         if new.contains(me) {

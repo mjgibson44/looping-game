@@ -4,5 +4,9 @@
 <dict>
 	<key>com.apple.developer.game-center</key>
 	<true/>
+	<!-- Group Activities (SharePlay). Game Center's real-time matches (Duel, Party) run over a
+	     SharePlay group session on current iOS; without this the match pairs and then fails. -->
+	<key>com.apple.developer.group-session</key>
+	<true/>
 </dict>
 </plist>

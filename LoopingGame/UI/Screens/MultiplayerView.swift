@@ -42,6 +42,9 @@ struct MultiplayerView: View {
             .presentationDetents(step == .join ? [.large] : [.height(height)])
             .presentationDragIndicator(.visible)
             .presentationBackground(Theme.background)
+            // TEMPORARY, see LinkCheck.swift: iOS asks about the local network here, before a
+            // search is out, and the journals show the answer.
+            .onAppear { NetCheck.shared.start() }
         }
     }
 

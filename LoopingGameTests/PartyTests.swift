@@ -383,7 +383,8 @@ struct PartySessionTests {
         #expect(party.host.myTier == .four && party[1].myTier == .one)
         let first = party.host.table.result(player: "p0", game: 0)
         #expect(first?.tier == 3)
-        #expect(first.map { $0.points == Int((Double($0.base) * 1.4).rounded()) } == true)
+        // A harder tier pays no more: the first game of a match is worth its plain score.
+        #expect(first.map { $0.points == $0.base } == true)
         party.playGame { $0 == 1 }
         #expect(party.host.myTier == .three && party[1].myTier == .two)
         #expect(party.host.table.result(player: "p0", game: 1)?.tier == 4)

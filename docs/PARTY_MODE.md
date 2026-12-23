@@ -155,6 +155,52 @@ toggle under Party). What only real phones can show:
 `-partyBots 5` opens a lobby with five bots (add `-partyFormat duels`, `royale` or `royaleDuos` for the other formats). Each bot is a real `PartySession` on an in-memory
 party, so everything but the playing is the real code.
 
+## The connection journal (temporary)
+
+Build 136 still left a second phone waiting for ever, with both phones on the same build and no
+error shown, and reading the code did not say why. From build 137 the connection keeps a journal
+(`PartyConnection.journal` and `standing`, `GameKitPartyConnection.note`): every request, match,
+link, drop and refusal with the time of day, plus the session's hellos and rosters. `PartyJournal`
+in `PartyView` shows it under the waiting screen's Cancel button and under the code in the lobby,
+so one screenshot from each phone says where joining stops. Take `PartyJournal` and its two uses
+out before the app goes to App Review (the journal itself can stay for the logs).
+
+Build 137 also has the host leave a new link alone for 6 seconds before it asks Game Center for
+the next player (`nextPlayerGap`), as the two-phone test did; whether asking at once breaks the
+link just made is a guess, not a finding.
+
+Build 137's journals showed Game Center pairing the two phones in about 4 seconds and the link
+between them then dropping after 2 seconds or never coming up, and a Duel between the same phones
+failed the same way, even as the first match after a fresh launch. So the fault is below the party
+code. Build 138 adds, all temporary and all in `Core/Engine/LinkCheck.swift`:
+
+- `NetCheck`: the iOS version, the network interfaces in use (Wi-Fi, cellular, a VPN), and whether
+  iOS lets the app reach the local network. It publishes a Bonjour service and looks for it (the
+  `NSBonjourServices` entry in `Config/LoopingGame-Info.plist` is only for this); the Multiplayer
+  menu starts it, so iOS asks there and not during a search. Its two lines head both journals.
+- `LinkJournal.duel` and `DuelJournal` in `DuelSetupView`: the same kind of journal for Duel's
+  search and link, under the Duel menu.
+- `NSLocalNetworkUsageDescription` in the Info.plist. The app had none. Whether Game Center's
+  matches need the local network permission is a guess (Apple's TN3179 says an app's own traffic
+  to local addresses does, and does not mention GameKit); if the journals show it does, this key
+  stays and the rest goes.
+
+Build 138's journals, from a phone on iOS 27.3 with the local network allowed and no VPN: every
+match, Party and Duel alike, was paired and 2 seconds later failed with
+`GameCenterFoundation.FastSyncTransportError 4`, and the matched player never connected. So the
+local network was not it. In the iOS 27.0 simulator's copy of that private framework, case 4 of
+that error is `groupSessionInvalidated`: "FastSync" is a match transport that runs over a
+SharePlay group session (GroupActivities), and the framework checks for the Group Activities
+entitlement, `com.apple.developer.group-session`, beside the Game Center one. The app did not
+have it. A developer on Apple's forum (thread 743961) had real-time matches stop working and
+fixed it by adding that entitlement, which Apple's real-time sample has. Build 139 adds it to
+`LoopingGame.entitlements` (the App ID needs the Group Activities capability, which automatic
+signing switches on). Whether that is the whole fix is not known until two phones connect.
+
+Before App Review, take out `LinkCheck.swift`, `DuelJournal`, the `LinkJournal` lines in
+`DuelConnection.swift`, `NetCheck.shared.start()` in `MultiplayerView` and the `NSBonjourServices`
+entry, with `PartyJournal`.
+
 ## How the pairing times were measured
 
 Build 131 still never paired two phones for a party, while a Duel between the same two phones

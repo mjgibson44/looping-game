@@ -402,6 +402,8 @@ private struct PartySearching: View {
             Button("Cancel", action: onCancel)
                 .buttonStyle(SecondaryButtonStyle())
                 .padding(.top, 6)
+            PartyJournal(session: session, lines: 14)
+                .padding(.top, 10)
         }
         .padding(.horizontal, 32)
         .task {
@@ -417,6 +419,35 @@ private struct PartySearching: View {
             return "Still looking. Check the code with the host. Each phone needs its own Game Center account and the same build of the app. This is build \(AppBuild.number)."
         }
         return "This can take a moment."
+    }
+}
+
+/// TEMPORARY (builds 137 on, until party joining is proven on phones; out again before the app
+/// goes to App Review): the connection's journal, so a screenshot says where joining stops.
+private struct PartyJournal: View {
+    let session: PartySession
+    let lines: Int
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let journal = session.linkJournal.suffix(lines)
+            if !session.linkStanding.isEmpty {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(session.linkStanding)
+                    ForEach(NetCheck.shared.lines, id: \.self) { line in
+                        Text(line)
+                    }
+                    ForEach(Array(journal.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                    }
+                }
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(Theme.mutedInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 }
 
@@ -519,6 +550,7 @@ private struct PartyLobby: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.mutedInk)
             }
+            PartyJournal(session: session, lines: 16)
         }
     }
 
