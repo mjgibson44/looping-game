@@ -10,7 +10,11 @@ import kotlin.math.max
  * tap turns that tile back up; a wrong tap (a decoy or a tile that was never shown) loses at once.
  * Wins when every lit tile is found.
  */
-class GridMemoryModel(val puzzle: GridMemoryPuzzle) {
+class GridMemoryModel(
+    val puzzle: GridMemoryPuzzle,
+    /** The study phase lasts until [startEarly] (Puzzle Precision), with no time limit. */
+    val untimedStudy: Boolean = false,
+) {
     enum class Phase { STUDYING, RECALL }
     enum class Outcome { PLAYING, WON, LOST }
 
@@ -43,7 +47,7 @@ class GridMemoryModel(val puzzle: GridMemoryPuzzle) {
     var outcome: Outcome = Outcome.PLAYING
         private set
 
-    fun copy(): GridMemoryModel = GridMemoryModel(puzzle).also {
+    fun copy(): GridMemoryModel = GridMemoryModel(puzzle, untimedStudy).also {
         it.elapsed = elapsed
         it.phase = phase
         it.found = found
@@ -67,7 +71,7 @@ class GridMemoryModel(val puzzle: GridMemoryPuzzle) {
     fun step(dt: Double) {
         if (phase != Phase.STUDYING) return
         elapsed += dt
-        if (elapsed >= puzzle.studyDuration) phase = Phase.RECALL
+        if (!untimedStudy && elapsed >= puzzle.studyDuration) phase = Phase.RECALL
     }
 
     /**

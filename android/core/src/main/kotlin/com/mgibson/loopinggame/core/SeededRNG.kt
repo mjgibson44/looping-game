@@ -20,30 +20,63 @@ class SeededRNG(seed: Long) {
         return z xor (z ushr 31)
     }
 
-    /** `next() % bound` with the 64 bits read as unsigned, like Swift's `rng.next() % UInt64(bound)`. */
-    fun nextInt(bound: Int): Int {
+    /**
+     * `next() % bound` with the 64 bits read as unsigned. Only for code whose Swift says
+     * `rng.next() % UInt64(bound)`; `Int.random(in: 0..<bound)` is [nextInt], which draws differently.
+     */
+    fun nextModulo(bound: Int): Int {
         require(bound > 0) { "bound must be positive" }
         return java.lang.Long.remainderUnsigned(next(), bound.toLong()).toInt()
     }
 
-    /** A uniform Int in [range], like Swift's `Int.random(in:using:)` (not bit-identical to it). */
-    fun nextInt(range: IntRange): Int = range.first + nextInt(range.last - range.first + 1)
+    /**
+     * Uniform in `0 until bound`, exactly as Swift's standard library draws it (`next(upperBound:)`,
+     * Lemire's nearly divisionless method: the high half of a 128-bit product, with a rare redraw).
+     * [nextInt], [pick] and [shuffle] are built on it, so the same seed gives the same puzzle on iOS
+     * and Android. `parity/` checks that; don't swap in Kotlin's own shuffles or ranges.
+     */
+    private fun nextUpTo(bound: Long): Long {
+        require(bound in 1..0xFFFF_FFFFL) { "bound must be positive and fit 32 bits" }
+        var random = next()
+        var low = random * bound
+        if (java.lang.Long.compareUnsigned(low, bound) < 0) {
+            val threshold = java.lang.Long.remainderUnsigned(-bound, bound)
+            while (java.lang.Long.compareUnsigned(low, threshold) < 0) {
+                random = next()
+                low = random * bound
+            }
+        }
+        return unsignedHigh(random, bound)
+    }
+
+    /**
+     * The high 64 bits of `a * b`, with `a` read as unsigned and `b` below 2^32. (By hand, since
+     * `Math.multiplyHigh` needs Android 12.)
+     */
+    private fun unsignedHigh(a: Long, b: Long): Long =
+        ((a ushr 32) * b + ((a and 0xFFFF_FFFFL) * b ushr 32)) ushr 32
+
+    /** A uniform Int in [range], bit-identical to Swift's `Int.random(in:using:)`. */
+    fun nextInt(range: IntRange): Int {
+        require(!range.isEmpty()) { "range must not be empty" }
+        return (range.first + nextUpTo(range.last.toLong() - range.first + 1)).toInt()
+    }
+
+    /** Uniform in `0 until bound`, bit-identical to Swift's `Int.random(in: 0..<bound, using:)`. */
+    fun nextInt(bound: Int): Int = nextUpTo(bound.toLong()).toInt()
 
     /** Uniform Double in 0 until 1. */
     fun unit(): Double = (next() ushr 11).toDouble() / (1L shl 53).toDouble()
 
-    /** A uniform Double in [from, until). */
-    fun nextDouble(from: Double, until: Double): Double = from + (until - from) * unit()
-
     fun chance(probability: Double): Boolean = unit() < probability
 
-    /** A random element, like Swift's `randomElement(using:)`. */
-    fun <T> pick(list: List<T>): T = list[nextInt(list.size)]
+    /** A random element, bit-identical to Swift's `randomElement(using:)`. */
+    fun <T> pick(list: List<T>): T = list[nextInt(list.indices)]
 
-    /** Fisher–Yates shuffle in place, like Swift's `shuffle(using:)` (not bit-identical to it). */
+    /** Shuffles in place, bit-identical to Swift's `shuffle(using:)` (which walks from the front). */
     fun <T> shuffle(list: MutableList<T>) {
-        for (i in list.size - 1 downTo 1) {
-            val j = nextInt(i + 1)
+        for (i in 0 until list.size - 1) {
+            val j = i + nextInt(0 until list.size - i)
             val tmp = list[i]
             list[i] = list[j]
             list[j] = tmp

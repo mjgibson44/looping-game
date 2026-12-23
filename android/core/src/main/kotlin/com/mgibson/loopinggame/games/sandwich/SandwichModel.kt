@@ -7,7 +7,11 @@ import kotlin.math.max
  * Build phase: it's hidden and the player taps the fillings in order from the bottom bun up.
  * The top bun goes on by itself after the last filling. A wrong ingredient loses.
  */
-class SandwichModel(val puzzle: SandwichPuzzle) {
+class SandwichModel(
+    val puzzle: SandwichPuzzle,
+    /** The study phase lasts until [startEarly] (Puzzle Precision), with no time limit. */
+    val untimedStudy: Boolean = false,
+) {
     enum class Phase { STUDYING, BUILDING }
     enum class Outcome { PLAYING, WON, LOST }
 
@@ -30,7 +34,7 @@ class SandwichModel(val puzzle: SandwichPuzzle) {
     fun step(dt: Double) {
         if (phase != Phase.STUDYING) return
         elapsed += dt
-        if (elapsed >= puzzle.studyDuration) phase = Phase.BUILDING
+        if (!untimedStudy && elapsed >= puzzle.studyDuration) phase = Phase.BUILDING
     }
 
     /** The player is ready before the study time runs out. */

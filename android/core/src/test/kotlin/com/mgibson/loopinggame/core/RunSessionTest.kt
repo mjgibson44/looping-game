@@ -196,9 +196,10 @@ class TierTest {
         // Rounds halves up like Swift: 11 × 0.92 = 10.12 → 10, 10 × 0.88 = 8.8 → 9, 6 × 0.92 = 5.52 → 6.
         assertEquals(10.0, Tier.THREE.reward(11.0))
         assertEquals(9.0, Tier.FOUR.reward(10.0))
-        // A fixed-length game lasts at most `reward - 3` seconds; a win still adds more than that.
+        // A fixed-length game lasts at most `reward - 3` seconds; a win still adds at least that. (Keep
+        // Count's 14 s rounds down to exactly 11 at tier 6, but it is over in well under that: KeepCountTest.)
         for (tier in Tier.entries) {
-            for (game in MiniGameRegistry.all) assertTrue(tier.reward(game.reward) > game.reward - 3, "${game.title} at tier ${tier.rawValue}")
+            for (game in MiniGameRegistry.all) assertTrue(tier.reward(game.reward) >= game.reward - 3, "${game.title} at tier ${tier.rawValue}")
         }
     }
 

@@ -12,7 +12,8 @@ data class RunConfig(
      * The HUD bar is full at this many seconds.
      */
     val maxBank: Double = 90.0,
-    val interstitialDuration: Double = 0.6,
+    /** Long enough for the result card's thumbs to fly in and settle. */
+    val interstitialDuration: Double = 0.9,
     /** The next game is shown frozen for this long before it starts. The clock is paused. */
     val readyDuration: Double = 0.8,
     /** "Getting harder" splash shown when the tier goes up. The clock is paused. */
@@ -31,11 +32,50 @@ data class RunConfig(
     val lifeBackEvery: Int = 10,
     /** Save per-game results, the run log and the game rotation between runs (off in tests). */
     val recordsStats: Boolean = true,
+    /**
+     * The score (and wins in a row) the run starts with. Only the debug `-startingScore` argument sets
+     * it, for store screenshots; such a run records nothing.
+     */
+    val startingScore: Int = 0,
+    /**
+     * The daily challenge this run is a try at: its games, their layouts and how the tiers climb come
+     * from the challenge, and the score is saved as the day's. Null for an ordinary run. Set it with
+     * [playing], which also sets the style and lives.
+     */
+    val daily: DailyChallenge? = null,
+    /**
+     * Practice's High score: the one game the run plays over and over, a tier harder every
+     * [HighScorePractice.WINS_PER_TIER] wins, up to level 12. Its best is kept per game, apart from the
+     * modes' bests. Make one with [highScore].
+     */
+    val highScoreGame: MiniGameID? = null,
 ) {
     /** The games the run draws from. */
-    val games: List<MiniGameID> get() = pool ?: MiniGameID.entries
-    /** A debug pool leaves the saved cycle alone. */
-    val usesRotation: Boolean get() = recordsStats && pool == null
+    val games: List<MiniGameID> get() = pool ?: daily?.kind?.games ?: MiniGameID.entries
+    /** A debug pool or a daily leaves the saved cycle alone. */
+    val usesRotation: Boolean get() = recordsStats && pool == null && daily == null
+    /** The rules the run's games play by. */
+    val rules: MiniGameRules get() = daily?.kind?.rules ?: mode.rules
+
+    /** This config as a try at a daily challenge, with the challenge's style, lives and games. */
+    fun playing(challenge: DailyChallenge): RunConfig =
+        copy(daily = challenge, mode = challenge.kind.mode, pool = null, startingLives = challenge.kind.lives)
+
+    companion object {
+        /** A High score practice of one game, in the Classic Timed style. */
+        fun highScore(game: MiniGameID): RunConfig = RunConfig(highScoreGame = game, pool = listOf(game))
+    }
+}
+
+/** Practice's High score: one game played over and over on the clock. */
+object HighScorePractice {
+    /**
+     * Every this many wins the game moves up a tier, through tier 6 and on to the faster levels up to
+     * [RunLevel.TOP] (12, at 33 wins).
+     */
+    const val WINS_PER_TIER = 3
+
+    fun level(score: Int): RunLevel = RunLevel(1 + score / WINS_PER_TIER)
 }
 
 /**
@@ -75,7 +115,7 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
 
     var timeRemaining: Double = config.startingTime
         private set
-    var score = 0
+    var score = config.startingScore
         private set
     var phase: Phase = Phase.Ready
         private set
@@ -97,7 +137,7 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
     /** Every game played and the time bank over time, for the game over summary. */
     val history = RunHistory(config.startingTime)
     /** Wins in a row (a loss resets it). Different from `score`, which counts every win in the run. */
-    var winsInARow = 0
+    var winsInARow = config.startingScore
         private set
     /** Bonuses from the game that just finished. */
     var lastRound = RoundSummary()
@@ -119,7 +159,8 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
         private set
 
     private val selector: GameSelector = if (config.usesRotation) RotationStore.load() else GameSelector(config.games)
-    private val rng = SeededRNG(seed)
+    /** A daily challenge is the same for everyone: its games are drawn from the day, not from chance. */
+    private val rng = SeededRNG(config.daily?.seed ?: seed)
     private var interstitialRemaining = 0.0
     private var readyRemaining = config.readyDuration
     private var tierUpRemaining = 0.0
@@ -144,15 +185,25 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
     /** Lives style: no clock, and the run ends when the lives run out. */
     val usesLives: Boolean get() = config.mode.style == RunStyle.LIVES
     val difficulty: Double get() = tier.difficulty
-    /** Expert starts at a higher tier and climbs from there with the same gaps between tiers. */
-    val tier: Tier get() = Tier.forScore(score + Tier.thresholds.getValue(config.mode.difficulty.startTier))
-    /** What winning the current game adds: its reward, scaled down by the tier. */
-    val currentReward: Double get() = tier.reward(current.reward)
+    /**
+     * How hard the run is now. Expert starts at a higher tier and climbs from there with the same gaps
+     * between tiers; a daily challenge climbs like the solo run of its name.
+     */
+    val level: RunLevel
+        get() = when {
+            config.highScoreGame != null -> HighScorePractice.level(score)
+            config.daily != null -> config.daily.kind.level(score)
+            else -> RunLevel(Tier.forScore(score + Tier.thresholds.getValue(config.mode.difficulty.startTier)))
+        }
+    /** The tier the games read their settings from. */
+    val tier: Tier get() = level.tier
+    /** What winning the current game adds: its reward, scaled down by the level. */
+    val currentReward: Double get() = level.reward(current.reward)
     /**
      * What losing the current game costs. A loss costs more than an honest attempt at a game you're
-     * weak at usually does, so failing on purpose to skip a game never pays; it grows with the tier.
+     * weak at usually does, so failing on purpose to skip a game never pays; it grows with the level.
      */
-    val currentPenalty: Double get() = tier.failurePenalty
+    val currentPenalty: Double get() = level.failurePenalty
 
     /** Context for the current round. Calls from a stale round are ignored. */
     fun context(): MiniGameContext {
@@ -163,11 +214,18 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
             finish = { finish(round, it) },
             penalize = { penalize(round, it) },
             bonus = { bonus(round, it) },
-            rules = config.mode.rules,
+            rules = config.rules,
         )
     }
 
     // Clock
+
+    /** The player left a run that isn't over. A daily try, and a High score practice, keep what it scored. */
+    fun abandon() {
+        if (phase == Phase.Over || !config.recordsStats) return
+        config.highScoreGame?.let { PracticeBestStore.record(score, it) }
+        config.daily?.let { DailyStore.record(score, it) }
+    }
 
     fun pause() {
         if (phase == Phase.Over || isPaused) return
@@ -212,7 +270,7 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
                     history.advance(used)
                     if (suddenDeathTimeLeft <= 0) {
                         recordStats(GameStats.Outcome.TIMEOUT)
-                        recordRound(GameStats.Outcome.TIMEOUT, tier)
+                        recordRound(GameStats.Outcome.TIMEOUT, level)
                         endRun()
                     }
                     return
@@ -253,25 +311,25 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
         if (round != this.round || phase != Phase.Playing) return
         val outcome = if (result == MiniGameResult.SUCCESS) GameStats.Outcome.WIN else GameStats.Outcome.LOSS
         recordStats(outcome)
-        val tierPlayed = tier
+        val played = level
         when {
-            usesLives -> finishWithLives(result, tierPlayed)
-            isSuddenDeath -> finishInSuddenDeath(result, tierPlayed)
-            else -> finishTimed(result, outcome, tierPlayed)
+            usesLives -> finishWithLives(result, played)
+            isSuddenDeath -> finishInSuddenDeath(result, played)
+            else -> finishTimed(result, outcome, played)
         }
         changed()
     }
 
-    private fun finishTimed(result: MiniGameResult, outcome: GameStats.Outcome, tierPlayed: Tier) {
+    private fun finishTimed(result: MiniGameResult, outcome: GameStats.Outcome, played: RunLevel) {
         val delta: Double
         var summary = RoundSummary()
         when (result) {
             MiniGameResult.SUCCESS -> {
                 delta = currentReward
-                val before = tier
+                val before = level
                 score += 1
                 winsInARow += 1
-                if (tier > before) pendingTierUp = tier
+                if (level > before) pendingTierUp = tier
                 summary = summary.copy(gameBonus = currentGameBonus)
                 if (config.streakBonusEvery > 0 && winsInARow % config.streakBonusEvery == 0) {
                     summary = summary.copy(
@@ -289,7 +347,7 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
         val bankBefore = timeRemaining
         timeRemaining = min(config.maxBank, timeRemaining + delta + summary.gameBonus + summary.streakBonus)
         history.recordJump(bankBefore, max(0.0, timeRemaining))
-        recordRound(outcome, tierPlayed)
+        recordRound(outcome, played)
         if (timeRemaining <= 0) {
             endRun()
             return
@@ -314,7 +372,7 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
      * Sudden death and the styles without a clock pay no time, so bonuses are ignored there.
      */
     fun bonus(round: Int, seconds: Double) {
-        if (round != this.round || phase != Phase.Playing || seconds <= 0 || isSuddenDeath || !config.mode.rules.bonuses) return
+        if (round != this.round || phase != Phase.Playing || seconds <= 0 || isSuddenDeath || !config.rules.bonuses) return
         currentGameBonus += seconds
         onBonus?.invoke()
         changed()
@@ -333,21 +391,21 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
     }
 
     /** A win scores but adds no time; a loss ends the run. */
-    private fun finishInSuddenDeath(result: MiniGameResult, tierPlayed: Tier) {
+    private fun finishInSuddenDeath(result: MiniGameResult, played: RunLevel) {
         lastRound = RoundSummary()
         when (result) {
             MiniGameResult.SUCCESS -> {
-                val before = tier
+                val before = level
                 score += 1
                 winsInARow += 1
-                if (tier > before) pendingTierUp = tier
-                recordRound(GameStats.Outcome.WIN, tierPlayed)
+                if (level > before) pendingTierUp = tier
+                recordRound(GameStats.Outcome.WIN, played)
                 phase = Phase.Result(MiniGameResult.SUCCESS, 0.0)
                 interstitialRemaining = config.interstitialDuration
             }
             MiniGameResult.FAILURE -> {
                 winsInARow = 0
-                recordRound(GameStats.Outcome.LOSS, tierPlayed)
+                recordRound(GameStats.Outcome.LOSS, played)
                 endRun()
             }
         }
@@ -357,14 +415,14 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
      * A win scores, and every `lifeBackEvery` wins in a row win back a lost life. A loss costs a life;
      * losing the last one ends the run.
      */
-    private fun finishWithLives(result: MiniGameResult, tierPlayed: Tier) {
+    private fun finishWithLives(result: MiniGameResult, played: RunLevel) {
         var summary = RoundSummary()
         when (result) {
             MiniGameResult.SUCCESS -> {
-                val before = tier
+                val before = level
                 score += 1
                 winsInARow += 1
-                if (tier > before) pendingTierUp = tier
+                if (level > before) pendingTierUp = tier
                 if (config.lifeBackEvery > 0 && winsInARow % config.lifeBackEvery == 0) {
                     summary = summary.copy(streakStep = winsInARow)
                     if (lives < config.startingLives) {
@@ -372,12 +430,12 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
                         summary = summary.copy(gainedLife = true)
                     }
                 }
-                recordRound(GameStats.Outcome.WIN, tierPlayed)
+                recordRound(GameStats.Outcome.WIN, played)
             }
             MiniGameResult.FAILURE -> {
                 winsInARow = 0
                 lives -= 1
-                recordRound(GameStats.Outcome.LOSS, tierPlayed)
+                recordRound(GameStats.Outcome.LOSS, played)
                 if (lives <= 0) {
                     endRun()
                     return
@@ -390,12 +448,15 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
     }
 
     private fun recordStats(outcome: GameStats.Outcome) {
-        if (!config.recordsStats) return
+        // A daily's games can run faster than normal, so their times don't go into the stats. Practice
+        // stays out of the stats too.
+        if (!config.recordsStats || config.daily != null || config.highScoreGame != null) return
         GameStatsStore.record(current.id, outcome, currentGameElapsed)
     }
 
-    private fun recordRound(outcome: GameStats.Outcome, tier: Tier) {
-        history.recordRound(round, current, tier, outcome, currentGameStartedAt, max(0.0, timeRemaining))
+    /** `level` is the one the game was played at; a win may already have moved the run on. */
+    private fun recordRound(outcome: GameStats.Outcome, level: RunLevel) {
+        history.recordRound(round, current, level.tier, outcome, currentGameStartedAt, max(0.0, timeRemaining), level.number)
     }
 
     private fun startNextGame() {
@@ -419,6 +480,14 @@ class RunSession(val config: RunConfig = RunConfig(), seed: Long = kotlin.random
         history.end()
         phase = Phase.Over
         if (!config.recordsStats) return
+        config.daily?.let {
+            isNewBest = DailyStore.record(score, it)
+            return
+        }
+        config.highScoreGame?.let {
+            isNewBest = PracticeBestStore.record(score, it)
+            return
+        }
         isNewBest = HighScoreStore.record(score, config.mode)
         RunLogStore.record(score, history.rounds.size, config.mode)
     }

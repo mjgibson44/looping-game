@@ -130,7 +130,7 @@ object TetrisPlacementGenerator {
 
         // 1. The finished stack: a ragged surface within 3 rows of `top`, solid underneath.
         val heights = mutableListOf<Int>()
-        var h = top - rng.nextInt(3)
+        var h = top - rng.nextModulo(3)
         repeat(width) {
             heights += h
             val roll = rng.unit()
@@ -148,9 +148,9 @@ object TetrisPlacementGenerator {
             // Pick a kind first so shapes with many fitting spots don't dominate; avoid immediate repeats.
             var kinds = candidates.map { it.shape.tile }.distinct().sortedBy { it.name }
             if (kinds.size > 1 && previousTile != null) kinds = kinds.filter { it != previousTile }
-            val kind = kinds[rng.nextInt(kinds.size)]
+            val kind = kinds[rng.nextModulo(kinds.size)]
             val options = candidates.filter { it.shape.tile == kind }
-            val slot = options[rng.nextInt(options.size)]
+            val slot = options[rng.nextModulo(options.size)]
             for (cell in slot.shape.cellsAt(slot.x, slot.y)) board[cell.x, cell.y] = null
             slots += slot
             previousTile = kind
@@ -165,7 +165,7 @@ object TetrisPlacementGenerator {
             val buried = (0 until width).filter { x -> y + 1 < board.height && board[x, y + 1] != null }
             val pool = if (buried.isEmpty()) (0 until width).filter { TetrisCell(it, y + 1) !in slotCells } else buried
             if (pool.isEmpty()) return null
-            board[pool[rng.nextInt(pool.size)], y] = null
+            board[pool[rng.nextModulo(pool.size)], y] = null
         }
 
         // 4. Organic noise: occasional second hole deep in the stack, below the carved area.
@@ -173,7 +173,7 @@ object TetrisPlacementGenerator {
             for (y in 0 until lowestSlotRow - 1) {
                 if (!rng.chance(0.3)) continue
                 val buried = (0 until width).filter { board[it, y] != null && board[it, y + 1] != null }
-                if (buried.isNotEmpty()) board[buried[rng.nextInt(buried.size)], y] = null
+                if (buried.isNotEmpty()) board[buried[rng.nextModulo(buried.size)], y] = null
             }
         }
 

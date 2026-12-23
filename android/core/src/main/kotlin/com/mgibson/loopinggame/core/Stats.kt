@@ -71,6 +71,20 @@ object HighScoreStore {
     }
 }
 
+/** The best score of each game's High score practice. */
+object PracticeBestStore {
+    fun key(game: MiniGameID): String = "practiceBest.${game.rawValue}"
+
+    fun best(game: MiniGameID): Int = Storage.store.getInt(key(game)) ?: 0
+
+    /** Saves `score` if it beats the game's best. Returns true when it's a new best. */
+    fun record(score: Int, game: MiniGameID): Boolean {
+        if (score <= best(game)) return false
+        Storage.store.putInt(key(game), score)
+        return true
+    }
+}
+
 /**
  * Every finished run's score, for the home screen graph. Keeps the most recent [LIMIT] runs plus
  * running totals of all of them.
