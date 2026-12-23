@@ -1,11 +1,12 @@
-# Looping for Android
+# Two Thumbs Up for Android
 
-The Android version of Looping, written in Kotlin with Jetpack Compose. It plays the same 29 mini games
-with the same rules as the iOS app (see `../CLAUDE.md` for the game's design). Not included yet: Duel
-(the iOS version runs on Game Center) and online leaderboards. Best scores are kept on the device.
+The Android version of Two Thumbs Up, written in Kotlin with Jetpack Compose. It plays the same 31 mini games
+with the same rules as the iOS app (see `../CLAUDE.md` for the game's design), including the daily
+challenges and High score practice. `../docs/PARITY.md` says how the two are kept in step and where they
+differ: Duel, Party and leaderboards run on Game Center, so Android doesn't have them.
 
 New here? `GETTING_STARTED.md` walks through installing the tools, running the app on a phone and
-finding your way around the code.
+finding your way around the code. `PLAY_STORE.md` is the list for releasing it.
 
 ## Layout
 
@@ -30,7 +31,8 @@ Open this folder (`android/`) in Android Studio, or from the command line with t
 ```sh
 ./gradlew :app:assembleDebug      # build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:installDebug       # install on a connected device or emulator
-./gradlew :core:test              # unit tests (no SDK needed)
+./gradlew :app:bundleRelease      # for Google Play (see PLAY_STORE.md)
+./gradlew :core:test              # unit tests, and the check against the iOS rules (no SDK needed)
 ```
 
 Without an Android SDK, Gradle leaves `:app` out and still builds `:core` and `:desktop`.
@@ -38,11 +40,13 @@ Without an Android SDK, Gradle leaves `:app` out and still builds `:core` and `:
 Debug launch options (the iOS app's launch arguments) go in an `args` extra:
 
 ```sh
-adb shell am start -n com.mgibson.loopinggame/.android.MainActivity --es args "-practice stacker -tier 3"
+adb shell am start -n com.mgibson.loopinggame.debug/com.mgibson.loopinggame.android.MainActivity --es args "-practice stacker -tier 3"
 ```
 
+The debug build installs beside the store one, as "Thumbs Debug". `-run` opens straight into a run;
 `-pool <id,id,...>` limits a run to some games; `-startingTime <seconds>` shrinks the starting bank;
-`-practice <id> [-tier 1...6] [-rules Timed|Lives|\"Lives Expert\"|Points] [-seed <hex>]` opens a game in Practice (the seed is shown on its result card).
+`-startingScore <n>` starts at that score without saving; `-daily classic|expert|marathon|gauntlet` opens a daily
+without using the day's try; `-practice <id> [-tier 1...12] [-rules Timed|Lives|\"Lives Expert\"|Points] [-seed <hex>]` opens a game in Practice (the seed is shown on its result card).
 
 ### Desktop build and screenshots
 
@@ -54,7 +58,8 @@ adb shell am start -n com.mgibson.loopinggame/.android.MainActivity --es args "-
 `-screenshot <file>` renders headless. `-dark` is dark mode, `-se` an iPhone SE-sized screen (375×667,
 otherwise 390×844), `-time <s>` how long to run first. `-tap x,y@t`, `-hold x,y@t1-t2` and
 `-drag x1,y1>x2,y2@t1-t2` touch the screen (points in dp, repeatable); `-frames <dir> [-every <s>]`
-also saves a frame every so often.
+also saves a frame every so often. `-gallery <folder> [-only stacker,home] [-tier 3]` draws the home screen,
+its menus and every game in light and dark, to look over after a change.
 
 The desktop build uses Compose for Desktop 1.5, the newest release that resolves from Maven Central
 alone; the app uses Jetpack Compose from Google's Maven. Keep the shared UI to API both have.
@@ -62,9 +67,10 @@ alone; the app uses Jetpack Compose from Google's Maven. Keep the shared UI to A
 ## Porting notes (Swift → Kotlin)
 
 - `SeededRNG` is the same SplitMix64. `rng.next()` returns a `Long` holding the 64 bits;
-  `Int(rng.next() % UInt64(n))` is `rng.nextInt(n)`. `rng.unit()`, `rng.chance(p)` are the same.
+  `Int(rng.next() % UInt64(n))` is `rng.nextModulo(n)`. `rng.unit()`, `rng.chance(p)` are the same.
   `Int.random(in:using:)`, `randomElement`, `shuffled` become `rng.nextInt(range)`, `rng.pick(list)`,
-  `rng.shuffled(list)` (deterministic, not bit-identical to Swift's).
+  `rng.shuffled(list)`, which draw exactly what Swift's do. Keep the draws in the same order: the same seed
+  has to give the same puzzle (`ParityTest`).
 - Swift's `x.rounded()` rounds halves away from zero; Kotlin's `round` doesn't. Use `x.roundedAway()` /
   `x.roundToIntAway()`. `Double.lerp(a, b, t)` / `Int.lerp` are `lerp(a, b, t)`.
 - `Tier(difficulty:)` is `Tier.of(difficulty)`; `tier.pick(...)` is the same. `CGPoint` math is `Vec2`.

@@ -1,18 +1,19 @@
-# Getting started with Looping for Android
+# Getting started with Two Thumbs Up for Android
 
 Hi Eli! This guide takes you from a fresh clone to the game running on your phone, then shows you
 around the code. `README.md` in this folder is the shorter technical reference; this guide is the walk-through.
 
 ## What the game is
 
-Looping is a phone game made of 29 quick mini games played back to back. You start with a 60-second
+Two Thumbs Up is a phone game made of 31 quick mini games played back to back. You start with a 60-second
 time bank. Winning a game adds time, losing one costs time, and the run ends when the bank runs out.
-Your score is the number of games won. There are four modes (Classic/Expert × Timed/Lives) and a
-Practice screen for playing any game on its own. The full rules are at the top of `../CLAUDE.md`.
+Your score is the number of games won. There are four modes (Classic/Expert × Timed/Lives), four
+daily challenges and a Practice screen for playing any game on its own. The full rules are at the top of `../CLAUDE.md`.
 
 The game started on iOS (the Swift code in `../LoopingGame/`). This folder is the Android port in
-Kotlin and Jetpack Compose. It has the same games, rules and look. It doesn't have the iOS Duel mode or
+Kotlin and Jetpack Compose. It has the same games, rules and look. It doesn't have the iOS multiplayer or
 online leaderboards (both use Apple's Game Center); best scores are kept on the phone.
+`../docs/PARITY.md` lists every difference.
 
 ## 1. Install the tools
 
@@ -32,9 +33,7 @@ git clone https://github.com/mjgibson44/looping-game.git
 cd looping-game
 ```
 
-Ask for access if the repo is private. The Android work is on the
-`claude/android-app-version-tmdmvi` branch until it's merged; check it out with
-`git checkout claude/android-app-version-tmdmvi` if `android/` isn't on `main` yet.
+Ask for access if the repo is private.
 
 ## 3. Open it and run it
 
@@ -43,7 +42,7 @@ Ask for access if the repo is private. The Android work is on the
    so give it a few minutes. If it asks you to install an SDK platform, say yes.
 3. At the top, pick the **`app`** run configuration and your phone or emulator, then press **Run ▶**.
 
-That's it: the home screen should appear. Tap **Play Solo** to start a run, or **Practice** to try a
+That's it: the home screen should appear. Tap **Solo** and pick a mode to start a run, or **Practice** to try a
 single game.
 
 ### From the command line instead
@@ -54,7 +53,7 @@ yourself (`sdk.dir=/path/to/Android/sdk`) or set `ANDROID_HOME`. Then, from `and
 ```sh
 ./gradlew :app:assembleDebug    # builds app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:installDebug     # builds and installs it on the connected phone/emulator
-./gradlew :core:test            # runs the unit tests (about 530 of them; takes a few minutes)
+./gradlew :core:test            # runs the unit tests (about 590 of them; takes a minute or two)
 ```
 
 If Gradle can't find the SDK, it quietly leaves the `app` module out and builds only the other modules.
@@ -90,12 +89,12 @@ Practice lets you pick any game and difficulty tier from the app. To jump straig
 options with an `args` extra (debug builds only):
 
 ```sh
-adb shell am start -n com.mgibson.loopinggame/.android.MainActivity --es args "-practice stacker -tier 3"
+adb shell am start -n com.mgibson.loopinggame.debug/com.mgibson.loopinggame.android.MainActivity --es args "-practice stacker -tier 3"
 ```
 
 | Option | What it does |
 |---|---|
-| `-practice <id> -tier 1…6` | Opens a game in Practice at a tier. The id is the game's iOS name, e.g. `stacker`, `iceColdBeer`, `spotDifference`. |
+| `-practice <id> -tier 1…12` | Opens a game in Practice at a tier. The id is the game's iOS name, e.g. `stacker`, `iceColdBeer`, `spotDifference`. |
 | `-rules "Lives Expert"` | Opens Practice with that mode's rules. |
 | `-seed <hex>` | Replays the same puzzle (Practice shows the seed on its result card). |
 | `-pool stacker,ski` | Limits a run to some games. |
@@ -125,6 +124,7 @@ not on desktop, you've probably used a newer Compose API; prefer one that works 
 - **Keep it in step with iOS.** The two versions are meant to play the same. When a game changes on one,
   change the other: the Swift version of each game is in `../LoopingGame/Games/<Name>/` and its tests in
   `../LoopingGameTests/`. The Kotlin files mirror them closely, so they're easy to compare side by side.
+  `../parity/status.sh` lists what changed on iOS and isn't here yet, and `../docs/PARITY.md` has the steps.
 - **Look and feel:** the "Visual style" section of `../CLAUDE.md` describes the house style (flat
   shapes, theme colours only, works in dark mode). Use the colours in `Theme` (`ui/.../components/Theme.kt`)
   rather than new ones.
@@ -135,20 +135,8 @@ not on desktop, you've probably used a newer Compose API; prefer one that works 
 
 ## 7. Making a release build
 
-Debug builds are fine for testing on your own phone. To share the app more widely or publish it to
-Google Play, you need a signed release build:
-
-1. In Android Studio choose **Build → Generate Signed App Bundle / APK**. Follow it to create a new
-   keystore (a file holding your signing key) and build an **Android App Bundle** (`.aab`).
-2. **Keep the keystore file and its passwords somewhere safe, and never commit them to git.** Every
-   future update must be signed with the same key.
-3. Before publishing, raise `versionCode` (and usually `versionName`) in `app/build.gradle.kts` for each
-   new upload.
-4. Upload the `.aab` in the Google Play Console (a developer account costs a one-time fee). Start with
-   *Internal testing* so you can try it on a few phones first.
-
-The app id is `com.mgibson.loopinggame`; check with the repo owner before changing it, since it can't change
-after the app is published.
+Debug builds are fine for testing on your own phone. `PLAY_STORE.md` has the steps for a signed release build
+and everything Google Play asks for. **Never commit the keystore or its passwords.**
 
 ## 8. If something goes wrong
 
@@ -162,9 +150,7 @@ after the app is published.
 
 ## What's not done yet
 
-- **Duel** (play against someone else) and **online leaderboards**. On iOS these use Game Center; an
-  Android version would need something like Google Play Games or a small server.
-- **Store listing:** screenshots, description and a privacy policy, for Google Play.
 - **Testing on real phones.** It has been tested on the desktop build and with unit tests, but not yet on
-  a range of Android devices. Feedback on how it feels on yours (touch timing, sound, vibration, layout
-  on your screen size) is very welcome.
+  Android devices. How it feels on yours (touch timing, sound, vibration, layout) is the most useful thing to know.
+- **Multiplayer and online leaderboards**: see `../docs/PARITY.md` for what they would take.
+- **The Google Play release**: see `PLAY_STORE.md`.
