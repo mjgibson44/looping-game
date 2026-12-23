@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -505,7 +505,8 @@ private fun SuddenDeathTag(fraction: Float, modifier: Modifier) {
         val full = maxWidth
         SuddenDeathLabel(Theme.failure)
         Box(Modifier.fillMaxHeight().width(full * animated).clip(RoundedCornerShape(50)).background(Theme.failure)) {
-            Box(Modifier.requiredWidth(full).fillMaxHeight().align(Alignment.CenterStart)) { SuddenDeathLabel(Theme.background) }
+            // The full bar's width from the left edge, so both copies of the label line up.
+            Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(full).fillMaxHeight()) { SuddenDeathLabel(Theme.background) }
         }
     }
 }
