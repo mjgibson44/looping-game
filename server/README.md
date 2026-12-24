@@ -24,6 +24,8 @@ npm test         # the tests, in Cloudflare's own runtime
 npm run check    # formatting, lint and types
 ```
 
+GitHub runs all of these on every pull request (`.github/workflows/server.yml`).
+
 | File                   | What it holds                                                                      |
 | ---------------------- | ---------------------------------------------------------------------------------- |
 | `src/index.ts`         | The addresses below, and the limits on each caller                                 |
