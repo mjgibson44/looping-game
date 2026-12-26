@@ -17,7 +17,7 @@ class BufferedDuelConnection: DuelConnection {
     let opponentName: String
     let localSide: DuelSide
     private var buffer: [DuelMessage] = []
-    private var isDisconnected = false
+    private(set) var isDisconnected = false
 
     var onMessage: ((DuelMessage) -> Void)? {
         didSet {
@@ -133,15 +133,23 @@ final class GameKitDuelConnection: BufferedDuelConnection {
 /// TEMPORARY, see LinkCheck.swift: writes down what a match does between Game Center pairing the
 /// players and the other player connecting, when nothing else is listening to it.
 private final class DuelMatchWatcher: NSObject, GKMatchDelegate, @unchecked Sendable {
+    /// The match failed, or its player left, before the duel had the link.
+    var failed = false
+
     nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
         let what = state == .connected ? "player connected" : state == .disconnected ? "player disconnected" : "player state unknown"
-        Task { @MainActor in LinkJournal.duel.note(what) }
+        let gone = state == .disconnected
+        Task { @MainActor in
+            if gone { self.failed = true }
+            LinkJournal.duel.note(what)
+        }
     }
 
     nonisolated func match(_ match: GKMatch, didFailWithError error: (any Error)?) {
         let what = "match failed: " + (error.map(LinkJournal.short) ?? "no error given")
         let full = error.map(LinkJournal.full) ?? []
         Task { @MainActor in
+            self.failed = true
             LinkJournal.keep(full)
             LinkJournal.duel.note(what)
         }
@@ -157,49 +165,83 @@ enum DuelMatchmaker {
         var errorDescription: String? {
             switch self {
             case .signedOut: "Sign in to Game Center to duel."
-            case .noOpponent: "The other player didn't connect."
+            case .noOpponent: "Couldn't connect to the other player. If you're on Wi-Fi, try turning Wi-Fi off and using mobile data."
             }
         }
     }
 
-    static func findOpponent(_ settings: DuelSettings) async throws -> GameKitDuelConnection {
+    /// How many matches a search tries. On current iOS Game Center's own connection often fails
+    /// 2 or 3 seconds after a match is made when a phone is on Wi-Fi, and the next try often holds.
+    static let attempts = 4
+    /// How long after the match is made a link has to hold before the duel starts on it: the
+    /// failure comes within about 3 seconds of the match, and the two phones hear of the match
+    /// up to 3 seconds apart.
+    private static let settleTime: TimeInterval = 6
+
+    /// `onRetry` hears the number of each try after the first.
+    static func findOpponent(_ settings: DuelSettings, onRetry: (Int) -> Void = { _ in }) async throws -> GameKitDuelConnection {
         guard GKLocalPlayer.local.isAuthenticated else { throw Failure.signedOut }
-        let request = GKMatchRequest()
-        request.minPlayers = 2
-        request.maxPlayers = 2
-        request.playerGroup = settings.playerGroup
         let journal = LinkJournal.duel
-        journal.note("build \(AppBuild.number): ask, group \(settings.playerGroup)")
-        let match: GKMatch
-        do {
-            match = try await GKMatchmaker.shared().findMatch(for: request)
-        } catch {
-            journal.note("request failed: \(LinkJournal.short(error))")
-            throw error
-        }
-        journal.note("matched: \(match.players.count) connected, \(match.expectedPlayerCount) expected")
-        let watcher = DuelMatchWatcher()
-        match.delegate = watcher
-        // Usually the opponent is connected by now; give them a few seconds if not.
-        do {
-            for _ in 0..<50 where match.players.isEmpty {
-                try await Task.sleep(for: .milliseconds(200))
+        for attempt in 1...attempts {
+            if attempt > 1 {
+                onRetry(attempt)
+                // Game Center gets a moment between a match closed and the next request.
+                try await Task.sleep(for: .milliseconds(1500))
             }
-        } catch {
-            journal.note("given up while the matched player was connecting")
-            match.delegate = nil
-            match.disconnect()
-            throw error
+            let request = GKMatchRequest()
+            request.minPlayers = 2
+            request.maxPlayers = 2
+            request.playerGroup = settings.playerGroup
+            journal.note("build \(AppBuild.number): ask #\(attempt), group \(settings.playerGroup)")
+            let match: GKMatch
+            do {
+                match = try await GKMatchmaker.shared().findMatch(for: request)
+            } catch {
+                journal.note("request failed: \(LinkJournal.short(error))")
+                throw error
+            }
+            let matchedAt = Date()
+            journal.note("matched: \(match.players.count) connected, \(match.expectedPlayerCount) expected")
+            let watcher = DuelMatchWatcher()
+            match.delegate = watcher
+            // Usually the opponent is connected by now; give them a few seconds if not.
+            do {
+                for _ in 0..<50 where match.players.isEmpty && !watcher.failed {
+                    try await Task.sleep(for: .milliseconds(200))
+                }
+            } catch {
+                journal.note("given up while the matched player was connecting")
+                match.delegate = nil
+                match.disconnect()
+                throw error
+            }
+            // The match holds its delegate weakly; the watcher has to live until here.
+            let failed = withExtendedLifetime(watcher) { watcher.failed }
+            guard !failed, let connection = GameKitDuelConnection(match: match) else {
+                journal.note(failed ? "the match failed before the player connected" : "matched player never connected in 10 s")
+                match.delegate = nil
+                match.disconnect()
+                continue
+            }
+            // The connection holds what arrives until the duel takes it, so nothing is lost
+            // while the link proves itself.
+            do {
+                while !connection.isDisconnected, Date().timeIntervalSince(matchedAt) < settleTime {
+                    try await Task.sleep(for: .milliseconds(200))
+                }
+            } catch {
+                connection.disconnect()
+                throw error
+            }
+            if connection.isDisconnected {
+                journal.note("the link dropped before the duel began")
+                connection.disconnect()
+                continue
+            }
+            return connection
         }
-        // The match holds its delegate weakly; the watcher has to live until here.
-        withExtendedLifetime(watcher) {}
-        guard let connection = GameKitDuelConnection(match: match) else {
-            journal.note("matched player never connected in 10 s")
-            match.delegate = nil
-            match.disconnect()
-            throw Failure.noOpponent
-        }
-        return connection
+        journal.note("gave up after \(attempts) tries")
+        throw Failure.noOpponent
     }
 
     static func cancel() {

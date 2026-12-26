@@ -197,6 +197,32 @@ fixed it by adding that entitlement, which Apple's real-time sample has. Build 1
 `LoopingGame.entitlements` (the App ID needs the Group Activities capability, which automatic
 signing switches on). Whether that is the whole fix is not known until two phones connect.
 
+Build 139 failed the same way, so the entitlement is not what the transport checks (Apple's
+code agrees: it is consulted only for Game Center's SharePlay feature). Build 140 put the error's
+full text on screen: "GroupSessionInvalidated: Game[...] session[...] changed to invalidated
+state., connectionError". With that build, two phones on 2026-12-26:
+
+- both on mobile data: Duel and Party connected (the first time Party ever did between phones);
+- a phone on the tester's home Wi-Fi: failed every time, also against a phone on mobile data,
+  where the two linked and swapped hello and roster before the Wi-Fi phone lost the session a
+  second later (FaceTime works on that Wi-Fi);
+- a phone on the other's Personal Hotspot: about half the tries connected.
+
+The error always came 2 to 3 seconds after the match was made, and a link that outlived that
+stayed up. So Game Center's connection fails while it is set up on some networks, the app cannot
+pick another transport (the choice comes from Apple's server), and how common such networks are
+is not known: one home network and one hotspot are all the evidence. Developers reported the
+same kind of thing of the old transport (Apple forum thread 25872, 2015).
+
+What the app does about it, from build 141:
+
+- Duel (`DuelMatchmaker.findOpponent`) tries up to 4 matches, gives a match up as soon as it
+  says it failed, and holds a new link for 6 seconds after the match before the duel starts on
+  it (the connection keeps what arrives meanwhile), so a link that is about to fail costs a
+  retry and not a duel that ends as it begins. When every try fails it suggests mobile data.
+- Party asks again at once when a pending match says it failed, where it used to wait out the
+  15 seconds, and after two failed links in a row shows `GameKitPartyConnection.wifiHint`.
+
 Before App Review, take out `LinkCheck.swift`, `DuelJournal`, the `LinkJournal` lines in
 `DuelConnection.swift`, `NetCheck.shared.start()` in `MultiplayerView` and the `NSBonjourServices`
 entry, with `PartyJournal`.

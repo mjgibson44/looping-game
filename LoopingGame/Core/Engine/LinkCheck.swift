@@ -117,7 +117,7 @@ final class NetCheck {
         var parts = path.availableInterfaces.map { "\($0.name) \(kind($0.type))" }
         if path.isExpensive { parts.append("expensive") }
         if path.isConstrained { parts.append("Low Data Mode") }
-        if !path.supportsIPv4 { parts.append("no IPv4") }
+        parts.append(path.supportsIPv4 && path.supportsIPv6 ? "v4+v6" : path.supportsIPv6 ? "v6 only" : "v4 only")
         return parts.joined(separator: ", ")
     }
 
