@@ -11,8 +11,8 @@ enum Relay {
     /// Center's connection, whose code goes once the relay has taken over.
     static let isOn = true
 
-    /// Where the relay runs.
-    private static let home = "wss://relay-not-deployed.invalid"
+    /// Where the relay runs: the Worker `two-thumbs-up-relay` on Cloudflare (see relay/README.md).
+    private static let home = "wss://two-thumbs-up-relay.mjgibson44.workers.dev"
 
     static var address: String {
         #if DEBUG

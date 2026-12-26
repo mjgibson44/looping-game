@@ -28,7 +28,9 @@ The app's live tests (`RelayLiveTests`) run when xcodebuild is given
     npm run deploy          # prints the address, https://two-thumbs-up-relay.<subdomain>.workers.dev
     npm run smoke -- wss://two-thumbs-up-relay.<subdomain>.workers.dev
 
-The app's `Relay.home` holds that address with `wss://` in front. A deploy closes every socket:
+It is deployed at `wss://two-thumbs-up-relay.mjgibson44.workers.dev`, which is what the app's
+`Relay.home` holds. Builds that are out keep using the address they were built with, so it has
+to stay. A deploy closes every socket:
 the phones connect again by themselves within a second or two and the app brings everyone up to
 date (`PartySession.catchUp`); a duel in progress ends. So deploy when few are playing.
 
