@@ -90,7 +90,12 @@ struct DuelSetupView: View {
         let settings = settings
         search = Task {
             do {
-                let connection = try await DuelMatchmaker.findOpponent(settings) { attempt = $0 }
+                let connection: DuelConnection
+                if Relay.isOn {
+                    connection = try await RelayDuelMatchmaker.findOpponent(settings)
+                } else {
+                    connection = try await DuelMatchmaker.findOpponent(settings) { attempt = $0 }
+                }
                 search = nil
                 onMatched(connection, settings)
             } catch {
@@ -106,7 +111,11 @@ struct DuelSetupView: View {
         guard let task = search else { return }
         search = nil
         task.cancel()
-        DuelMatchmaker.cancel()
+        if Relay.isOn {
+            RelayDuelMatchmaker.cancel()
+        } else {
+            DuelMatchmaker.cancel()
+        }
     }
 }
 

@@ -7,3 +7,6 @@ DerivedData/
 
 # Raw simulator recordings the App Store preview is cut from (large; re-record them if needed)
 AppStore/video/clips/
+
+# The relay's dependencies (npm install in relay/)
+relay/node_modules/

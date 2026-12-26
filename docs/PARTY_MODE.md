@@ -126,6 +126,8 @@ one is left (`PartyRoyale.swift`: `RoyaleRules`, `RoyaleState`).
   before its first, never asks within a second and a half of a cancel, and takes a refused
   request back before asking again; the refusal is only shown if it happens three times running.
   Not proven on phones that this is the whole cause.
+- **Cut off (over the relay):** every phone has its own line to the relay, so one phone can be
+  cut off alone, the host included. See "The relay" below.
 - **Dropped connection:** in the in-memory party of the tests and bots a line can fail outright:
   the player sees Connection lost with a Rejoin button, which looks for the party's code again.
 - **Closed app:** the Multiplayer menu offers "Rejoin party CODE" for 20 minutes.
@@ -154,6 +156,42 @@ toggle under Party). What only real phones can show:
 
 `-partyBots 5` opens a lobby with five bots (add `-partyFormat duels`, `royale` or `royaleDuos` for the other formats). Each bot is a real `PartySession` on an in-memory
 party, so everything but the playing is the real code.
+
+## The relay
+
+Game Center's own connection between phones fails on some Wi-Fi networks (see the journal section
+below for what was measured), and the app cannot choose another. So from build 141 a party and a
+duel run over a small server of our own, the relay (`relay/` in this repository, with its own
+README and tests; `Relay.isOn` switches the app back to Game Center's connection while the relay
+is being proven). Game Center still says who the player is and keeps the leaderboards.
+
+- Every phone opens one WebSocket to the relay (`RelaySocket`), an ordinary secure connection
+  that goes wherever the web does. The relay hands what a phone sends to the others in its room,
+  and understands none of it.
+- **Party** (`RelayPartyConnection`): the room is named after the code and the party protocol's
+  version. It is there as soon as a phone is in it, so nothing is looked for: the host is in at
+  once and a guest sees who else is. A guest alone in a room for 5 seconds is told nobody else is
+  in that party yet.
+- **Duel** (`RelayDuelMatchmaker`, `RelayDuelConnection`): the relay pairs the first two phones
+  that ask in the same group (the format and difficulty), the one that waited is the host, and
+  the same socket carries the duel.
+- **A dropped line:** the phone pings the relay every 3 seconds and takes 9 seconds of silence
+  for a dead line; the relay pings every phone every 5 seconds and drops one that did not answer.
+  A party's socket is opened again by itself (after half a second, then 1, 2, 4 and every 5).
+  Meanwhile that phone has nobody in reach, exactly as a phone cut off over Game Center, so it
+  says hello afresh when it is back; and the others are told it left and joined. Every phone
+  sends a player who comes into reach its results of the match again, and a host whose own line
+  dropped sends everyone the party and the match as they stand (`PartySession.catchUp`), since
+  nothing sent while a line was down arrived. A host gets 3 seconds to come back before the next
+  in line takes over (`PartyConfig.overRelay`). A duel whose line drops is over.
+- **The relay restarts** (a deploy): every room is emptied, every phone connects again within a
+  second or two and the party carries on from what the phones hold. A duel ends.
+- Not built: carrying on through a dropped line without anyone noticing (the relay would have to
+  keep each phone's place and what it missed for a few seconds). The relay's log shows how often
+  lines drop in real play, which says whether that is worth building.
+- Not proven: any of it between phones. The relay has its own tests (`npm test` in `relay/`), the
+  session's part is tested in memory, and `RelayLiveTests` plays two connections over a real
+  relay when the tests are given its address.
 
 ## The connection journal (temporary)
 

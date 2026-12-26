@@ -51,6 +51,15 @@ struct PartyConfig {
         config.hostSilenceLimit = 8
         return config
     }
+
+    /// For a party over the relay. There every phone has its own line to the server, so a host
+    /// whose line drops is seen to go at once, and is usually back within a second or two: it
+    /// gets that long before someone else takes the party over.
+    static var overRelay: PartyConfig {
+        var config = PartyConfig()
+        config.hostGoneWait = 3
+        return config
+    }
 }
 
 /// A short banner over the party screen.
@@ -179,6 +188,9 @@ final class PartySession {
     private var hostlessElapsed: TimeInterval = 0
     /// Cut off from the party, with the connection looking for it again.
     private var relinks = false
+    /// Host, over the relay: this phone's own line dropped, so once it is back the others are
+    /// sent what they may have missed from it (`catchUp`).
+    private var hostWasCutOff = false
     private var relinkElapsed: TimeInterval = 0
     private var phaseRemaining: TimeInterval = 0
     private var noticeRemaining: TimeInterval = 0
@@ -763,13 +775,43 @@ final class PartySession {
     }
 
     private func peersChanged() {
+        let arrived = connection.peers.subtracting(peers)
         peers = connection.peers
         isLinking = connection.isConnecting
         away.formIntersection(peers)
-        // In the lobby a player who drops is simply gone; in a match their place is kept.
-        if isHost, stage == .lobby, let roster,
+        // In the lobby a player who drops is simply gone; in a match their place is kept. A host
+        // that is cut off itself (over the relay) cannot tell who has gone until it is back.
+        if isHost, connection.status == .connected, stage == .lobby, let roster,
            roster.players.contains(where: { $0.id != me && !peers.contains($0.id) }) {
             updateRoster { roster in roster.players.removeAll { $0.id != self.me && !self.peers.contains($0.id) } }
+        }
+        catchUp(arrived)
+    }
+
+    /// Players who have just come into reach, for the first time or after their line or this
+    /// phone's dropped, never got what was sent meanwhile. They are sent this phone's results of
+    /// the match again, which is harmless to a phone that already has them. A host whose own line
+    /// dropped also sends the party and the match as they stand: the others never lost theirs, so
+    /// they will not say hello and be brought up to date that way.
+    private func catchUp(_ arrived: Set<PartyPlayerID>) {
+        guard !arrived.isEmpty else { return }
+        if let start, stage != .lobby {
+            // Everyone at once (this phone is the one that was away): one message each to them all.
+            let everyone = arrived == peers
+            for (game, result) in table.results(of: me) {
+                let message = PartyMessage.result(match: start.match, index: game, result: result)
+                if everyone {
+                    connection.send(message)
+                } else {
+                    for player in arrived { connection.send(message, to: player) }
+                }
+            }
+        }
+        guard isHost, hostWasCutOff, connection.status == .connected, let roster else { return }
+        hostWasCutOff = false
+        for player in arrived where roster.contains(player) {
+            connection.send(.roster(roster), to: player)
+            if let sync = currentSync { connection.send(.sync(sync), to: player) }
         }
     }
 
@@ -779,6 +821,7 @@ final class PartySession {
         if connection.status == .failed {
             linkLost()
         } else if connection.status == .searching {
+            if isHost { hostWasCutOff = true }
             relink()
         }
     }

@@ -679,6 +679,82 @@ struct PartySessionTests {
         #expect(party[2].roster?.hostID == "p1" && party[3].roster?.hostID == "p1")
     }
 
+    // Over the relay every phone has its own line to the server, so the host can be cut off alone
+    // while the others carry on. Its connection finds the party again by itself.
+
+    @Test func aHostCutOffForAMomentComesBackWithEveryResult() {
+        let party = Party(players: 3, config: .overRelay)
+        party.host.setLength(.quick)
+        party.host.startMatch()
+        party.deliver()
+        party.advance(until: { party.sessions.allSatisfy { $0.phase == .playing } })
+        #expect(party.sessions.allSatisfy { $0.phase == .playing })
+        // The host's line drops while everyone finishes the game.
+        party.links[0].cut()
+        for session in party.sessions { session.finish(play: session.play, result: .success) }
+        party.deliver()
+        #expect(party.host.table.results(game: 0).count == 1, "it heard nobody")
+        #expect(party[1].table.results(game: 0).count == 2, "and nobody heard it")
+
+        party.links[0].relink()
+        party.advance(1)
+        #expect(party.host.isHost, "back before anyone took the party over")
+        #expect(party.sessions.allSatisfy { !$0.isHost || $0 === party.host })
+        for session in party.sessions {
+            #expect(session.table.results(game: 0).count == 3)
+            #expect(session.table == party.host.table)
+        }
+    }
+
+    @Test func aHostCutOffInTheLobbyKeepsItsPlayers() {
+        let party = Party(players: 3, config: .overRelay)
+        party.links[0].cut()
+        #expect(party.host.players.count == 3, "it cannot tell who has gone while it is cut off")
+        party.host.setLength(.long)
+        party.links[0].relink()
+        party.advance(1)
+        #expect(party.host.isHost)
+        #expect(party.host.players.map(\.id) == ["p0", "p1", "p2"])
+        for session in party.sessions {
+            #expect(session.roster == party.host.roster)
+            #expect(session.settings.length == .long, "what it changed meanwhile reaches everyone")
+        }
+    }
+
+    @Test func aHostCutOffForLongIsReplacedAndComesBackAsAPlayer() {
+        let party = Party(players: 3, config: .overRelay)
+        party.links[0].cut()
+        party.advance(2, only: [1, 2])
+        #expect(!party[1].isHost && !party[2].isHost, "a host that dropped gets a moment to come back")
+        party.advance(2, only: [1, 2])
+        #expect(party[1].isHost && !party[2].isHost)
+
+        party.links[0].relink()
+        party.advance(1.5)
+        #expect(!party.host.isHost && party[1].isHost && !party[2].isHost)
+        for session in party.sessions {
+            #expect(session.roster?.hostID == "p1")
+            #expect(session.roster?.players.map(\.id).sorted() == ["p0", "p1", "p2"])
+        }
+    }
+
+    @Test func aPlayerCutOffOverTheRelaySendsTheirResultsAgain() {
+        let party = Party(players: 3, config: .overRelay)
+        party.host.setLength(.quick)
+        party.host.startMatch()
+        party.deliver()
+        party.advance(until: { party.sessions.allSatisfy { $0.phase == .playing } })
+        party.links[2].cut()
+        party[2].finish(play: party[2].play, result: .success)
+        party.deliver()
+        #expect(party.host.table.result(player: "p2", game: 0) == nil)
+        party.links[2].relink()
+        party.advance(1.5)
+        #expect(party.host.isPresent("p2"))
+        #expect(party.host.table.result(player: "p2", game: 0) != nil)
+        #expect(party[1].table.result(player: "p2", game: 0) != nil)
+    }
+
     @Test func theHostCanRestartOrGoBackToTheLobby() {
         let party = Party(players: 3)
         party.host.startMatch()

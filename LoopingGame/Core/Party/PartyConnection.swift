@@ -172,6 +172,15 @@ final class LoopbackPartyConnection: PartyConnection {
         lastLink = nil
         start()
     }
+
+    /// Tests: this phone's line to the relay drops, as `RelayPartyConnection` reports it: it looks
+    /// for the party again by itself and has nobody in reach until `relink()`.
+    func cut() {
+        hub.remove(self)
+        status = .searching
+        onStatusChanged?()
+        onPeersChanged?()
+    }
 }
 
 // MARK: - Game Center

@@ -416,7 +416,9 @@ private struct PartySearching: View {
         if !session.peers.isEmpty { return "Found players. Waiting for the host." }
         if session.isLinking { return "Found the party. Connecting." }
         if isSlow {
-            return "Still looking. Check the code with the host. Each phone needs its own Game Center account and the same build of the app. This is build \(AppBuild.number)."
+            return Relay.isOn
+                ? "Still looking. Check the code with the host. Both phones need the same version of the app. This is build \(AppBuild.number)."
+                : "Still looking. Check the code with the host. Each phone needs its own Game Center account and the same build of the app. This is build \(AppBuild.number)."
         }
         return "This can take a moment."
     }
