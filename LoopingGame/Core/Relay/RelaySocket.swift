@@ -99,7 +99,7 @@ final class RelaySocket {
     private func heard(text: String?, failure: String?) {
         guard !isClosed else { return }
         if let failure {
-            // The relay's own reasons for closing are 4000 and up (see relay/server.js).
+            // The relay's own reasons for closing are 4000 and up (see relay/src/protocol.js).
             let code = line.task.closeCode.rawValue
             finish(code >= 1000 ? "\(failure) (close \(code))" : failure)
             return

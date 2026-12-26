@@ -2,8 +2,8 @@ import Foundation
 import GameKit
 
 /// The relay that carries Party and Duel between phones: a small server of our own (`relay/` in
-/// this repository) that every phone reaches over a WebSocket, and that passes on what each one
-/// sends. Game Center's own connection between two phones fails on some Wi-Fi networks (see
+/// this repository, on Cloudflare Workers) that every phone reaches over a WebSocket, and that
+/// passes on what each one sends. Game Center's own connection between two phones fails on some Wi-Fi networks (see
 /// docs/PARTY_MODE.md), where a secure connection to a server goes wherever the web does. Game
 /// Center still says who the player is and keeps the leaderboards.
 enum Relay {
@@ -16,7 +16,7 @@ enum Relay {
 
     static var address: String {
         #if DEBUG
-        // `-relay ws://192.168.1.20:8080` plays over a relay started on a Mac (`npm start` in relay/).
+        // `-relay ws://192.168.1.20:8787` plays over a relay started on a Mac (see relay/README.md).
         if let other = UserDefaults.standard.string(forKey: "relay"), !other.isEmpty { return other }
         #endif
         return home
@@ -29,11 +29,13 @@ enum Relay {
     /// The relay's room for a party. Builds that speak different party protocols never meet.
     static func partyRoom(_ code: String) -> String { "p\(PartyRules.protocolVersion)-\(code)" }
 
+    /// Spelled exactly as the relay expects (`PING` in relay/src/protocol.js): Cloudflare answers
+    /// these itself, without waking the room, and the relay takes them as the sign a phone is there.
     static let ping = #"{"t":"ping"}"#
 
     private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
-    /// `kind` is "party" or "duel" and `place` the room or group; see relay/server.js.
+    /// `kind` is "party" or "duel" and `place` the room or group; see relay/src/index.js.
     static func url(_ kind: String, _ place: String, query: [(name: String, value: String)],
                     address: String = Relay.address) -> URL? {
         let pairs = query.map { "\($0.name)=\($0.value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? "")" }
@@ -54,7 +56,7 @@ enum Relay {
     }
 }
 
-/// A frame from the relay (the protocol is at the top of relay/server.js).
+/// A frame from the relay (the protocol is at the top of relay/src/index.js).
 struct RelayFrame: Decodable {
     struct Peer: Decodable {
         let id: String

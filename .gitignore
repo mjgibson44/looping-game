@@ -10,3 +10,4 @@ AppStore/video/clips/
 
 # The relay's dependencies (npm install in relay/)
 relay/node_modules/
+relay/.wrangler/

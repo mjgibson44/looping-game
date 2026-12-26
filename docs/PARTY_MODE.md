@@ -163,7 +163,8 @@ Game Center's own connection between phones fails on some Wi-Fi networks (see th
 below for what was measured), and the app cannot choose another. So from build 141 a party and a
 duel run over a small server of our own, the relay (`relay/` in this repository, with its own
 README and tests; `Relay.isOn` switches the app back to Game Center's connection while the relay
-is being proven). Game Center still says who the player is and keeps the leaderboards.
+is being proven). It runs on Cloudflare Workers, where each party room and each duel group is one
+Durable Object. Game Center still says who the player is and keeps the leaderboards.
 
 - Every phone opens one WebSocket to the relay (`RelaySocket`), an ordinary secure connection
   that goes wherever the web does. The relay hands what a phone sends to the others in its room,
@@ -176,7 +177,9 @@ is being proven). Game Center still says who the player is and keeps the leaderb
   that ask in the same group (the format and difficulty), the one that waited is the host, and
   the same socket carries the duel.
 - **A dropped line:** the phone pings the relay every 3 seconds and takes 9 seconds of silence
-  for a dead line; the relay pings every phone every 5 seconds and drops one that did not answer.
+  for a dead line; the relay drops a phone it has not heard from for 10 seconds and tells the
+  others. (Cloudflare answers the ping itself, without waking the room, so the ping must be
+  spelled exactly as `relay/src/protocol.js` has it.)
   A party's socket is opened again by itself (after half a second, then 1, 2, 4 and every 5).
   Meanwhile that phone has nobody in reach, exactly as a phone cut off over Game Center, so it
   says hello afresh when it is back; and the others are told it left and joined. Every phone
@@ -184,14 +187,17 @@ is being proven). Game Center still says who the player is and keeps the leaderb
   dropped sends everyone the party and the match as they stand (`PartySession.catchUp`), since
   nothing sent while a line was down arrived. A host gets 3 seconds to come back before the next
   in line takes over (`PartyConfig.overRelay`). A duel whose line drops is over.
-- **The relay restarts** (a deploy): every room is emptied, every phone connects again within a
+- **The relay is deployed again:** every socket is closed, every phone connects again within a
   second or two and the party carries on from what the phones hold. A duel ends.
+- **The day's allowance runs out** (Cloudflare's free plan, see `relay/README.md`): no phone can
+  connect until midnight UTC, and the app says it cannot reach the game server.
 - Not built: carrying on through a dropped line without anyone noticing (the relay would have to
   keep each phone's place and what it missed for a few seconds). The relay's log shows how often
   lines drop in real play, which says whether that is worth building.
-- Not proven: any of it between phones. The relay has its own tests (`npm test` in `relay/`), the
-  session's part is tested in memory, and `RelayLiveTests` plays two connections over a real
-  relay when the tests are given its address.
+- Not proven: any of it between phones. The relay has its own tests (`npm test` in `relay/`, which
+  runs it on the machine) and a check of the deployed one (`npm run smoke`), the session's part is
+  tested in memory, and `RelayLiveTests` plays two connections over a real relay when the tests
+  are given its address.
 
 ## The connection journal (temporary)
 

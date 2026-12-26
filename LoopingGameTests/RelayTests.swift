@@ -57,8 +57,9 @@ struct RelayTests {
     }
 }
 
-/// Plays over a real relay, when one is named. On the Mac: `npm start` in relay/, then run the
-/// tests with `TEST_RUNNER_RELAY=ws://127.0.0.1:8080` in xcodebuild's environment.
+/// Plays over a real relay, when one is named. On the Mac: `npm run dev` in relay/, then run the
+/// tests with `TEST_RUNNER_RELAY=ws://127.0.0.1:8787` in xcodebuild's environment (or give the
+/// deployed relay's address).
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["RELAY"] != nil), .serialized)
 struct RelayLiveTests {
     private let address = ProcessInfo.processInfo.environment["RELAY"] ?? ""

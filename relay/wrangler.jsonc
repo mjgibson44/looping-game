@@ -1,0 +1,29 @@
+// The Two Thumbs Up relay on Cloudflare Workers. See README.md.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "two-thumbs-up-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // Served at https://two-thumbs-up-relay.<the account's subdomain>.workers.dev
+  "workers_dev": true,
+  "preview_urls": false,
+  // A party room and a duel group are each one Durable Object, found by name.
+  "durable_objects": {
+    "bindings": [
+      { "name": "PARTY", "class_name": "PartyRoom" },
+      { "name": "DUEL", "class_name": "DuelGroup" }
+    ]
+  },
+  // SQLite storage is the kind the Workers Free plan allows. Only the sweep's alarm is kept in it.
+  "exports": {
+    "PartyRoom": { "type": "durable-object", "storage": "sqlite" },
+    "DuelGroup": { "type": "durable-object", "storage": "sqlite" }
+  },
+  // Keeps the relay's own log lines for a week. A player's id is in the address a phone opens,
+  // so Cloudflare's line per request is off and query strings are cut from whatever else it keeps.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  }
+}
