@@ -115,7 +115,7 @@ private struct DuelJournal: View {
                 ForEach(Array((NetCheck.shared.lines + LinkJournal.lastError).enumerated()), id: \.offset) { _, line in
                     Text(line)
                 }
-                ForEach(Array(LinkJournal.duel.lines.suffix(8).enumerated()), id: \.offset) { _, line in
+                ForEach(Array(LinkJournal.duel.lines.suffix(6).enumerated()), id: \.offset) { _, line in
                     Text(line)
                 }
             }

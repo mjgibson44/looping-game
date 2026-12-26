@@ -51,10 +51,12 @@ final class LinkJournal {
         let text = parts.joined(separator: " | ").split(whereSeparator: \.isNewline).joined(separator: " ")
         var lines: [String] = []
         var rest = Substring(text)
-        while !rest.isEmpty, lines.count < 7 {
+        while !rest.isEmpty, lines.count < 200 {
             lines.append(String(rest.prefix(64)))
             rest = rest.dropFirst(64)
         }
+        // Apple's errors put the underlying reason last, so a long text keeps its end.
+        if lines.count > 14 { lines = Array(lines.prefix(4)) + ["(cut)"] + Array(lines.suffix(9)) }
         return lines
     }
 
