@@ -697,7 +697,11 @@ final class GameKitPartyConnection: PartyConnection {
                 let error = $0 as NSError
                 return "\(error.domain.replacingOccurrences(of: "ErrorDomain", with: "")) \(error.code) \(error.localizedDescription.prefix(50))"
             } ?? "no error given")
-            Task { @MainActor in self.owner?.changed(key, what: what) }
+            let full = error.map(LinkJournal.full) ?? []
+            Task { @MainActor in
+                LinkJournal.keep(full)
+                self.owner?.changed(key, what: what)
+            }
         }
     }
 }

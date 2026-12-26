@@ -121,7 +121,11 @@ final class GameKitDuelConnection: BufferedDuelConnection {
 
         nonisolated func match(_ match: GKMatch, didFailWithError error: (any Error)?) {
             let what = "match failed: " + (error.map(LinkJournal.short) ?? "no error given")
-            Task { @MainActor in self.owner?.dropped(what) }
+            let full = error.map(LinkJournal.full) ?? []
+            Task { @MainActor in
+                LinkJournal.keep(full)
+                self.owner?.dropped(what)
+            }
         }
     }
 }
@@ -136,7 +140,11 @@ private final class DuelMatchWatcher: NSObject, GKMatchDelegate, @unchecked Send
 
     nonisolated func match(_ match: GKMatch, didFailWithError error: (any Error)?) {
         let what = "match failed: " + (error.map(LinkJournal.short) ?? "no error given")
-        Task { @MainActor in LinkJournal.duel.note(what) }
+        let full = error.map(LinkJournal.full) ?? []
+        Task { @MainActor in
+            LinkJournal.keep(full)
+            LinkJournal.duel.note(what)
+        }
     }
 }
 

@@ -30,6 +30,34 @@ final class LinkJournal {
         if lines.count > 40 { lines.removeFirst(lines.count - 40) }
     }
 
+    /// The last error a match failed with, in full (see `full`), for the top of the journals: the
+    /// one-line form cuts off the part that says why.
+    private(set) static var lastError: [String] = []
+
+    static func keep(_ lines: [String]) {
+        guard !lines.isEmpty else { return }
+        lastError = ["last match error, \(stamp()):"] + lines
+    }
+
+    /// Everything an error says about itself, cut into journal lines: Swift's own description,
+    /// which for one of Apple's Swift errors names the case and what it carries, and what the
+    /// NSError holds.
+    nonisolated static func full(_ error: any Error) -> [String] {
+        var parts = [String(describing: error)]
+        let mirrored = String(reflecting: error)
+        if mirrored != parts[0] { parts.append(mirrored) }
+        let userInfo = (error as NSError).userInfo
+        if !userInfo.isEmpty, !parts[0].hasPrefix("Error Domain=") { parts.append("userInfo \(userInfo)") }
+        let text = parts.joined(separator: " | ").split(whereSeparator: \.isNewline).joined(separator: " ")
+        var lines: [String] = []
+        var rest = Substring(text)
+        while !rest.isEmpty, lines.count < 7 {
+            lines.append(String(rest.prefix(64)))
+            rest = rest.dropFirst(64)
+        }
+        return lines
+    }
+
     /// An error in a few words.
     nonisolated static func short(_ error: any Error) -> String {
         let error = error as NSError

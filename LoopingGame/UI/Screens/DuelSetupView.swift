@@ -112,10 +112,10 @@ private struct DuelJournal: View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             VStack(alignment: .leading, spacing: 1) {
                 Text("build \(AppBuild.number)")
-                ForEach(NetCheck.shared.lines, id: \.self) { line in
+                ForEach(Array((NetCheck.shared.lines + LinkJournal.lastError).enumerated()), id: \.offset) { _, line in
                     Text(line)
                 }
-                ForEach(Array(LinkJournal.duel.lines.suffix(10).enumerated()), id: \.offset) { _, line in
+                ForEach(Array(LinkJournal.duel.lines.suffix(8).enumerated()), id: \.offset) { _, line in
                     Text(line)
                 }
             }
