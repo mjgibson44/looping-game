@@ -31,7 +31,7 @@ One moment you're counting cubes or finding a path. The next you're skiing throu
 • No ads
 
 FREE TO PLAY, ONE PURCHASE TO UNLOCK
-Start with 20 free plays, and every day tops you back up to 3. A solo run, a duel or joining a party uses one. Daily challenges and Practice are always free. A single one-time purchase unlocks unlimited plays and lets you host parties. No subscription.
+Start with 20 free plays, and every day tops you back up to 3. A solo run, a high score run, a duel or joining a party uses one. Daily challenges and practising a single game are always free. A single one-time purchase unlocks unlimited plays and lets you host parties. No subscription.
 
 Duel and Party need an internet connection and Game Center.
 
@@ -46,7 +46,7 @@ Play together, and come back every day.
 • High score practice: one game, over and over, faster and faster.
 • Duels connect more reliably.
 • Tougher Pathfinder and Ledges at the higher tiers, and a new home screen.
-• The game now has free plays and a one-time unlock. You start with 20 free plays and get topped up to 3 every day; daily challenges and Practice are always free.
+• The game now has free plays and a one-time unlock. You start with 20 free plays and get topped up to 3 every day; daily challenges and practising a single game are always free.
 
 ## In-app purchase
 - Product ID `com.mgibson.loopinggame.unlock`, non-consumable, US price $1.49 (Matt asked for about $1.50). Family Sharing is off for now: Apple does not let it be turned off again once it is on.
