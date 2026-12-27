@@ -126,6 +126,8 @@ one is left (`PartyRoyale.swift`: `RoyaleRules`, `RoyaleState`).
   before its first, never asks within a second and a half of a cancel, and takes a refused
   request back before asking again; the refusal is only shown if it happens three times running.
   Not proven on phones that this is the whole cause.
+- **Cut off (over the relay):** every phone has its own line to the relay, so one phone can be
+  cut off alone, the host included. See "The relay" below.
 - **Dropped connection:** in the in-memory party of the tests and bots a line can fail outright:
   the player sees Connection lost with a Rejoin button, which looks for the party's code again.
 - **Closed app:** the Multiplayer menu offers "Rejoin party CODE" for 20 minutes.
@@ -154,6 +156,93 @@ toggle under Party). What only real phones can show:
 
 `-partyBots 5` opens a lobby with five bots (add `-partyFormat duels`, `royale` or `royaleDuos` for the other formats). Each bot is a real `PartySession` on an in-memory
 party, so everything but the playing is the real code.
+
+## The relay
+
+Game Center's own connection between phones fails on some Wi-Fi networks (see "Why Game Center's
+connection was given up" below for what was measured), and the app cannot choose another. So from build 141 a party and a
+duel run over a small server of our own, the relay (`relay/` in this repository, with its own
+README and tests; `Relay.isOn` switches the app back to Game Center's connection while the relay
+is being proven). It runs on Cloudflare Workers, where each party room and each duel group is one
+Durable Object. Game Center still says who the player is and keeps the leaderboards.
+
+- Every phone opens one WebSocket to the relay (`RelaySocket`), an ordinary secure connection
+  that goes wherever the web does. The relay hands what a phone sends to the others in its room,
+  and understands none of it.
+- **Party** (`RelayPartyConnection`): the room is named after the code and the party protocol's
+  version. It is there as soon as a phone is in it, so nothing is looked for: the host is in at
+  once and a guest sees who else is. A guest alone in a room for 5 seconds is told nobody else is
+  in that party yet.
+- **Duel** (`RelayDuelMatchmaker`, `RelayDuelConnection`): the relay pairs the first two phones
+  that ask in the same group (the format and difficulty), the one that waited is the host, and
+  the same socket carries the duel.
+- **A dropped line:** the phone pings the relay every 3 seconds and takes 9 seconds of silence
+  for a dead line; the relay drops a phone it has not heard from for 10 seconds and tells the
+  others. (Cloudflare answers the ping itself, without waking the room, so the ping must be
+  spelled exactly as `relay/src/protocol.js` has it.)
+  A party's socket is opened again by itself (after half a second, then 1, 2, 4 and every 5).
+  Meanwhile that phone has nobody in reach, exactly as a phone cut off over Game Center, so it
+  says hello afresh when it is back; and the others are told it left and joined. Every phone
+  sends a player who comes into reach its results of the match again, and a host whose own line
+  dropped sends everyone the party and the match as they stand (`PartySession.catchUp`), since
+  nothing sent while a line was down arrived. A host gets 3 seconds to come back before the next
+  in line takes over (`PartyConfig.overRelay`). A duel whose line drops is over.
+- **The relay is deployed again:** every socket is closed, every phone connects again within a
+  second or two and the party carries on from what the phones hold. A duel ends.
+- **The day's allowance runs out** (Cloudflare's free plan, see `relay/README.md`): no phone can
+  connect until midnight UTC, and the app says it cannot reach the game server.
+- Not built: carrying on through a dropped line without anyone noticing (the relay would have to
+  keep each phone's place and what it missed for a few seconds). The relay's log shows how often
+  lines drop in real play, which says whether that is worth building.
+- How far it is proven: build 141 was the first with the relay, and the tester who could never
+  connect on his home Wi-Fi reported that it worked and connected fast (2026-12-26; which
+  networks, how many players and for how long were not noted). The relay has its own tests
+  (`npm test` in `relay/`, which runs it on the machine) and a check of the deployed one
+  (`npm run smoke`), the session's part is tested in memory, and `RelayLiveTests` plays two
+  connections over a real relay when the tests are given its address. A party of more than a
+  few phones, and play over a bad connection, have not been tried.
+
+## Why Game Center's connection was given up
+
+Builds 131 to 136 never joined a party between two phones, and reading the code did not say why.
+Builds 137 to 140 were test builds that showed a journal of the connection on screen (every
+request, match, link and drop with the time of day), which is how the cause was found. The
+journal, the network check that went with it (`LinkCheck.swift`) and two leads that came to
+nothing (a local network permission text and the Group Activities entitlement) were taken out
+again once the relay worked. What is left writes a line to the phone's own log and shows
+nothing: `LinkLog` and `PartyConnection.note`.
+
+What the journals showed:
+
+- Game Center paired two phones in about 4 seconds, and the link between them then dropped after
+  2 seconds or never came up. A Duel between the same phones failed the same way, even as the
+  first match after a fresh launch, so the fault was below the party code.
+- With the local network allowed and no VPN, every match failed 2 seconds after pairing with
+  `GameCenterFoundation.FastSyncTransportError 4`. In the iOS 27.0 simulator's copy of that
+  private framework, case 4 is `groupSessionInvalidated`: "FastSync" is a match transport that
+  runs over a SharePlay group session. Adding the Group Activities entitlement changed nothing
+  (Apple's code consults it only for Game Center's SharePlay feature).
+- The error's full text was "GroupSessionInvalidated: Game[...] session[...] changed to
+  invalidated state., connectionError". On 2026-12-26, with two phones: both on mobile data,
+  Duel and Party connected (the first time Party ever did between phones); a phone on the
+  tester's home Wi-Fi failed every time, also against a phone on mobile data (FaceTime works on
+  that Wi-Fi); a phone on the other's Personal Hotspot connected about half the time.
+
+The error always came 2 to 3 seconds after the match was made, and a link that outlived that
+stayed up. So Game Center's connection fails while it is set up on some networks, the app cannot
+pick another transport (the choice comes from Apple's server), and how common such networks are
+is not known: one home network and one hotspot are all the evidence. Developers reported the
+same kind of thing of the old transport (Apple forum thread 25872, 2015). Hence the relay.
+
+The Game Center connection's code is still in the app behind `Relay.isOn`, with what was done to
+soften the failure while it was the only way:
+
+- Duel (`DuelMatchmaker.findOpponent`) tries up to 4 matches, gives a match up as soon as it
+  says it failed, and holds a new link for 6 seconds after the match before the duel starts on
+  it (the connection keeps what arrives meanwhile). When every try fails it suggests mobile data.
+- Party asks again at once when a pending match says it failed, leaves a new link alone for 6
+  seconds before it asks for the next player (`nextPlayerGap`), and after two failed links in a
+  row shows `GameKitPartyConnection.wifiHint`.
 
 ## How the pairing times were measured
 

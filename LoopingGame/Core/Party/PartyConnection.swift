@@ -27,6 +27,8 @@ protocol PartyConnection: AnyObject {
     var isConnecting: Bool { get }
     /// While this phone is cut off from the party: the player its last line went to.
     var lastLink: PartyPlayerID? { get }
+    /// Writes a line about the connection to the phone's log (see `LinkLog`).
+    func note(_ line: String)
     /// A message and who sent it.
     var onMessage: ((PartyMessage, PartyPlayerID) -> Void)? { get set }
     var onPeersChanged: (() -> Void)? { get set }
@@ -49,6 +51,7 @@ extension PartyConnection {
     var trouble: String? { nil }
     var isConnecting: Bool { false }
     var lastLink: PartyPlayerID? { nil }
+    func note(_ line: String) {}
     func refresh() {}
 }
 
@@ -162,6 +165,15 @@ final class LoopbackPartyConnection: PartyConnection {
         lastLink = nil
         start()
     }
+
+    /// Tests: this phone's line to the relay drops, as `RelayPartyConnection` reports it: it looks
+    /// for the party again by itself and has nobody in reach until `relink()`.
+    func cut() {
+        hub.remove(self)
+        status = .searching
+        onStatusChanged?()
+        onPeersChanged?()
+    }
 }
 
 // MARK: - Game Center
@@ -205,6 +217,20 @@ final class GameKitPartyConnection: PartyConnection {
     /// a silent host (`PartyConfig.overGameCenter`), so a phone cut off from the host looks for
     /// the party again before it thinks of taking the party over.
     private static let linkTimeout: TimeInterval = 4
+    /// How long the host leaves a new link alone before it asks Game Center for the next player.
+    /// The two-phone test of build 132 asked for a second match 6 seconds after the first had
+    /// connected, and the first held; a second request the moment the first match connects is
+    /// not proven to leave it standing.
+    private static let nextPlayerGap: TimeInterval = 6
+    /// Links that failed while they were being set up, in a row. On current iOS Game Center's
+    /// own connection often fails 2 or 3 seconds after a match is made when a phone is on Wi-Fi
+    /// ("group session invalidated, connectionError"), and works on mobile data; the app cannot
+    /// choose another connection, so after two in a row it says what has helped.
+    private var linkTroubles = 0
+    private static let troubleLimit = 2
+    /// A link that has lived this long is past the point where they fail.
+    private static let provenAfter: TimeInterval = 5
+    static let wifiHint = "Game Center keeps dropping the connection. If you're on Wi-Fi, try turning Wi-Fi off and using mobile data."
     private static let hostRole: UInt32 = 0xFFFF_0000
     private static let guestRole: UInt32 = 0x0000_FFFF
 
@@ -246,6 +272,10 @@ final class GameKitPartyConnection: PartyConnection {
     private var failures = 0
     private var holdUntil = Date.distantPast
     private let delegateProxy = Proxy()
+    private var asks = 0
+    private var heardFrom: Set<PartyPlayerID> = []
+    private var sendTrouble = ""
+    private var linkedAt: [PartyPlayerID: Date] = [:]
 
     init(code: String) {
         self.code = code
@@ -255,6 +285,10 @@ final class GameKitPartyConnection: PartyConnection {
         delegateProxy.owner = self
     }
 
+    func note(_ line: String) {
+        partyLog.info("party \(self.code, privacy: .public): \(line, privacy: .public)")
+    }
+
     var peers: Set<PartyPlayerID> { router.peers }
 
     // MARK: Asking Game Center
@@ -262,10 +296,12 @@ final class GameKitPartyConnection: PartyConnection {
     func start() {
         isStarted = true
         failures = 0
+        linkTroubles = 0
         holdUntil = .distantPast
         // A request left out by an earlier search (a Duel given up, a party just left) would make
         // Game Center refuse this one.
         Self.takeBack()
+        note("start as \(isOpen ? "host" : "guest"), group \(PartyCode.group(for: code))")
         settle()
         upkeep?.cancel()
         upkeep = Task { [weak self] in
@@ -302,6 +338,7 @@ final class GameKitPartyConnection: PartyConnection {
             // A request nobody needs any more is left alone: whoever it finds is still in the
             // party. One in the wrong role is taken back.
             guard wanted != nil else { return }
+            note("role changed, request taken back")
             cancelSearch()
         }
         if let wanted, Date() >= max(holdUntil, Self.quietUntil) { ask(wanted) }
@@ -312,6 +349,8 @@ final class GameKitPartyConnection: PartyConnection {
         let attempt = attempt
         let code = code
         asking = role
+        asks += 1
+        note("ask as \(role == .host ? "host" : "guest") #\(asks)")
         let request = GKMatchRequest()
         request.minPlayers = 2
         request.maxPlayers = 2
@@ -324,19 +363,24 @@ final class GameKitPartyConnection: PartyConnection {
             do {
                 let match = try await GKMatchmaker.shared().findMatch(for: request)
                 guard let self, attempt == self.attempt else {
+                    self?.note("a match came for a request taken back, dropped")
                     match.disconnect()
                     return
                 }
                 await self.connect(match)
             } catch {
-                guard let self, attempt == self.attempt else { return }
+                guard let self else { return }
+                guard attempt == self.attempt else {
+                    self.note("old request ended: \(Self.short(error))")
+                    return
+                }
                 self.searchFailed(error)
             }
         }
         timer = Task { [weak self] in
             try? await Task.sleep(for: Self.searchRefresh)
             guard !Task.isCancelled, let self, attempt == self.attempt, self.pending == nil else { return }
-            partyLog.info("party \(code, privacy: .public): nobody yet, asking again")
+            self.note("nobody in 45 s, request taken back")
             self.cancelSearch()
             self.settle()
         }
@@ -367,10 +411,10 @@ final class GameKitPartyConnection: PartyConnection {
         pending = match
         match.delegate = delegateProxy
         failures = 0
-        trouble = nil
+        if linkTroubles < Self.troubleLimit { trouble = nil }
         isConnecting = true
         onStatusChanged?()
-        partyLog.info("party \(self.code, privacy: .public): matched, \(match.players.count) connected")
+        note("matched, \(match.players.count) connected, \(match.expectedPlayerCount) expected")
         var waited = 0.0
         while pending === match, match.players.isEmpty, waited < Self.connectLimit {
             try? await Task.sleep(for: .milliseconds(200))
@@ -379,17 +423,28 @@ final class GameKitPartyConnection: PartyConnection {
         // Linked already (its first message came), or the line was closed.
         guard pending === match else { return }
         if match.players.isEmpty {
-            partyLog.info("party \(self.code, privacy: .public): the matched player never connected")
-            pending = nil
-            asking = nil
-            isConnecting = false
-            match.delegate = nil
-            match.disconnect()
-            onStatusChanged?()
-            settle()
+            giveUp(match, why: "matched player never connected in 15 s")
         } else {
             adopt(match)
         }
+    }
+
+    /// The pending match came to nothing: it is closed and the next request goes out.
+    private func giveUp(_ match: GKMatch, why: String) {
+        note(why)
+        pending = nil
+        asking = nil
+        isConnecting = false
+        match.delegate = nil
+        match.disconnect()
+        linkTroubled()
+        onStatusChanged?()
+        settle()
+    }
+
+    private func linkTroubled() {
+        linkTroubles += 1
+        if linkTroubles >= Self.troubleLimit { setTrouble(Self.wifiHint) }
     }
 
     /// The pending match's player is connected: it is a link now.
@@ -409,7 +464,10 @@ final class GameKitPartyConnection: PartyConnection {
         linkIDs[ObjectIdentifier(match)] = id
         lastHeard[id] = Date()
         lastLink = nil
-        partyLog.info("party \(self.code, privacy: .public): linked, \(self.links.count) links")
+        linkedAt[id] = Date()
+        note("linked to \(player.displayName), \(links.count) links")
+        // The host leaves the new link alone for a moment before it asks for the next player.
+        if isOpen { holdUntil = max(holdUntil, Date().addingTimeInterval(Self.nextPlayerGap)) }
         route { $0.linkUp(id) }
         onStatusChanged?()
         settle()
@@ -417,7 +475,11 @@ final class GameKitPartyConnection: PartyConnection {
 
     private func drop(_ id: PartyPlayerID, why: String) {
         guard let match = links.removeValue(forKey: id) else { return }
-        partyLog.info("party \(self.code, privacy: .public): a link is gone (\(why, privacy: .public)), \(self.links.count) left")
+        let lived = linkedAt[id].map { Int(Date().timeIntervalSince($0)) } ?? 0
+        linkedAt[id] = nil
+        note("link gone (\(why)) after \(lived) s, \(links.count) left")
+        if Double(lived) < Self.provenAfter { linkTroubled() }
+        heardFrom.remove(id)
         linkIDs[ObjectIdentifier(match)] = nil
         lastHeard[id] = nil
         match.delegate = nil
@@ -430,7 +492,7 @@ final class GameKitPartyConnection: PartyConnection {
     /// Game Center turned the request down, or gave up on it: says why and asks again after a pause.
     private func searchFailed(_ error: any Error) {
         let cancelled = (error as? GKError)?.code == .cancelled
-        partyLog.error("party \(self.code, privacy: .public): request failed: \(String(describing: error), privacy: .public)")
+        note("request failed: \(Self.short(error))")
         asking = nil
         search = nil
         timer?.cancel()
@@ -445,6 +507,12 @@ final class GameKitPartyConnection: PartyConnection {
         }
         // `keep` asks again once the pause is over.
         holdUntil = Date().addingTimeInterval(cancelled ? 1 : Double(min(2 * failures, 10)))
+    }
+
+    /// An error in a few words for the log.
+    private static func short(_ error: any Error) -> String {
+        let error = error as NSError
+        return "\(error.domain.replacingOccurrences(of: "ErrorDomain", with: "")) \(error.code) \(error.localizedDescription.prefix(60))"
     }
 
     /// Game Center's error in words for the player.
@@ -495,10 +563,18 @@ final class GameKitPartyConnection: PartyConnection {
         let outputs = change(&router)
         for case .send(let wire, let neighbour) in outputs {
             guard let match = links[neighbour], let data = try? JSONEncoder().encode(wire) else { continue }
-            try? match.sendData(toAllPlayers: data, with: .reliable)
+            do {
+                try match.sendData(toAllPlayers: data, with: .reliable)
+            } catch {
+                let words = "send failed: \(Self.short(error))"
+                if words != sendTrouble {
+                    sendTrouble = words
+                    note(words)
+                }
+            }
         }
         if router.peers != before {
-            partyLog.info("party \(self.code, privacy: .public): \(self.router.peers.count) others in reach")
+            note("\(router.peers.count) others in reach")
             onPeersChanged?()
         }
         for case .deliver(let message, let sender) in outputs {
@@ -508,16 +584,33 @@ final class GameKitPartyConnection: PartyConnection {
 
     fileprivate func received(_ data: Data, over key: ObjectIdentifier) {
         if let pending, ObjectIdentifier(pending) == key, !pending.players.isEmpty { adopt(pending) }
-        guard let id = linkIDs[key] else { return }
+        guard let id = linkIDs[key] else {
+            note("data on a match that is not a link")
+            return
+        }
         lastHeard[id] = Date()
-        guard let wire = try? JSONDecoder().decode(PartyWire.self, from: data) else { return }
+        if heardFrom.insert(id).inserted { note("first data over the link") }
+        if linkTroubles > 0, let since = linkedAt[id], Date().timeIntervalSince(since) >= Self.provenAfter {
+            linkTroubles = 0
+            if trouble == Self.wifiHint { setTrouble(nil) }
+        }
+        guard let wire = try? JSONDecoder().decode(PartyWire.self, from: data) else {
+            note("data that could not be read")
+            return
+        }
         route { $0.receive(wire, from: id) }
     }
 
     /// A player of the match connected or disconnected, or the match failed.
-    fileprivate func changed(_ key: ObjectIdentifier) {
+    fileprivate func changed(_ key: ObjectIdentifier, what: String) {
+        note(what)
         if let pending, ObjectIdentifier(pending) == key {
-            if !pending.players.isEmpty { adopt(pending) }
+            if !pending.players.isEmpty {
+                adopt(pending)
+            } else if what.hasPrefix("match failed") {
+                // No use waiting out the 15 seconds for a match that has said it failed.
+                giveUp(pending, why: "the match failed before the player connected, asking again")
+            }
         } else if let id = linkIDs[key], links[id]?.players.isEmpty == true {
             drop(id, why: "disconnected")
         }
@@ -530,6 +623,7 @@ final class GameKitPartyConnection: PartyConnection {
     func setOpen(_ open: Bool) {
         guard open != isOpen else { return }
         isOpen = open
+        if isStarted { note(open ? "now taking players in" : "no longer taking players in") }
         settle()
     }
 
@@ -543,6 +637,7 @@ final class GameKitPartyConnection: PartyConnection {
         // Time in the background outlasts links and requests alike.
         keep(everySecond: false)
         if asking != nil, pending == nil {
+            note("app back in front, request taken back")
             cancelSearch()
             settle()
         }
@@ -554,7 +649,9 @@ final class GameKitPartyConnection: PartyConnection {
     }
 
     private func close() {
+        if isStarted { note("closed") }
         isStarted = false
+        heardFrom = []
         cancelSearch()
         upkeep?.cancel()
         upkeep = nil
@@ -587,12 +684,17 @@ final class GameKitPartyConnection: PartyConnection {
 
         nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
             let key = ObjectIdentifier(match)
-            Task { @MainActor in self.owner?.changed(key) }
+            let what = state == .connected ? "player connected" : state == .disconnected ? "player disconnected" : "player state unknown"
+            Task { @MainActor in self.owner?.changed(key, what: what) }
         }
 
         nonisolated func match(_ match: GKMatch, didFailWithError error: (any Error)?) {
             let key = ObjectIdentifier(match)
-            Task { @MainActor in self.owner?.changed(key) }
+            let what = "match failed: " + (error.map {
+                let error = $0 as NSError
+                return "\(error.domain.replacingOccurrences(of: "ErrorDomain", with: "")) \(error.code) \(error.localizedDescription.prefix(50))"
+            } ?? "no error given")
+            Task { @MainActor in self.owner?.changed(key, what: what) }
         }
     }
 }
