@@ -147,10 +147,6 @@ final class PartySession {
     private(set) var linkTrouble: String?
     /// The party has been found and this phone is still connecting to the players in it.
     private(set) var isLinking = false
-    /// TEMPORARY, see `PartyConnection.journal`. Not observed: the view that shows it redraws by
-    /// the clock.
-    var linkJournal: [String] { connection.journal }
-    var linkStanding: String { connection.standing }
 
     // The match
     private(set) var start: PartyStart?

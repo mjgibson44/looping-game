@@ -7,8 +7,8 @@ import GameKit
 /// docs/PARTY_MODE.md), where a secure connection to a server goes wherever the web does. Game
 /// Center still says who the player is and keeps the leaderboards.
 enum Relay {
-    /// TEMPORARY while the relay is proven on phones: off puts Party and Duel back on Game
-    /// Center's connection, whose code goes once the relay has taken over.
+    /// Off puts Party and Duel back on Game Center's own connection, which fails on some Wi-Fi
+    /// networks (see docs/PARTY_MODE.md). Its code can go once the relay has run for a while.
     static let isOn = true
 
     /// Where the relay runs: the Worker `two-thumbs-up-relay` on Cloudflare (see relay/README.md).

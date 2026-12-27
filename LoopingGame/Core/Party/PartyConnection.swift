@@ -27,12 +27,7 @@ protocol PartyConnection: AnyObject {
     var isConnecting: Bool { get }
     /// While this phone is cut off from the party: the player its last line went to.
     var lastLink: PartyPlayerID? { get }
-    /// TEMPORARY (builds 137 on, until party joining is proven on phones): what the connection
-    /// has done lately, a line each with the time of day, and how it stands right now. Shown on
-    /// the waiting screen and in the lobby so a screenshot says where joining stops.
-    var journal: [String] { get }
-    var standing: String { get }
-    /// Adds a line to the journal.
+    /// Writes a line about the connection to the phone's log (see `LinkLog`).
     func note(_ line: String)
     /// A message and who sent it.
     var onMessage: ((PartyMessage, PartyPlayerID) -> Void)? { get set }
@@ -56,8 +51,6 @@ extension PartyConnection {
     var trouble: String? { nil }
     var isConnecting: Bool { false }
     var lastLink: PartyPlayerID? { nil }
-    var journal: [String] { [] }
-    var standing: String { "" }
     func note(_ line: String) {}
     func refresh() {}
 }
@@ -279,12 +272,7 @@ final class GameKitPartyConnection: PartyConnection {
     private var failures = 0
     private var holdUntil = Date.distantPast
     private let delegateProxy = Proxy()
-    /// TEMPORARY, see `PartyConnection.journal`.
-    private(set) var journal: [String] = []
-    private var lastNote = ""
-    private var lastNoteCount = 0
     private var asks = 0
-    private var askedAt: Date?
     private var heardFrom: Set<PartyPlayerID> = []
     private var sendTrouble = ""
     private var linkedAt: [PartyPlayerID: Date] = [:]
@@ -297,38 +285,8 @@ final class GameKitPartyConnection: PartyConnection {
         delegateProxy.owner = self
     }
 
-    private static let clock: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss"
-        return formatter
-    }()
-
     func note(_ line: String) {
         partyLog.info("party \(self.code, privacy: .public): \(line, privacy: .public)")
-        let stamp = Self.clock.string(from: Date())
-        if line == lastNote, !journal.isEmpty {
-            lastNoteCount += 1
-            journal[journal.count - 1] = "\(stamp) \(line) x\(lastNoteCount)"
-        } else {
-            lastNote = line
-            lastNoteCount = 1
-            journal.append("\(stamp) \(line)")
-            if journal.count > 40 { journal.removeFirst(journal.count - 40) }
-        }
-    }
-
-    var standing: String {
-        var parts = ["build \(AppBuild.number)", isOpen ? "host" : "guest", "\(links.count) links"]
-        if pending != nil {
-            parts.append("connecting")
-        } else if let asking, let askedAt {
-            parts.append("asking as \(asking == .host ? "host" : "guest") \(Int(Date().timeIntervalSince(askedAt))) s")
-        } else if wanted != nil {
-            parts.append("about to ask")
-        } else {
-            parts.append("not asking")
-        }
-        return parts.joined(separator: ", ")
     }
 
     var peers: Set<PartyPlayerID> { router.peers }
@@ -392,7 +350,6 @@ final class GameKitPartyConnection: PartyConnection {
         let code = code
         asking = role
         asks += 1
-        askedAt = Date()
         note("ask as \(role == .host ? "host" : "guest") #\(asks)")
         let request = GKMatchRequest()
         request.minPlayers = 2
@@ -552,7 +509,7 @@ final class GameKitPartyConnection: PartyConnection {
         holdUntil = Date().addingTimeInterval(cancelled ? 1 : Double(min(2 * failures, 10)))
     }
 
-    /// An error in a few words for the journal.
+    /// An error in a few words for the log.
     private static func short(_ error: any Error) -> String {
         let error = error as NSError
         return "\(error.domain.replacingOccurrences(of: "ErrorDomain", with: "")) \(error.code) \(error.localizedDescription.prefix(60))"
@@ -737,11 +694,7 @@ final class GameKitPartyConnection: PartyConnection {
                 let error = $0 as NSError
                 return "\(error.domain.replacingOccurrences(of: "ErrorDomain", with: "")) \(error.code) \(error.localizedDescription.prefix(50))"
             } ?? "no error given")
-            let full = error.map(LinkJournal.full) ?? []
-            Task { @MainActor in
-                LinkJournal.keep(full)
-                self.owner?.changed(key, what: what)
-            }
+            Task { @MainActor in self.owner?.changed(key, what: what) }
         }
     }
 }

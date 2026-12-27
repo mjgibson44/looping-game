@@ -47,8 +47,6 @@ final class RelayPartyConnection: PartyConnection {
     private var lastPing = Date()
     /// Watches over the socket, twice a second.
     private var upkeep: Task<Void, Never>?
-    /// TEMPORARY, see `PartyConnection.journal`.
-    private(set) var journal: [String] = []
 
     init(code: String, localID: PartyPlayerID = Relay.localID, localName: String = Relay.localName,
          address: String = Relay.address) {
@@ -62,22 +60,7 @@ final class RelayPartyConnection: PartyConnection {
     private var alone: String { "Nobody else is in party \(code) yet. Check the code with the host." }
 
     func note(_ line: String) {
-        journal.append("\(LinkJournal.stamp()) \(line)")
-        if journal.count > 40 { journal.removeFirst(journal.count - 40) }
-    }
-
-    var standing: String {
-        var parts = ["build \(AppBuild.number)", "relay", isOpen ? "host" : "guest"]
-        if isJoined {
-            parts.append("in the room with \(peers.count) others")
-        } else if socket != nil {
-            parts.append("connecting")
-        } else if let retryAt {
-            parts.append("trying again in \(max(0, Int(retryAt.timeIntervalSinceNow.rounded(.up)))) s")
-        } else {
-            parts.append("not connected")
-        }
-        return parts.joined(separator: ", ")
+        LinkLog.party(code, line)
     }
 
     // MARK: The socket

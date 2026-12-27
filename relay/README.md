@@ -34,10 +34,10 @@ to stay. A deploy closes every socket:
 the phones connect again by themselves within a second or two and the app brings everyone up to
 date (`PartySession.catchUp`); a duel in progress ends. So deploy when few are playing.
 
-`npm run tail` shows the log as it happens, and Cloudflare keeps a week of it (Workers Logs, in
-the dashboard under the Worker's Observability tab). Every join, leave and pairing is one line of
-JSON, with players as six letters of a hash, never their Game Center id. Cloudflare's own line
-per request is turned off in `wrangler.jsonc`, because the address a phone opens holds its id.
+`npm run tail` shows the log as it happens: every join, leave and pairing is one line of JSON,
+with players as six letters of a hash, never their Game Center id. None of it is kept. The App
+Store listing says the app collects no data, so Cloudflare's saved logs are turned off in
+`wrangler.jsonc`; turning them on would mean declaring it there first.
 
 ## What it will and will not do
 

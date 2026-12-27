@@ -19,11 +19,13 @@
     "PartyRoom": { "type": "durable-object", "storage": "sqlite" },
     "DuelGroup": { "type": "durable-object", "storage": "sqlite" }
   },
-  // Keeps the relay's own log lines for a week. A player's id is in the address a phone opens,
-  // so Cloudflare's line per request is off and query strings are cut from whatever else it keeps.
+  // Nothing is kept: the App Store listing says the app collects no data, and the log's lines
+  // would be data about players (a room's code, a hash of a player's id). `wrangler tail` still
+  // shows the log while it is being watched. Query strings hold a player's id, so they are cut
+  // from anything Cloudflare records about a request.
   "observability": {
-    "enabled": true,
+    "enabled": false,
     "redact_query_string": true,
-    "logs": { "enabled": true, "invocation_logs": false }
+    "logs": { "enabled": false, "invocation_logs": false }
   }
 }

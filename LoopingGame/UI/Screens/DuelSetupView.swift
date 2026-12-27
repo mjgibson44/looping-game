@@ -37,7 +37,6 @@ struct DuelSetupView: View {
                     .font(.subheadline.weight(.semibold))
                 #endif
             }
-            DuelJournal()
         }
         .padding(.horizontal, 24)
         .padding(.top, 28)
@@ -115,29 +114,6 @@ struct DuelSetupView: View {
             RelayDuelMatchmaker.cancel()
         } else {
             DuelMatchmaker.cancel()
-        }
-    }
-}
-
-/// TEMPORARY (build 138 on, see LinkCheck.swift; out again before the app goes to App Review): what
-/// the search and the last duel's link did, so a screenshot says where connecting stops.
-private struct DuelJournal: View {
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
-            VStack(alignment: .leading, spacing: 1) {
-                Text("build \(AppBuild.number)")
-                ForEach(Array((NetCheck.shared.lines + LinkJournal.lastError).enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                }
-                ForEach(Array(LinkJournal.duel.lines.suffix(6).enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                }
-            }
-            .font(.system(size: 10, design: .monospaced))
-            .foregroundStyle(Theme.mutedInk)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

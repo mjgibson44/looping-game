@@ -37,8 +37,7 @@ final class RelayDuelConnection: BufferedDuelConnection {
     override func disconnect() {
         guard !isOver else { return }
         isOver = true
-        // TEMPORARY, like every `LinkJournal` line in this file: see LinkCheck.swift.
-        LinkJournal.duel.note("closed by this phone after \(lived) s")
+        LinkLog.duel("closed by this phone after \(lived) s")
         upkeep?.cancel()
         socket.close()
     }
@@ -61,7 +60,7 @@ final class RelayDuelConnection: BufferedDuelConnection {
         case "msg":
             guard let body = frame.d,
                   let message = try? JSONDecoder().decode(DuelMessage.self, from: Data(body.utf8)) else {
-                LinkJournal.duel.note("a message that could not be read")
+                LinkLog.duel("a message that could not be read")
                 return
             }
             receive(message)
@@ -75,7 +74,7 @@ final class RelayDuelConnection: BufferedDuelConnection {
     private func ended(_ why: String) {
         guard !isOver else { return }
         isOver = true
-        LinkJournal.duel.note("\(why), after \(lived) s")
+        LinkLog.duel("\(why), after \(lived) s")
         upkeep?.cancel()
         socket.close()
         remoteDisconnected()
@@ -130,11 +129,11 @@ private final class RelayDuelSearch {
         switch frame.t {
         case "waiting":
             isWaiting = true
-            LinkJournal.duel.note("waiting for an opponent")
+            LinkLog.duel("waiting for an opponent")
         case "paired":
             guard let socket, let peer = frame.peer else { return }
             let side: DuelSide = frame.side == "host" ? .host : .guest
-            LinkJournal.duel.note("paired with \(peer.name) as \(side.rawValue)")
+            LinkLog.duel("paired as \(side.rawValue)")
             // From here the socket is the duel's: its next frame goes to the connection.
             upkeep?.cancel()
             self.socket = nil
@@ -171,13 +170,12 @@ enum RelayDuelMatchmaker {
     static func findOpponent(_ settings: DuelSettings, group: String? = nil, id: String = Relay.localID,
                              name: String = Relay.localName,
                              address: String = Relay.address) async throws -> RelayDuelConnection {
-        let journal = LinkJournal.duel
         guard let url = Relay.url("duel", group ?? String(settings.playerGroup), query: [
             ("id", id), ("name", name), ("b", AppBuild.number),
         ], address: address) else { throw Failure.unreachable }
         var failures = 0
         while true {
-            journal.note("build \(AppBuild.number): asking the relay, group \(settings.playerGroup)")
+            LinkLog.duel("build \(AppBuild.number): asking the relay, group \(settings.playerGroup)")
             let search = RelayDuelSearch(url: url)
             Self.search = search
             do {
@@ -185,7 +183,7 @@ enum RelayDuelMatchmaker {
                     try await Task.sleep(for: .milliseconds(100))
                 }
             } catch {
-                journal.note("search given up")
+                LinkLog.duel("search given up")
                 search.close()
                 throw error
             }
@@ -193,7 +191,7 @@ enum RelayDuelMatchmaker {
                 Self.search = nil
                 return connection
             }
-            journal.note("search dropped: \(search.failure ?? "no reason")")
+            LinkLog.duel("search dropped: \(search.failure ?? "no reason")")
             // A search that had reached the relay and lost it later starts the count again.
             failures = search.isWaiting ? 1 : failures + 1
             guard failures < attempts else {

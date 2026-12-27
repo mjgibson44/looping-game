@@ -159,8 +159,8 @@ party, so everything but the playing is the real code.
 
 ## The relay
 
-Game Center's own connection between phones fails on some Wi-Fi networks (see the journal section
-below for what was measured), and the app cannot choose another. So from build 141 a party and a
+Game Center's own connection between phones fails on some Wi-Fi networks (see "Why Game Center's
+connection was given up" below for what was measured), and the app cannot choose another. So from build 141 a party and a
 duel run over a small server of our own, the relay (`relay/` in this repository, with its own
 README and tests; `Relay.isOn` switches the app back to Game Center's connection while the relay
 is being proven). It runs on Cloudflare Workers, where each party room and each duel group is one
@@ -194,82 +194,55 @@ Durable Object. Game Center still says who the player is and keeps the leaderboa
 - Not built: carrying on through a dropped line without anyone noticing (the relay would have to
   keep each phone's place and what it missed for a few seconds). The relay's log shows how often
   lines drop in real play, which says whether that is worth building.
-- Not proven: any of it between phones. The relay has its own tests (`npm test` in `relay/`, which
-  runs it on the machine) and a check of the deployed one (`npm run smoke`), the session's part is
-  tested in memory, and `RelayLiveTests` plays two connections over a real relay when the tests
-  are given its address.
+- How far it is proven: build 141 was the first with the relay, and the tester who could never
+  connect on his home Wi-Fi reported that it worked and connected fast (2026-12-26; which
+  networks, how many players and for how long were not noted). The relay has its own tests
+  (`npm test` in `relay/`, which runs it on the machine) and a check of the deployed one
+  (`npm run smoke`), the session's part is tested in memory, and `RelayLiveTests` plays two
+  connections over a real relay when the tests are given its address. A party of more than a
+  few phones, and play over a bad connection, have not been tried.
 
-## The connection journal (temporary)
+## Why Game Center's connection was given up
 
-Build 136 still left a second phone waiting for ever, with both phones on the same build and no
-error shown, and reading the code did not say why. From build 137 the connection keeps a journal
-(`PartyConnection.journal` and `standing`, `GameKitPartyConnection.note`): every request, match,
-link, drop and refusal with the time of day, plus the session's hellos and rosters. `PartyJournal`
-in `PartyView` shows it under the waiting screen's Cancel button and under the code in the lobby,
-so one screenshot from each phone says where joining stops. Take `PartyJournal` and its two uses
-out before the app goes to App Review (the journal itself can stay for the logs).
+Builds 131 to 136 never joined a party between two phones, and reading the code did not say why.
+Builds 137 to 140 were test builds that showed a journal of the connection on screen (every
+request, match, link and drop with the time of day), which is how the cause was found. The
+journal, the network check that went with it (`LinkCheck.swift`) and two leads that came to
+nothing (a local network permission text and the Group Activities entitlement) were taken out
+again once the relay worked. What is left writes a line to the phone's own log and shows
+nothing: `LinkLog` and `PartyConnection.note`.
 
-Build 137 also has the host leave a new link alone for 6 seconds before it asks Game Center for
-the next player (`nextPlayerGap`), as the two-phone test did; whether asking at once breaks the
-link just made is a guess, not a finding.
+What the journals showed:
 
-Build 137's journals showed Game Center pairing the two phones in about 4 seconds and the link
-between them then dropping after 2 seconds or never coming up, and a Duel between the same phones
-failed the same way, even as the first match after a fresh launch. So the fault is below the party
-code. Build 138 adds, all temporary and all in `Core/Engine/LinkCheck.swift`:
-
-- `NetCheck`: the iOS version, the network interfaces in use (Wi-Fi, cellular, a VPN), and whether
-  iOS lets the app reach the local network. It publishes a Bonjour service and looks for it (the
-  `NSBonjourServices` entry in `Config/LoopingGame-Info.plist` is only for this); the Multiplayer
-  menu starts it, so iOS asks there and not during a search. Its two lines head both journals.
-- `LinkJournal.duel` and `DuelJournal` in `DuelSetupView`: the same kind of journal for Duel's
-  search and link, under the Duel menu.
-- `NSLocalNetworkUsageDescription` in the Info.plist. The app had none. Whether Game Center's
-  matches need the local network permission is a guess (Apple's TN3179 says an app's own traffic
-  to local addresses does, and does not mention GameKit); if the journals show it does, this key
-  stays and the rest goes.
-
-Build 138's journals, from a phone on iOS 27.3 with the local network allowed and no VPN: every
-match, Party and Duel alike, was paired and 2 seconds later failed with
-`GameCenterFoundation.FastSyncTransportError 4`, and the matched player never connected. So the
-local network was not it. In the iOS 27.0 simulator's copy of that private framework, case 4 of
-that error is `groupSessionInvalidated`: "FastSync" is a match transport that runs over a
-SharePlay group session (GroupActivities), and the framework checks for the Group Activities
-entitlement, `com.apple.developer.group-session`, beside the Game Center one. The app did not
-have it. A developer on Apple's forum (thread 743961) had real-time matches stop working and
-fixed it by adding that entitlement, which Apple's real-time sample has. Build 139 adds it to
-`LoopingGame.entitlements` (the App ID needs the Group Activities capability, which automatic
-signing switches on). Whether that is the whole fix is not known until two phones connect.
-
-Build 139 failed the same way, so the entitlement is not what the transport checks (Apple's
-code agrees: it is consulted only for Game Center's SharePlay feature). Build 140 put the error's
-full text on screen: "GroupSessionInvalidated: Game[...] session[...] changed to invalidated
-state., connectionError". With that build, two phones on 2026-12-26:
-
-- both on mobile data: Duel and Party connected (the first time Party ever did between phones);
-- a phone on the tester's home Wi-Fi: failed every time, also against a phone on mobile data,
-  where the two linked and swapped hello and roster before the Wi-Fi phone lost the session a
-  second later (FaceTime works on that Wi-Fi);
-- a phone on the other's Personal Hotspot: about half the tries connected.
+- Game Center paired two phones in about 4 seconds, and the link between them then dropped after
+  2 seconds or never came up. A Duel between the same phones failed the same way, even as the
+  first match after a fresh launch, so the fault was below the party code.
+- With the local network allowed and no VPN, every match failed 2 seconds after pairing with
+  `GameCenterFoundation.FastSyncTransportError 4`. In the iOS 27.0 simulator's copy of that
+  private framework, case 4 is `groupSessionInvalidated`: "FastSync" is a match transport that
+  runs over a SharePlay group session. Adding the Group Activities entitlement changed nothing
+  (Apple's code consults it only for Game Center's SharePlay feature).
+- The error's full text was "GroupSessionInvalidated: Game[...] session[...] changed to
+  invalidated state., connectionError". On 2026-12-26, with two phones: both on mobile data,
+  Duel and Party connected (the first time Party ever did between phones); a phone on the
+  tester's home Wi-Fi failed every time, also against a phone on mobile data (FaceTime works on
+  that Wi-Fi); a phone on the other's Personal Hotspot connected about half the time.
 
 The error always came 2 to 3 seconds after the match was made, and a link that outlived that
 stayed up. So Game Center's connection fails while it is set up on some networks, the app cannot
 pick another transport (the choice comes from Apple's server), and how common such networks are
 is not known: one home network and one hotspot are all the evidence. Developers reported the
-same kind of thing of the old transport (Apple forum thread 25872, 2015).
+same kind of thing of the old transport (Apple forum thread 25872, 2015). Hence the relay.
 
-What the app does about it, from build 141:
+The Game Center connection's code is still in the app behind `Relay.isOn`, with what was done to
+soften the failure while it was the only way:
 
 - Duel (`DuelMatchmaker.findOpponent`) tries up to 4 matches, gives a match up as soon as it
   says it failed, and holds a new link for 6 seconds after the match before the duel starts on
-  it (the connection keeps what arrives meanwhile), so a link that is about to fail costs a
-  retry and not a duel that ends as it begins. When every try fails it suggests mobile data.
-- Party asks again at once when a pending match says it failed, where it used to wait out the
-  15 seconds, and after two failed links in a row shows `GameKitPartyConnection.wifiHint`.
-
-Before App Review, take out `LinkCheck.swift`, `DuelJournal`, the `LinkJournal` lines in
-`DuelConnection.swift`, `NetCheck.shared.start()` in `MultiplayerView` and the `NSBonjourServices`
-entry, with `PartyJournal`.
+  it (the connection keeps what arrives meanwhile). When every try fails it suggests mobile data.
+- Party asks again at once when a pending match says it failed, leaves a new link alone for 6
+  seconds before it asks for the next player (`nextPlayerGap`), and after two failed links in a
+  row shows `GameKitPartyConnection.wifiHint`.
 
 ## How the pairing times were measured
 
