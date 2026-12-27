@@ -34,6 +34,7 @@ struct MultiplayerView: View {
                         .foregroundStyle(Theme.failure)
                 }
             }
+            .sheet(item: $unlock) { UnlockView(reason: $0) }
             .padding(.horizontal, 24)
             .padding(.top, 28)
             .padding(.bottom, 16)
@@ -43,7 +44,6 @@ struct MultiplayerView: View {
             .presentationDetents(step == .join ? [.large] : [.height(height)])
             .presentationDragIndicator(.visible)
             .presentationBackground(Theme.background)
-            .sheet(item: $unlock) { UnlockView(reason: $0) }
         }
     }
 
