@@ -49,7 +49,7 @@ Play together, and come back every day.
 • The game now has free plays and a one-time unlock. You start with 20 free plays and get topped up to 3 every day; daily challenges and Practice are always free.
 
 ## In-app purchase
-- Product ID `com.mgibson.loopinggame.unlock`, non-consumable, Family Sharing on, US price $1.49 (Matt asked for about $1.50).
+- Product ID `com.mgibson.loopinggame.unlock`, non-consumable, US price $1.49 (Matt asked for about $1.50). Family Sharing is off for now: Apple does not let it be turned off again once it is on.
 - Display name (35 max): Unlock Two Thumbs Up
 - Description (55 max): Unlimited plays and hosting parties.
 - Review note: Open Solo or Multiplayer from the home screen and tap "free plays left · Unlock" to reach the purchase. Restore Purchases is on the same screen.
