@@ -8,6 +8,8 @@ struct DuelSetupView: View {
     @State private var settings = DuelSettings()
     @State private var search: Task<Void, Never>?
     @State private var error: String?
+    /// Which try at connecting the search is on (see `DuelMatchmaker.attempts`).
+    @State private var attempt = 1
     @State private var height: CGFloat = 480
     #if DEBUG
     @State private var playsBot = false
@@ -53,7 +55,9 @@ struct DuelSetupView: View {
                 .padding(.top, 8)
             Text("Looking for an opponent")
                 .font(.system(.title3, design: .rounded).weight(.heavy))
-            Text("You'll be matched with someone who picked \(settings.title).")
+            Text(attempt > 1
+                ? "The connection dropped. Trying again (\(attempt) of \(DuelMatchmaker.attempts))."
+                : "You'll be matched with someone who picked \(settings.title).")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mutedInk)
                 .multilineTextAlignment(.center)
@@ -81,10 +85,16 @@ struct DuelSetupView: View {
             return
         }
         error = nil
+        attempt = 1
         let settings = settings
         search = Task {
             do {
-                let connection = try await DuelMatchmaker.findOpponent(settings)
+                let connection: DuelConnection
+                if Relay.isOn {
+                    connection = try await RelayDuelMatchmaker.findOpponent(settings)
+                } else {
+                    connection = try await DuelMatchmaker.findOpponent(settings) { attempt = $0 }
+                }
                 search = nil
                 onMatched(connection, settings)
             } catch {
@@ -100,6 +110,10 @@ struct DuelSetupView: View {
         guard let task = search else { return }
         search = nil
         task.cancel()
-        DuelMatchmaker.cancel()
+        if Relay.isOn {
+            RelayDuelMatchmaker.cancel()
+        } else {
+            DuelMatchmaker.cancel()
+        }
     }
 }
