@@ -6,10 +6,20 @@ struct DuelView: View {
     @State private var session: DuelSession
     let onExit: () -> Void
     @State private var confirmsLeave = false
+    @State private var unlock: UnlockReason?
 
     init(connection: DuelConnection, settings: DuelSettings, onExit: @escaping () -> Void) {
         _session = State(initialValue: DuelSession(connection: connection, config: DuelConfig(settings: settings)))
         self.onExit = onExit
+    }
+
+    /// A rematch is another duel, so it costs a free play.
+    private func rematch() {
+        guard PlayStore.shared.spendPlay() else {
+            unlock = .outOfPlays
+            return
+        }
+        session.requestRematch()
     }
 
     var body: some View {
@@ -25,6 +35,7 @@ struct DuelView: View {
         .background(AppBackground())
         .onAppear { session.startClock() }
         .onDisappear { session.stopClock() }
+        .sheet(item: $unlock) { UnlockView(reason: $0) }
         .confirmationDialog("Leave the duel?", isPresented: $confirmsLeave, titleVisibility: .visible) {
             Button("Leave and lose", role: .destructive, action: leave)
         } message: {
@@ -89,7 +100,7 @@ struct DuelView: View {
             DuelRoundCard(session: session, round: round)
                 .transition(.scale(scale: 0.9).combined(with: .opacity))
         case .over:
-            DuelSummaryView(session: session, onPlayAgain: { session.requestRematch() }, onHome: leave)
+            DuelSummaryView(session: session, onPlayAgain: rematch, onHome: leave)
                 .transition(.opacity)
         }
     }

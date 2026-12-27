@@ -4,6 +4,7 @@ struct RunView: View {
     @State private var session: RunSession
     let config: RunConfig
     let onExit: () -> Void
+    @State private var unlock: UnlockReason?
 
     init(config: RunConfig = RunConfig(), onExit: @escaping () -> Void) {
         _session = State(initialValue: RunSession(config: config))
@@ -98,6 +99,7 @@ struct RunView: View {
             .animation(.easeOut(duration: 0.15), value: session.isPaused)
         }
         .background(AppBackground())
+        .sheet(item: $unlock) { UnlockView(reason: $0) }
         .onAppear { session.startClock() }
         .onDisappear { session.stopClock() }
         .animation(.easeOut(duration: 0.2), value: session.isSuddenDeath)
@@ -144,6 +146,11 @@ extension RunView {
     private func playAgain() {
         // A daily has one try, so there's no second go at it.
         if let daily = config.daily, config.recordsStats, !DailyStore.beginTry(daily) { return }
+        // A new Solo run costs a free play.
+        if config.costsPlay, !PlayStore.shared.spendPlay() {
+            unlock = .outOfPlays
+            return
+        }
         session.stopClock()
         session = RunSession(config: config)
         session.startClock()

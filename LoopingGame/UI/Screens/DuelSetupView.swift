@@ -11,6 +11,7 @@ struct DuelSetupView: View {
     /// Which try at connecting the search is on (see `DuelMatchmaker.attempts`).
     @State private var attempt = 1
     @State private var height: CGFloat = 480
+    @State private var unlock: UnlockReason?
     #if DEBUG
     @State private var playsBot = false
     #endif
@@ -46,6 +47,7 @@ struct DuelSetupView: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)
         .onDisappear(perform: cancel)
+        .sheet(item: $unlock) { UnlockView(reason: $0) }
     }
 
     private var searching: some View {
@@ -75,6 +77,11 @@ struct DuelSetupView: View {
             return
         }
         #endif
+        // A duel costs a free play, taken once an opponent is found.
+        guard PlayStore.shared.canPlay else {
+            unlock = .outOfPlays
+            return
+        }
         find()
     }
 
@@ -96,6 +103,7 @@ struct DuelSetupView: View {
                     connection = try await DuelMatchmaker.findOpponent(settings) { attempt = $0 }
                 }
                 search = nil
+                _ = PlayStore.shared.spendPlay()
                 onMatched(connection, settings)
             } catch {
                 if search != nil, !(error is CancellationError) {
