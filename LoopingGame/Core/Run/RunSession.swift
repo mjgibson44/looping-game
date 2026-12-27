@@ -38,8 +38,8 @@ struct RunConfig {
     /// Make one with `highScore(_:)`.
     var highScoreGame: MiniGameID?
 
-    /// A Solo run costs a free play (`PlayStore`); the dailies and Practice's High score don't.
-    var costsPlay: Bool { daily == nil && highScoreGame == nil }
+    /// A Solo run and Practice's High score cost a free play (`PlayStore`); the dailies don't.
+    var costsPlay: Bool { daily == nil }
 
     /// A High score practice of one game, in the Classic Timed style.
     static func highScore(_ game: MiniGameID) -> RunConfig {

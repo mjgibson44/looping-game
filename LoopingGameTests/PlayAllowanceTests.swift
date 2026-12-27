@@ -48,9 +48,9 @@ struct PlayAllowanceTests {
         #expect(allowance.plays == PlayAllowance.dailyRefill)
     }
 
-    @Test func soloRunsCostAPlayButDailiesAndHighScoreDoNot() {
+    @Test func soloAndHighScoreRunsCostAPlayButDailiesDoNot() {
         #expect(RunConfig(mode: .standard).costsPlay)
-        #expect(!RunConfig.highScore(.stacker).costsPlay)
+        #expect(RunConfig.highScore(.stacker).costsPlay)
         var daily = RunConfig()
         daily.play(DailyChallenge(kind: .classic))
         #expect(!daily.costsPlay)

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Play mini games with no time bank: one game at a chosen tier. Or High score: one game over and
 /// over on the Timed clock, a tier harder every 3 wins, with a best score for each game. Used for
-/// learning games, testing and tuning. Practice is always free (it costs no free plays).
+/// learning games, testing and tuning. One game is always free; a High score run costs a free play.
 struct PracticeView: View {
     private enum Mode: String, CaseIterable, Identifiable {
         case one = "One game"
@@ -41,6 +41,7 @@ struct PracticeView: View {
     @State private var highScoreGame: MiniGameID?
     /// Each game's High score best, read again whenever a High score run closes.
     @State private var bests = PracticeView.loadBests()
+    @State private var unlock: UnlockReason?
 
     init(onExit: @escaping () -> Void, initialTier: Tier = .one, initialGame: MiniGameID? = nil,
          initialRules: Rules = .standard) {
@@ -109,6 +110,7 @@ struct PracticeView: View {
             }
             .defersSystemGestures(on: .bottom)
         }
+        .sheet(item: $unlock) { UnlockView(reason: $0) }
         .fullScreenCover(item: $highScoreGame, onDismiss: { bests = Self.loadBests() }) { game in
             RunView(config: .highScore(game), onExit: { highScoreGame = nil })
                 .foregroundStyle(Theme.ink)
@@ -130,7 +132,12 @@ struct PracticeView: View {
             case .one:
                 selected = game.id
             case .highScore:
-                highScoreGame = game.id
+                // A High score run costs a free play, like a Solo run.
+                if PlayStore.shared.spendPlay() {
+                    highScoreGame = game.id
+                } else {
+                    unlock = .outOfPlays
+                }
             }
         } label: {
             HStack(spacing: 12) {

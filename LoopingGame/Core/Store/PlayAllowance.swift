@@ -4,8 +4,8 @@ import Foundation
 /// (midnight Pacific Standard Time, the same day as the dailies) tops them back up to
 /// `dailyRefill`. Spare plays carry over, so a day's top-up never takes any away.
 ///
-/// A Solo run (and each Play again), a Duel and joining a party each cost one play. The dailies
-/// and Practice are free, and the unlock makes everything free.
+/// A Solo or High score run (and each Play again), a Duel and joining a party each cost one play.
+/// The dailies and one-game Practice are free, and the unlock makes everything free.
 struct PlayAllowance: Codable, Equatable {
     /// Plays a new player starts with.
     static let starting = 20

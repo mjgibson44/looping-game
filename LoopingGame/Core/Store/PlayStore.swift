@@ -4,8 +4,8 @@ import StoreKit
 /// Free plays and the one-time unlock (a StoreKit non-consumable) that makes every mode free and
 /// lets the player host a party.
 ///
-/// Free players spend a play on each Solo run (and each Play again or restart), each Duel and
-/// each party they join. The dailies and Practice never cost a play. Hosting a party needs the
+/// Free players spend a play on each Solo run and Practice High score run (and each Play again or
+/// restart), each Duel and each party they join. The dailies and one-game Practice never cost a play. Hosting a party needs the
 /// unlock. The plays are in `PlayAllowance`.
 @Observable
 final class PlayStore {

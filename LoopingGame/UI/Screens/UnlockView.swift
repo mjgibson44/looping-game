@@ -41,7 +41,7 @@ struct UnlockView: View {
             VStack(alignment: .leading, spacing: 8) {
                 perk("infinity", "Unlimited Solo runs and duels")
                 perk("person.3.fill", "Host parties for up to \(PartyRules.maxPlayers) players")
-                perk("calendar", "Dailies and Practice stay free for everyone")
+                perk("calendar", "Dailies and one-game Practice stay free for everyone")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
@@ -128,7 +128,7 @@ struct UnlockView: View {
         case .host: "Hosting a party comes with the full game. Anyone can join your party with a free play."
         case .info: store.playsLeft < PlayAllowance.dailyRefill
             ? "\(refill) Or unlock the full game once and play as much as you like."
-            : "A Solo run, a duel or joining a party uses one. Or unlock the full game once and play as much as you like."
+            : "A Solo run, a High score run, a duel or joining a party uses one. Or unlock the full game once and play as much as you like."
         }
     }
 
