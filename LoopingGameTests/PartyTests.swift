@@ -21,9 +21,7 @@ struct PartyRulesTests {
         #expect((0..<21).filter { PartyRules.lateMultiplier(index: $0, length: .long) == 2 }.count == 7)
     }
 
-    @Test func headStartPaysMoreForHarderTiersAndMovesWithResults() {
-        #expect(PartyRules.tierMultiplier(.one) == 1)
-        #expect(abs(PartyRules.tierMultiplier(.six) - 2) < 1e-9)
+    @Test func headStartTiersMoveWithResultsButNeverPayMore() {
         #expect(Tier.allCases.map { PartyRules.startTier(soloTier: $0).rawValue } == [1, 1, 2, 2, 3, 3])
         #expect(PartyRules.moved(.two, won: true) == .three)
         #expect(PartyRules.moved(.two, won: false) == .one)
@@ -33,11 +31,11 @@ struct PartyRulesTests {
         let plain = PartySettings(format: .freeForAll, length: .standard, headStart: false)
         let headStart = PartySettings(format: .freeForAll, length: .standard, headStart: true)
         let teams = PartySettings(format: .teams, length: .standard, headStart: true)
-        #expect(PartyRules.points(base: 80, tier: .six, index: 0, settings: plain) == 80)
-        #expect(PartyRules.points(base: 80, tier: .six, index: 0, settings: headStart) == 160)
-        #expect(PartyRules.points(base: 80, tier: .three, index: 0, settings: headStart) == 112)
-        #expect(PartyRules.points(base: 80, tier: .one, index: 14, settings: plain) == 160, "a late game")
-        #expect(PartyRules.points(base: 80, tier: .six, index: 0, settings: teams) == 80, "Head start is free-for-all only")
+        #expect(PartyRules.points(base: 80, index: 0, settings: plain) == 80)
+        #expect(PartyRules.points(base: 80, index: 0, settings: headStart) == 80, "a harder tier pays no more")
+        #expect(PartyRules.points(base: 80, index: 14, settings: plain) == 160, "a late game")
+        #expect(PartyRules.points(base: 80, index: 14, settings: headStart) == 160, "a late game")
+        #expect(PartyRules.points(base: 80, index: 0, settings: teams) == 80)
         #expect(!teams.usesHeadStart && headStart.usesHeadStart)
     }
 
@@ -614,6 +612,70 @@ struct PartySessionTests {
         #expect(party.host.isPresent("p2"))
         party.playGame { _ in true }
         #expect(party.host.table.results(of: "p2").count == 2)
+    }
+
+    // Over Game Center every line to the party runs through the host's phone, so a phone can be cut
+    // off from everyone at once. The connection then looks for the party again by itself.
+
+    @Test func aPhoneCutOffFromThePartyFindsItAgainWithItsScore() {
+        let party = Party(players: 3)
+        party.host.setLength(.quick)
+        party.host.startMatch()
+        party.deliver()
+        party.playGame { _ in true }
+        let before = party[2].table.total("p2")
+        #expect(before > 0)
+        party.links[2].unlink(lost: "p0")
+        #expect(party[2].phase != .disconnected && party[2].phase != .searching, "it stays in the match")
+        #expect(!party.host.isPresent("p2"))
+        party.advance(3)
+        #expect(!party[2].isHost, "it looks for the party before it thinks of taking it over")
+
+        party.links[2].relink()
+        party.advance(1.5)
+        #expect(party.host.isPresent("p2"))
+        #expect(party[2].roster?.hostID == "p0")
+        #expect(party[2].table == party.host.table)
+        #expect(party[2].table.total("p2") == before)
+    }
+
+    @Test func whenTheHostsPhoneGoesTheNextInLineTakesThePartyOverAndTheRestFindIt() {
+        let party = Party(players: 4)
+        party.links[0].drop()
+        for index in 1...3 { party.links[index].unlink(lost: "p0") }
+        // Long enough for a host that is still there to have let everyone back in: 8 s, and 6 s
+        // for each of the two other players.
+        party.advance(19, only: [1, 2, 3])
+        #expect(!party[1].isHost && !party[2].isHost && !party[3].isHost)
+        party.advance(2, only: [1, 2, 3])
+        #expect(party[1].isHost)
+        #expect(!party[2].isHost && !party[3].isHost, "one at a time, or the party splits")
+
+        // The connections find the new host.
+        for index in 1...3 { party.links[index].relink() }
+        party.advance(2, only: [1, 2, 3])
+        for index in 1...3 {
+            #expect(party[index].roster?.hostID == "p1")
+            #expect(party[index].roster?.players.map(\.id).sorted() == ["p1", "p2", "p3"])
+        }
+        #expect(!party[2].isHost && !party[3].isHost)
+    }
+
+    @Test func aHostNamedBeforeTheLinesWentIsWaitedForFirst() {
+        let party = Party(players: 4)
+        // The host switches apps: it names the next host, then its phone lets every line go.
+        party.host.setAway(true)
+        party.deliver()
+        #expect(party[1].isHost)
+        party.links[0].drop()
+        for index in 2...3 { party.links[index].unlink(lost: "p0") }
+        party.advance(40, only: [1, 2, 3])
+        #expect(!party[2].isHost && !party[3].isHost, "the new host is letting players back in")
+        for index in 2...3 { party.links[index].relink() }
+        party.advance(2, only: [1, 2, 3])
+        #expect(party[1].isHost)
+        #expect(party[1].roster?.players.map(\.id).sorted() == ["p1", "p2", "p3"])
+        #expect(party[2].roster?.hostID == "p1" && party[3].roster?.hostID == "p1")
     }
 
     @Test func theHostCanRestartOrGoBackToTheLobby() {

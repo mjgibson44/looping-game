@@ -85,7 +85,7 @@ struct DuelsRulesTests {
         #expect(settings.plannedGames == DuelsRules.warmupGames + DuelsRules.maxRounds * DuelsRules.gamesPerRound)
         #expect(PartyPlan(seed: 3, count: settings.plannedGames).games.count >= settings.plannedGames)
         // A duel's points are the game's own score, whatever the tier or how late the game.
-        #expect(PartyRules.points(base: 70, tier: .six, index: 14, settings: settings) == 70)
+        #expect(PartyRules.points(base: 70, index: 14, settings: settings) == 70)
     }
 }
 
