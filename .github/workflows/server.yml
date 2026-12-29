@@ -1,0 +1,45 @@
+# Tests the party server. See server/README.md. It deploys nothing and needs no Cloudflare account.
+name: Party server
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Tests, checks and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Formatting, lint and types
+        run: npm run check
+      - run: npm test
+      - name: Build, as a deploy would
+        run: npx cf deploy --dry-run
+      - name: Play a small party against a local server
+        run: |
+          npx cf dev --port 5188 > dev.log 2>&1 &
+          for _ in $(seq 60); do
+            curl -sf http://localhost:5188/health > /dev/null && break
+            sleep 1
+          done
+          npm run smoke -- http://localhost:5188 || { cat dev.log; exit 1; }
