@@ -17,11 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -33,15 +32,17 @@ import com.mgibson.loopinggame.core.MiniGameContext
 import com.mgibson.loopinggame.core.MiniGameResult
 import com.mgibson.loopinggame.core.Sound
 import com.mgibson.loopinggame.ui.components.AppFont
+import com.mgibson.loopinggame.ui.components.EDGE_TO_EDGE_EXTRA
 import com.mgibson.loopinggame.ui.components.GameLoop
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.SteerSlider
 import com.mgibson.loopinggame.ui.components.Theme
+import com.mgibson.loopinggame.ui.components.miniGameEdgeToEdge
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 fun BricksView(ctx: MiniGameContext) {
@@ -76,17 +77,17 @@ fun BricksView(ctx: MiniGameContext) {
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 val spacing = 12.dp
                 val aspect = (BricksTuning.WIDTH / BricksTuning.HEIGHT).toFloat()
-                val boardHeight = floor(min((maxWidth / aspect).value, (maxHeight - BAR_HEIGHT - spacing).value)).dp
+                val boardHeight = floor(min(((maxWidth + EDGE_TO_EDGE_EXTRA) / aspect).value, (maxHeight - BAR_HEIGHT - spacing).value)).dp
                 Column(
-                    Modifier.miniGamePlayArea().width(boardHeight * aspect),
+                    Modifier.miniGamePlayArea().width(minOf(maxWidth, boardHeight * aspect)),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
                     ProgressBar(if (model.bricksLeft == 0) 1.0 else model.progress)
                     Canvas(
                         Modifier
+                            .miniGameEdgeToEdge()
                             .size(boardHeight * aspect, boardHeight)
-                            .clip(RoundedCornerShape(Theme.cornerRadius))
-                            .background(Theme.surface),
+                            .clipToBounds(),
                     ) { drawBoard(game.model, measurer) }
                 }
             }
@@ -131,7 +132,7 @@ private fun DrawScope.drawBoard(model: BricksModel, measurer: TextMeasurer) {
         drawRoundRect(Theme.warning, Offset(brick.minX.toFloat() * s, brick.minY.toFloat() * s), box, corner)
         val layout = measurer.measure(
             "+${t.BONUS_SECONDS}",
-            TextStyle(fontSize = (box.height * 0.62f).toSp(), fontWeight = AppFont.heavy, color = Color.White),
+            TextStyle(fontSize = (box.height * 0.62f).toSp(), fontWeight = AppFont.heavy, color = Theme.background),
         )
         drawText(layout, topLeft = Offset(
             brick.midX.toFloat() * s - layout.size.width / 2f,

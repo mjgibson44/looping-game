@@ -39,11 +39,11 @@ import com.mgibson.loopinggame.ui.components.LocalGameLoopPaused
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 fun BeatTapView(ctx: MiniGameContext) {
@@ -118,12 +118,11 @@ private fun StatusRow(progress: Double) {
 private const val FLASH_TIME = 0.2
 
 /**
- * The board and lanes, a stray tap flashing its lane red, then the scrolling grid and tiles. The lanes
+ * The lanes, a stray tap flashing its lane red, then the scrolling grid and tiles. The lanes
  * run the full height: there's no hit line, a tile is tapped wherever it is.
  */
 private fun DrawScope.drawField(model: BeatTapModel, layout: BeatTapLayout) {
     if (size.width <= 0) return
-    drawRoundRect(Theme.surface, Offset.Zero, size, CornerRadius(Theme.cornerRadius.toPx()))
     val laneCorner = CornerRadius(8.dp.toPx())
     for (lane in 0 until BeatTapChart.LANE_COUNT) {
         val rect = layout.laneRect(lane)

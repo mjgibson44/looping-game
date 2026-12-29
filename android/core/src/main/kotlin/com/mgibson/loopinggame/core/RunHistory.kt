@@ -14,6 +14,8 @@ class RunHistory(startingBank: Double) {
         val title: String,
         /** The tier the game was played at. */
         val tier: Tier,
+        /** The run's level then: the tier's number, or more past tier 6 ([RunLevel]). */
+        val level: Int,
         val outcome: GameStats.Outcome,
         /** Play time when the game started and ended. */
         val startedAt: Double,
@@ -50,8 +52,11 @@ class RunHistory(startingBank: Double) {
         addSample(after)
     }
 
-    fun recordRound(round: Int, game: MiniGameInfo, tier: Tier, outcome: GameStats.Outcome, startedAt: Double, bankAfter: Double) {
-        _rounds.add(Round(round, game.id, game.title, tier, outcome, startedAt, playTime, bankAfter))
+    fun recordRound(
+        round: Int, game: MiniGameInfo, tier: Tier, outcome: GameStats.Outcome, startedAt: Double, bankAfter: Double,
+        level: Int = tier.rawValue,
+    ) {
+        _rounds.add(Round(round, game.id, game.title, tier, level, outcome, startedAt, playTime, bankAfter))
     }
 
     /** The bank ran out mid-game. It stays at zero from here. */
@@ -79,6 +84,25 @@ class RunHistory(startingBank: Double) {
 
     /** Tiers in the order they were reached. */
     val tiersPlayed: List<Tier> get() = Tier.entries.filter { tier -> rounds.any { it.tier == tier } }
+
+    /** Levels in the order they were reached. */
+    val levelsPlayed: List<Int> get() = rounds.map { it.level }.distinct().sorted()
+
+    data class LevelStart(val level: Int, val playTime: Double)
+
+    /** Play time at which each level after the first began. */
+    val levelStarts: List<LevelStart>
+        get() {
+            val starts = mutableListOf<LevelStart>()
+            var previous = rounds.firstOrNull()?.level ?: 1
+            for (round in rounds) {
+                if (round.level != previous) {
+                    starts.add(LevelStart(round.level, round.startedAt))
+                    previous = round.level
+                }
+            }
+            return starts
+        }
 
     data class TierStart(val tier: Tier, val playTime: Double)
 

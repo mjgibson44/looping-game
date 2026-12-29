@@ -54,8 +54,8 @@ import com.mgibson.loopinggame.ui.components.GameLoop
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 fun PianoView(ctx: MiniGameContext) {
@@ -136,7 +136,6 @@ private fun StatusCard(outcome: PianoModel.Outcome, isListening: Boolean, pips: 
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius))
             .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -155,7 +154,7 @@ private val KEY_INSET = 10.dp
 private val LANE_HEIGHT = 44.dp
 
 /**
- * The keyboard on a flat panel, with a lane above it where a note rises from a lit key. Touches go to the
+ * The keyboard, with a lane above it where a note rises from a lit key. Touches go to the
  * white key under the finger the moment they land (several fingers at once).
  */
 @Composable
@@ -185,7 +184,6 @@ private fun PianoKeyboard(
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius))
                 .padding(KEY_INSET),
         ) {
             BoxWithConstraints(

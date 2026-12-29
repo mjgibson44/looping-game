@@ -6,18 +6,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -28,19 +25,21 @@ import com.mgibson.loopinggame.core.MiniGameResult
 import com.mgibson.loopinggame.core.Sound
 import com.mgibson.loopinggame.core.lerp
 import com.mgibson.loopinggame.core.roundToIntAway
+import com.mgibson.loopinggame.ui.components.EDGE_TO_EDGE_EXTRA
 import com.mgibson.loopinggame.ui.components.GameLoop
 import com.mgibson.loopinggame.ui.components.MIN_HEIGHT
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.PressButton
 import com.mgibson.loopinggame.ui.components.Theme
+import com.mgibson.loopinggame.ui.components.miniGameEdgeToEdge
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 fun DeerView(ctx: MiniGameContext) {
@@ -72,14 +71,16 @@ fun DeerView(ctx: MiniGameContext) {
         BoxWithConstraints {
             // Read the model inside this lambda: a value captured from outside would never look changed.
             val model = game.model
-            val height = floor(min((maxWidth / 1.05f).value, (maxHeight - MIN_HEIGHT - 12.dp).value)).dp
+            val height = floor(min(((maxWidth + EDGE_TO_EDGE_EXTRA) / 1.05f).value, (maxHeight - MIN_HEIGHT - 12.dp).value)).dp
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // No card: the sky is the paper, and the scene runs out to the screen's sides.
                     Canvas(
                         Modifier
                             .miniGamePlayArea()
+                            .miniGameEdgeToEdge()
                             .size(height * 1.05f, height)
-                            .clip(RoundedCornerShape(Theme.cornerRadius)),
+                            .clipToBounds(),
                     ) { drawRoad(game.model) }
                 }
                 PressButton(
@@ -95,11 +96,10 @@ fun DeerView(ctx: MiniGameContext) {
 
 // Drawing
 
-/** Verge grass: a soft green by day, a dark green at night, so the road and the deer stand out. */
-private val grass get() = Theme.dynamic(Color(0xFFB8D6A8), Color(0xFF29452E))
-/** Tarmac: mid grey by day, a darker grey at night. */
-private val road get() = Theme.dynamic(Color(0xFF8C8C8C), Color(0xFF4D4D4D))
-private val marking get() = Theme.dynamic(Color(0xFFF7F7F7), Color(0xFFBFBFBF))
+/** The verge is the strong surface and the road the plain one, so the ink deer reads on both. */
+private val grass get() = Theme.surfaceStrong
+private val road get() = Theme.surface
+private val marking get() = Theme.mutedInk.let { it.copy(alpha = it.alpha * 0.5f) }
 
 /** Driver's eye height, in metres. */
 private const val EYE_HEIGHT = 1.2
@@ -121,7 +121,6 @@ private fun DrawScope.drawRoad(model: DeerModel) {
     // The nearest ground in view, at the bottom edge.
     val nearZ = focal * EYE_HEIGHT / (h - horizon)
 
-    drawRect(Theme.surface)
     drawRect(grass, Offset(0f, horizon.toFloat()), Size(size.width, (h - horizon).toFloat()))
 
     val half = DeerTuning.ROAD_HALF_WIDTH
@@ -161,15 +160,6 @@ private fun DrawScope.drawRoad(model: DeerModel) {
     if (model.deerVisible && !model.deerCleared) {
         drawDeer(model, point(model.deerX, model.deerZ), (focal / model.deerZ).toFloat())
     }
-
-    // The car's bonnet along the bottom edge.
-    val bonnetTop = size.height * 0.9f
-    drawRoundRect(
-        Theme.accent,
-        Offset(-size.width * 0.1f, bonnetTop),
-        Size(size.width * 1.2f, size.height * 0.3f),
-        CornerRadius(size.width * 0.25f),
-    )
 
     if (model.hit) drawRect(Theme.failure.copy(alpha = 0.3f))
 }

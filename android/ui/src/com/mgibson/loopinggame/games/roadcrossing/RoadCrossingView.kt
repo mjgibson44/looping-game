@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -50,17 +49,14 @@ import com.mgibson.loopinggame.ui.components.GameLoop
 import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.PressButton
 import com.mgibson.loopinggame.ui.components.Theme
+import com.mgibson.loopinggame.ui.components.miniGameEdgeToEdge
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import androidx.compose.ui.graphics.Color
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-
-/** Rows on screen at once. Longer roads scroll, keeping the player near the middle. */
-private const val VISIBLE_ROWS = 10
+import kotlinx.coroutines.delay
 
 @Composable
 fun RoadCrossingView(ctx: MiniGameContext) {
@@ -71,7 +67,6 @@ fun RoadCrossingView(ctx: MiniGameContext) {
     val model = game.model
     val measurer = rememberTextMeasurer()
     val flag = rememberVectorPainter(Icons.Filled.Flag)
-    val shownRows = min(model.puzzle.rowCount, VISIBLE_ROWS).toDouble()
 
     GameLoop(running = model.outcome == RoadCrossingModel.Outcome.PLAYING) { dt -> game.update { step(dt) } }
     LaunchedEffect(model.bonusCollected) {
@@ -96,11 +91,9 @@ fun RoadCrossingView(ctx: MiniGameContext) {
                 ) {
                     ProgressBar((model.visualRow / model.puzzle.goalRow).toFloat(), model.outcome == RoadCrossingModel.Outcome.WON)
                     Canvas(
-                        Modifier
-                            .aspectRatio((RoadCrossingTuning.WIDTH / shownRows).toFloat())
-                            .clip(RoundedCornerShape(Theme.cornerRadius))
-                            .background(Theme.surface),
-                    ) { drawRoad(game.model, shownRows, measurer, flag) }
+                        // Out to the screen's sides, as tall as the space allows.
+                        Modifier.weight(1f).miniGameEdgeToEdge().fillMaxWidth().clipToBounds(),
+                    ) { drawRoad(game.model, measurer, flag) }
                 }
             }
             val playing = model.outcome == RoadCrossingModel.Outcome.PLAYING
@@ -133,30 +126,27 @@ private fun ProgressBar(share: Float, won: Boolean) {
     }
 }
 
-private fun DrawScope.drawRoad(model: RoadCrossingModel, shown: Double, measurer: TextMeasurer, flag: VectorPainter) {
+/**
+ * The road spans the full width; as many rows show as fit the height. Longer roads scroll, keeping the
+ * player near the middle, and shorter ones sit in the middle of the space.
+ */
+private fun DrawScope.drawRoad(model: RoadCrossingModel, measurer: TextMeasurer, flag: VectorPainter) {
     val puzzle = model.puzzle
     val width = size.width
     val s = width / RoadCrossingTuning.WIDTH.toFloat()
     val rows = puzzle.rowCount
     val line = max(1.5f * density, s * 0.04f)
+    val shown = min(rows.toDouble(), (size.height / s).toDouble())
+    val margin = (size.height - shown.toFloat() * s) / 2
     // The lowest row on screen follows the player (smoothly, mid-hop), stopping at either end.
     val bottom = min(max(model.visualRow - (shown - 1) / 2, 0.0), rows - shown)
-    fun rowTop(row: Double): Float = ((bottom + shown - 1 - row) * s).toFloat()
+    fun rowTop(row: Double): Float = size.height - margin - (row - bottom + 1).toFloat() * s
 
-    // Ground: the play area shows through on safe rows, road lanes are a stronger fill.
-    for ((index, lane) in puzzle.lanes.withIndex()) {
-        val top = rowTop(index.toDouble())
-        if (index == puzzle.goalRow) {
-            drawRect(Theme.success.copy(alpha = 0.18f), Offset(0f, top), Size(width, s))
-        } else if (!lane.isSafe) {
-            drawRect(Theme.surfaceStrong, Offset(0f, top), Size(width, s))
-        }
-    }
-
-    // Dashed line between neighbouring traffic lanes.
+    // No ground drawn: every row is the paper. A dashed line runs along each side of every traffic lane
+    // (the flag marks the goal).
     val dash = PathEffect.dashPathEffect(floatArrayOf(s * 0.3f, s * 0.25f))
     for (index in 0 until rows - 1) {
-        if (puzzle.lanes[index].isSafe || puzzle.lanes[index + 1].isSafe) continue
+        if (puzzle.lanes[index].isSafe && puzzle.lanes[index + 1].isSafe) continue
         val y = rowTop(index.toDouble())
         drawLine(Theme.mutedInk.copy(alpha = Theme.mutedInk.alpha * 0.4f), Offset(0f, y), Offset(width, y), line, pathEffect = dash)
     }
@@ -190,7 +180,7 @@ private fun DrawScope.drawRoad(model: RoadCrossingModel, shown: Double, measurer
         val lane = puzzle.lanes[bonusRow]
         val x = lane.carX(bonus, model.time)
         val half = bonus.length.toFloat() / 2 * s
-        val style = TextStyle(color = Color.White, fontSize = (s * 0.26f).toSp(), fontWeight = AppFont.heavy)
+        val style = TextStyle(color = Theme.background, fontSize = (s * 0.26f).toSp(), fontWeight = AppFont.heavy)
         val label = measurer.measure("+${RoadCrossingTuning.BONUS_SECONDS.toInt()}", style)
         for (k in -1..0) {
             val centreX = (x + k * lane.period + bonus.length / 2).toFloat() * s

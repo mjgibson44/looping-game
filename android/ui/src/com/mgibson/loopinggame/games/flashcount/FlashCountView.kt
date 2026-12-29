@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,12 +28,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.mgibson.loopinggame.core.Haptics
 import com.mgibson.loopinggame.core.MiniGameContext
@@ -76,46 +82,62 @@ fun FlashCountView(ctx: MiniGameContext) {
         }
     }
 
-    // Always names the shape to count ("How many stars?").
+    // Always shows the shape to count, drawn in its orange ("How many ★?").
     val finished = model.phase == FlashCountModel.Phase.REVEAL || model.phase == FlashCountModel.Phase.FINISHED
-    val headline = if (finished && model.outcome == FlashCountModel.Outcome.LOST) {
-        "It was ${puzzle.count}"
-    } else {
-        "How many ${puzzle.targetKind.plural}?"
+    val headline = buildAnnotatedString {
+        if (finished && model.outcome == FlashCountModel.Outcome.LOST) {
+            append("It was ${puzzle.count}")
+        } else {
+            append("How many ")
+            appendInlineContent(SHAPE_ID, puzzle.targetKind.plural)
+            append("?")
+        }
     }
 
-    MiniGameScaffold(headline) {
+    MiniGameScaffold(headline, mapOf(SHAPE_ID to inlineShape(puzzle.targetKind))) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Field(game)
             }
-            val accepts = model.acceptsInput
-            val padAlpha by animateFloatAsState(if (accepts) 1f else 0.35f, tween(200), label = "pad")
-            Box(Modifier.heightIn(max = 250.dp).alpha(padAlpha)) {
-                NumberPad(
-                    entry = model.entry,
-                    showsConfirm = false,
-                    showsDelete = false,
-                    showsDisplay = false,
-                ) { token -> game.update { press(token) } }
-                if (!accepts) {
-                    // Swallows touches while the pad is dimmed.
-                    Box(Modifier.matchParentSize().pointerInput(Unit) {
-                        awaitEachGesture {
-                            do {
-                                val event = awaitPointerEvent()
-                                event.changes.forEach { it.consume() }
-                            } while (event.changes.any { it.pressed })
-                        }
-                    })
+            AnswerPad(model.entry, model.acceptsInput) { token -> game.update { press(token) } }
+        }
+    }
+}
+
+/** The id of the headline's inline shape. */
+internal const val SHAPE_ID = "shape"
+
+/** The shape to count, drawn in its orange, for a headline ("How many ★?"). */
+internal fun inlineShape(kind: FlashCountKind) =
+    InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+        val color = Theme.accent
+        Canvas(Modifier.fillMaxSize()) {
+            drawPath(FlashCountShapes.path(kind, center, size.minDimension * 0.48f, 0.0), color)
+        }
+    }
+
+/** The digits, dimmed and deaf to touches until it's time to answer. */
+@Composable
+internal fun AnswerPad(entry: List<PadToken>, accepts: Boolean, onKey: (PadToken) -> Unit) {
+    val padAlpha by animateFloatAsState(if (accepts) 1f else 0.35f, tween(200), label = "pad")
+    Box(Modifier.heightIn(max = 250.dp).alpha(padAlpha)) {
+        NumberPad(entry = entry, showsConfirm = false, showsDelete = false, showsDisplay = false, onKey = onKey)
+        if (!accepts) {
+            // Swallows touches while the pad is dimmed.
+            Box(Modifier.matchParentSize().pointerInput(Unit) {
+                awaitEachGesture {
+                    do {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
                 }
-            }
+            })
         }
     }
 }
 
 /**
- * The playing field: a flat card where the countdown runs, the shapes flash, the typed answer shows,
+ * The playing field, straight on the paper, where the countdown runs, the shapes flash, the typed answer shows,
  * and (after a miss) the shapes come back numbered. Everything time-based is drawn from the model's
  * phase clock, so it freezes with the game loop.
  */
@@ -126,8 +148,7 @@ private fun Field(game: ModelState<FlashCountModel>) {
     Box(
         Modifier
             .aspectRatio((FlashCountPuzzle.WIDTH / FlashCountPuzzle.HEIGHT).toFloat())
-            .clip(shape)
-            .background(Theme.surface, shape),
+            .clip(shape),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) { drawField(game.model, measurer) }
@@ -139,14 +160,19 @@ private fun Field(game: ModelState<FlashCountModel>) {
 @Composable
 private fun EntryOverlay(game: ModelState<FlashCountModel>) {
     val model = game.model
-    val showsEntry = model.phase == FlashCountModel.Phase.INPUT || model.outcome == FlashCountModel.Outcome.WON
-    if (!showsEntry) return
-    val digits = model.entry.filterIsInstance<PadToken.Digit>().joinToString("") { it.value.toString() }
+    val won = model.outcome == FlashCountModel.Outcome.WON
+    if (model.phase == FlashCountModel.Phase.INPUT || won) TypedAnswer(model.entry, won)
+}
+
+/** The number typed so far, large, or a faint question mark. */
+@Composable
+internal fun TypedAnswer(entry: List<PadToken>, won: Boolean) {
+    val digits = entry.filterIsInstance<PadToken.Digit>().joinToString("") { it.value.toString() }
     Text(
         if (digits.isEmpty()) "?" else digits,
-        Modifier.alpha(if (model.entry.isEmpty()) 0.25f else 1f),
+        Modifier.alpha(if (entry.isEmpty()) 0.25f else 1f),
         style = TextStyle(fontSize = 92.sp, fontWeight = AppFont.heavy, fontFeatureSettings = "tnum"),
-        color = if (model.outcome == FlashCountModel.Outcome.WON) Theme.success else Theme.ink,
+        color = if (won) Theme.success else Theme.ink,
         maxLines = 1,
         textAlign = TextAlign.Center,
     )
@@ -157,7 +183,9 @@ private fun DrawScope.drawField(model: FlashCountModel, measurer: TextMeasurer) 
     val scale = size.width / FlashCountPuzzle.WIDTH.toFloat()
     val t = model.phaseTime
     when (model.phase) {
-        FlashCountModel.Phase.LEAD_IN -> drawCountdown(model, scale)
+        FlashCountModel.Phase.LEAD_IN -> drawCountdown(
+            puzzle.targetKind, 0.085f * scale, FlashCountModel.COUNTDOWN_BEATS, model.countdownBeat, scale,
+        )
         FlashCountModel.Phase.SHOWING -> {
             val grow = min(1.0, t / POP_IN_DURATION)
             val fade = min(1.0, max(0.0, (puzzle.flashDuration - t) / FADE_OUT_DURATION))
@@ -173,17 +201,13 @@ private fun DrawScope.drawField(model: FlashCountModel, measurer: TextMeasurer) 
 }
 
 /** The kind to count in the middle, with one dot per countdown beat below it. */
-private fun DrawScope.drawCountdown(model: FlashCountModel, scale: Float) {
-    val puzzle = model.puzzle
-    val center = Offset(size.width / 2, size.height / 2)
-    drawShape(puzzle.targetKind, FlashCountPuzzle.TARGET_COLOR, center, 0.085f * scale, 0.0, 1.0)
-
-    val beats = FlashCountModel.COUNTDOWN_BEATS
+internal fun DrawScope.drawCountdown(kind: FlashCountKind, radius: Float, beats: Int, beat: Int, scale: Float) {
+    drawPath(FlashCountShapes.path(kind, center, radius, 0.0), Theme.accent)
     val dotRadius = max(3 * density, 0.013f * scale)
     val spacing = dotRadius * 3.5f
     for (index in 0 until beats) {
         val offset = (index - (beats - 1) / 2f) * spacing
-        val lit = index < model.countdownBeat
+        val lit = index < beat
         drawCircle(
             if (lit) Theme.ink else Theme.mutedInk.copy(alpha = Theme.mutedInk.alpha * 0.3f),
             dotRadius,
@@ -221,7 +245,7 @@ private fun DrawScope.drawShape(kind: FlashCountKind, color: Int, center: Offset
     drawPath(FlashCountShapes.path(kind, center, radius, rotation), FlashCountPalette.color(color).copy(alpha = opacity.toFloat()))
 }
 
-private fun DrawScope.drawBadge(number: Int, center: Offset, radius: Float, measurer: TextMeasurer) {
+internal fun DrawScope.drawBadge(number: Int, center: Offset, radius: Float, measurer: TextMeasurer) {
     val r = max(9 * density, radius * 0.5f)
     drawCircle(Theme.ink, r, center)
     val label = measurer.measure(

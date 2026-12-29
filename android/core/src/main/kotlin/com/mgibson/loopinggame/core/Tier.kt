@@ -58,6 +58,50 @@ enum class Tier(val rawValue: Int) {
     }
 }
 
+/**
+ * How hard a run is right now. Levels 1...6 are the tiers; the one-life dailies and Practice go past 6
+ * ([DailyKind.level]). Past 6 there are no harder settings to read, so every game keeps its tier 6
+ * settings and the whole game runs faster, while a win pays less and a loss costs more. It is shown to
+ * the player as "Tier 7", "Tier 8"...
+ */
+class RunLevel(number: Int) : Comparable<RunLevel> {
+    constructor(tier: Tier) : this(tier.rawValue)
+
+    /** 1...[TOP]. */
+    val number: Int = number.coerceIn(1, TOP)
+
+    /** The tier the games read their settings from. */
+    val tier: Tier get() = Tier.fromRaw(number.coerceAtMost(Tier.SIX.rawValue)) ?: Tier.SIX
+
+    /** Steps past tier 6. */
+    val over: Int get() = (number - Tier.SIX.rawValue).coerceAtLeast(0)
+
+    /** How fast every game's clock runs: 8% faster for each step past tier 6. */
+    val speed: Double get() = 1 + 0.08 * over
+
+    /**
+     * Share of a game's reward a win pays. Past tier 6 it keeps dropping 4% a step, to 60% at the
+     * least. A fixed-length game is at most `reward - 3` seconds long and runs `speed` times faster, so
+     * a win still adds more time than it took.
+     */
+    val rewardScale: Double get() = maxOf(0.6, tier.rewardScale - 0.04 * over)
+
+    fun reward(base: Double): Double = (base * rewardScale).roundedAway()
+
+    /** Seconds a loss costs: a second more for each step past tier 6. */
+    val failurePenalty: Double get() = tier.failurePenalty + over
+
+    override fun compareTo(other: RunLevel): Int = number.compareTo(other.number)
+    override fun equals(other: Any?): Boolean = other is RunLevel && other.number == number
+    override fun hashCode(): Int = number
+    override fun toString(): String = "RunLevel($number)"
+
+    companion object {
+        /** The highest level: tier 6 at about one and a half times the speed. */
+        const val TOP = 12
+    }
+}
+
 /** Maps progress in a run to a 0...1 difficulty via the tier. */
 object DifficultyCurve {
     /** Tier 1's difficulty. */

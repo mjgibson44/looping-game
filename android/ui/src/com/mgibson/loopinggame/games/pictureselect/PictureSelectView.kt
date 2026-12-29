@@ -22,7 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -127,9 +126,9 @@ private fun Tile(game: ModelState<PictureSelectModel>, tile: Int, side: Dp) {
                 contentAlignment = Alignment.Center,
             ) {
                 if (number != null) {
-                    Text("$number", style = AppFont.headline, fontWeight = AppFont.heavy, color = Color.White)
+                    Text("$number", style = AppFont.headline, fontWeight = AppFont.heavy, color = Theme.background)
                 } else {
-                    Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Check, null, tint = Theme.background, modifier = Modifier.size(18.dp))
                 }
             }
         }

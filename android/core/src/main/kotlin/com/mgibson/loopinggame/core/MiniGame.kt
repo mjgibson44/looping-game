@@ -29,7 +29,9 @@ enum class MiniGameID(val rawValue: String) {
     BEAT_TAP("beatTap"),
     LEDGES("ledges"),
     DEER("deer"),
-    INNER_CLOCK("innerClock");
+    INNER_CLOCK("innerClock"),
+    FLURRY("flurry"),
+    KEEP_COUNT("keepCount");
 
     companion object {
         fun fromRaw(raw: String): MiniGameID? = entries.firstOrNull { it.rawValue == raw }
@@ -57,6 +59,11 @@ data class MiniGameRules(
      * its own measure reports it with `MiniGameContext.score` right before it finishes.
      */
     val scored: Boolean = false,
+    /**
+     * Puzzle Precision: a game with something to memorize leaves it up until the player taps to start
+     * answering (Memory Sequence, Sandwich, Grid Memory), with no study bar.
+     */
+    val untimedStudy: Boolean = false,
 ) {
     companion object {
         val standard = MiniGameRules()
@@ -97,4 +104,9 @@ data class MiniGameInfo(
     val title: String,
     /** Seconds added to the time bank on success. */
     val reward: Double,
+    /**
+     * Hides the run's clock while the game is on screen, for a game where the clock would give the answer
+     * away (Inner Clock).
+     */
+    val hidesClock: Boolean = false,
 )

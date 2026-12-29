@@ -1,0 +1,74 @@
+# Checks the Android app, and that it still plays by the iOS app's rules. See docs/PARITY.md.
+name: Android
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Runs the iOS rules and puzzle generators, and checks that parity/golden.txt is what they produce.
+  # If this fails, an iOS change altered the rules: run parity/generate.sh and commit golden.txt. The
+  # Android tests then say what Android has to change.
+  ios-rules:
+    name: iOS rules match golden.txt
+    runs-on: ubuntu-latest
+    container: swift:6.0.3-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: parity/generate.sh --check
+
+  # Doesn't fail: it lists the iOS changes that nobody has ported yet, in the run's summary.
+  to-port:
+    name: iOS changes to port
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          { echo '```'; parity/status.sh; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  core:
+    name: Rules and games
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :core:test
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-report
+          path: android/core/build/reports/tests
+
+  app:
+    name: App, lint and desktop build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      # The preview build is the shrunk release code, signed with a debug key, to try on a phone.
+      - run: ./gradlew :desktop:compileKotlin :app:lintDebug :app:testDebugUnitTest :app:assemblePreview
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: two-thumbs-up-preview-apk
+          path: android/app/build/outputs/apk/preview/app-preview.apk

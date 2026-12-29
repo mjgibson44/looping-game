@@ -10,8 +10,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import com.mgibson.loopinggame.core.Storage
+import com.mgibson.loopinggame.core.InMemoryStore
+import com.mgibson.loopinggame.core.MiniGameRegistry
 import com.mgibson.loopinggame.core.StatsMigration
+import com.mgibson.loopinggame.core.Storage
 import com.mgibson.loopinggame.ui.LaunchOptions
 import com.mgibson.loopinggame.ui.LoopingApp
 import org.jetbrains.skia.EncodedImageFormat
@@ -28,6 +30,11 @@ import java.io.File
  * - `-tap x,y@t` taps at (x, y) in dp at time t; `-hold x,y@t1-t2` holds; `-drag x1,y1>x2,y2@t1-t2`
  *   drags. Repeat any of them.
  * - `-frames <dir>` also writes a shot every `-every <s>` seconds (default 0.25) into a folder.
+ *
+ * A whole gallery at once: `-gallery <dir>` writes the home screen, its menus and every game (at `-tier`)
+ * into a folder, in light and dark (or one, with `-light`/`-dark`), to look over after a change to the look.
+ * `-only a,b` limits it to some of them.
+ *
  * Points are in the app's coordinates (dp), the screenshot is at 2x.
  */
 fun main(args: Array<String>) {
@@ -37,13 +44,18 @@ fun main(args: Array<String>) {
     StatsMigration.run()
     val screenshot = value(arguments, "-screenshot")
     val dark = "-dark" in arguments
+    val gallery = value(arguments, "-gallery")
+    if (gallery != null) {
+        renderGallery(arguments, File(gallery))
+        return
+    }
     if (screenshot != null) {
-        Storage.store = com.mgibson.loopinggame.core.InMemoryStore()
+        Storage.store = InMemoryStore()
         renderHeadless(arguments, File(screenshot)) { LoopingApp(darkTheme = dark, options = options) }
         return
     }
     application {
-        Window(onCloseRequest = ::exitApplication, title = "Tiny Trials", state = WindowState(size = DpSize(390.dp, 844.dp))) {
+        Window(onCloseRequest = ::exitApplication, title = "Two Thumbs Up", state = WindowState(size = DpSize(390.dp, 844.dp))) {
             LoopingApp(darkTheme = dark, options = options)
         }
     }
@@ -77,6 +89,32 @@ private class Drag(val from: Offset, val to: Offset, override val start: Double,
 private fun point(text: String): Offset {
     val (x, y) = text.split(",").map { it.trim().toFloat() }
     return Offset(x, y)
+}
+
+private class Shot(val name: String, val arguments: List<String>, val seconds: Double)
+
+/** Home's buttons, in dp on the 390×844 screen: Solo, then Daily and Practice under it. */
+private val menuShots = listOf(
+    Shot("home", emptyList(), 2.0),
+    Shot("solo", listOf("-tap", "195,630@1.5"), 2.0),
+    Shot("daily", listOf("-tap", "110,730@1.5"), 2.0),
+    Shot("practice", listOf("-tap", "280,730@1.5"), 2.0),
+)
+
+private fun renderGallery(arguments: List<String>, folder: File) {
+    val only = value(arguments, "-only")?.split(",")
+    val tier = value(arguments, "-tier") ?: "3"
+    val games = MiniGameRegistry.all.map { Shot(it.id.rawValue, listOf("-practice", it.id.rawValue, "-tier", tier, "-seed", "7"), 1.5) }
+    for (dark in listOf(false, true)) {
+        if (dark && "-light" in arguments || !dark && "-dark" in arguments) continue
+        for (shot in menuShots + games) {
+            if (only != null && shot.name !in only) continue
+            Storage.store = InMemoryStore()
+            val all = arguments + shot.arguments + listOf("-time", "${shot.seconds}")
+            val out = File(folder, "${shot.name}-${if (dark) "dark" else "light"}.png")
+            renderHeadless(all, out) { LoopingApp(darkTheme = dark, options = LaunchOptions.parse(shot.arguments)) }
+        }
+    }
 }
 
 private fun renderHeadless(arguments: List<String>, out: File, content: @Composable () -> Unit) {
@@ -131,6 +169,8 @@ private fun renderHeadless(arguments: List<String>, out: File, content: @Composa
             out.absoluteFile.parentFile?.mkdirs()
             out.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
+        // Native memory the garbage collector doesn't see.
+        image.close()
         time += frame
         // Let coroutines that wait on real time (short delays before a result) catch up a little.
         Thread.sleep(2)

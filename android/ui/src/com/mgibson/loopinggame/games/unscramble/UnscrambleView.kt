@@ -44,10 +44,10 @@ import com.mgibson.loopinggame.ui.components.ModelState
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val GAP = 6.dp
 private val PANEL_PADDING = 16.dp
@@ -113,8 +113,7 @@ private fun Cluster(game: ModelState<UnscrambleModel>, side: Dp, width: Dp, shak
         Modifier
             .miniGamePlayArea()
             .fillMaxWidth()
-            .height(height)
-            .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius)),
+            .height(height),
     ) {
         // Answer slots.
         for (slot in 0 until count) {
@@ -146,7 +145,6 @@ private fun Cluster(game: ModelState<UnscrambleModel>, side: Dp, width: Dp, shak
             val targetX by animateDpAsState(if (placed) x(slot) else x(tile), moveSpring(), label = "tileX")
             val targetY by animateDpAsState(if (placed) answerY else scrambleY, moveSpring(), label = "tileY")
             val fill = if (placed) fill(model, slot) else Theme.ink
-            val label = if (placed) Color.White else Theme.background
             Box(
                 Modifier
                     .offset(targetX + if (placed) shakeX else 0.dp, targetY)
@@ -159,7 +157,7 @@ private fun Cluster(game: ModelState<UnscrambleModel>, side: Dp, width: Dp, shak
                     model.puzzle.letters[tile].uppercase(),
                     fontSize = (side.value * 0.56f).sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = label,
+                    color = Theme.background,
                 )
             }
         }
@@ -167,8 +165,8 @@ private fun Cluster(game: ModelState<UnscrambleModel>, side: Dp, width: Dp, shak
 }
 
 /**
- * Letters to read are ink; placed ones take the accent, green once the word is done, and the
- * out-of-sequence letter that lost the round is red until the answer is shown in green.
+ * Letters to read are ink; placed ones take the accent, ink once the word is done, and the
+ * out-of-sequence letter that lost the round is red until the answer is shown in ink.
  */
 private fun fill(model: UnscrambleModel, slot: Int): Color = when {
     model.outcome == UnscrambleModel.Outcome.WON || model.isRevealed -> Theme.success

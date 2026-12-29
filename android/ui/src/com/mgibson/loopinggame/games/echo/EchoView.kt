@@ -39,8 +39,8 @@ import com.mgibson.loopinggame.ui.components.ModelState
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 private val SPACING = 10.dp
 private val INSET = 10.dp
@@ -120,7 +120,6 @@ private fun Board(game: ModelState<EchoModel>, modifier: Modifier) {
         Box(
             Modifier
                 .size(side)
-                .background(Theme.surface, RoundedCornerShape(Theme.cornerRadius))
                 .padding(INSET)
                 // Reports every finger's landing point immediately, so nothing waits for it to move or lift.
                 .pointerInput(Unit) {
@@ -142,7 +141,7 @@ private fun Board(game: ModelState<EchoModel>, modifier: Modifier) {
                 for (row in 0 until 2) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(SPACING)) {
                         for (column in 0 until 2) {
-                            Pad(row * 2 + column, mode(model, row * 2 + column), Modifier.weight(1f).fillMaxSize())
+                            Pad(mode(model, row * 2 + column), Modifier.weight(1f).fillMaxSize())
                         }
                     }
                 }
@@ -158,19 +157,24 @@ private fun mode(model: EchoModel, pad: Int): PadMode {
     return PadMode.IDLE
 }
 
-/** Dim until lit. A wrong tap turns its pad red with a cross; the pad that was due gets a tick. */
+/**
+ * Every pad is the same flat tile, told apart by its place and its note: plain until it lights up in
+ * ink. A wrong tap turns its pad red with a cross; the pad that was due gets a tick.
+ */
 @Composable
-private fun Pad(pad: Int, mode: PadMode, modifier: Modifier) {
-    val base = if (mode == PadMode.WRONG) Theme.failure else Color(EchoPalette.colors[pad])
-    // Dark mode needs a brighter dim state for the deep blue pad to read against the panel.
-    val alpha = if (mode == PadMode.IDLE) (if (Theme.isDark) 0.45f else 0.3f) else 1f
-    val fill by animateColorAsState(base.copy(alpha = alpha), tween(80), label = "pad")
+private fun Pad(mode: PadMode, modifier: Modifier) {
+    val color = when (mode) {
+        PadMode.IDLE -> Theme.surfaceStrong
+        PadMode.LIT, PadMode.EXPECTED -> Theme.ink
+        PadMode.WRONG -> Theme.failure
+    }
+    val fill by animateColorAsState(color, tween(80), label = "pad")
     Box(modifier.background(fill, RoundedCornerShape(Theme.cornerRadius)), contentAlignment = Alignment.Center) {
         if (mode == PadMode.WRONG || mode == PadMode.EXPECTED) {
             Icon(
                 if (mode == PadMode.WRONG) Icons.Filled.Close else Icons.Filled.Check,
                 null,
-                tint = if (mode == PadMode.WRONG) Color.White else Color(EchoPalette.iconColors[pad]),
+                tint = Theme.background,
                 modifier = Modifier.size(52.dp),
             )
         }

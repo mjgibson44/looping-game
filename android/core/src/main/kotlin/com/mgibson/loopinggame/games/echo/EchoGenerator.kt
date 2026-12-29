@@ -40,23 +40,6 @@ data class EchoPuzzle(
     }
 }
 
-/**
- * Pad colours (ARGB): the Okabe–Ito yellow, sky blue, vermillion and deep blue that Spot the Match uses.
- * No red/green pair, and each sits at its own brightness, so they stay apart with any common colour
- * blindness (and each pad also has its own place and note).
- */
-object EchoPalette {
-    val colors: List<Long> = listOf(
-        0xFFF0E342, // 0.94, 0.89, 0.26
-        0xFF57B5E8, // 0.34, 0.71, 0.91
-        0xFFD65E00, // 0.84, 0.37, 0.0
-        0xFF0073B3, // 0.0, 0.45, 0.70
-    )
-
-    /** Icons on the two light pads are dark (black at 70%), on the two dark pads white. */
-    val iconColors: List<Long> = listOf(0xB3000000, 0xB3000000, 0xFFFFFFFF, 0xFFFFFFFF)
-}
-
 object EchoGenerator {
     data class Settings(val length: Int, val stepDuration: Double)
 

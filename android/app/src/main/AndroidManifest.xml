@@ -3,17 +3,24 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- appCategory="game" also keeps the app in portrait on tablets, where Android 16 ignores
+         screenOrientation for other apps. -->
     <application
         android:allowBackup="true"
+        android:appCategory="game"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="false"
         android:theme="@style/Theme.Looping">
+        <!-- configChanges: a run lives in memory, so the activity must not be recreated in the middle of one. -->
         <activity
             android:name=".android.MainActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

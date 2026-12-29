@@ -47,12 +47,12 @@ import com.mgibson.loopinggame.ui.components.PressButton
 import com.mgibson.loopinggame.ui.components.Theme
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 @Composable
 fun PathfinderView(ctx: MiniGameContext) {
@@ -146,9 +146,6 @@ private fun DrawScope.drawBoard(model: PathfinderModel, flag: VectorPainter) {
         Rect(origin.x + cell.column * s + inset, origin.y + cell.row * s + inset,
             origin.x + (cell.column + 1) * s - inset, origin.y + (cell.row + 1) * s - inset)
 
-    // The play area.
-    drawRoundRect(Theme.surface, origin, boardSize, CornerRadius(Theme.cornerRadius.toPx()))
-
     // Cells: open ground, rocks and the goal.
     val gap = max(2f * density, s * 0.05f)
     val corner = s * 0.2f
@@ -158,7 +155,7 @@ private fun DrawScope.drawBoard(model: PathfinderModel, flag: VectorPainter) {
             val fill = when {
                 cell == model.crashCell -> Theme.failure
                 puzzle.isBlocked(cell) -> Theme.ink
-                cell == puzzle.goal -> Theme.success.copy(alpha = 0.3f)
+                cell == puzzle.goal -> Theme.accent
                 else -> Theme.surfaceStrong
             }
             val r = rect(cell, gap)
@@ -167,7 +164,7 @@ private fun DrawScope.drawBoard(model: PathfinderModel, flag: VectorPainter) {
     }
     val flagRect = rect(puzzle.goal, s * 0.26f)
     translate(flagRect.left, flagRect.top) {
-        with(flag) { draw(flagRect.size, colorFilter = ColorFilter.tint(Theme.success)) }
+        with(flag) { draw(flagRect.size, colorFilter = ColorFilter.tint(Theme.onAccent)) }
     }
 
     // Walking off the board: a red bar along the edge the player bumped into.
@@ -201,5 +198,5 @@ private fun DrawScope.drawBoard(model: PathfinderModel, flag: VectorPainter) {
         val p3 = point(angle - 2.4, r * 0.55f)
         moveTo(p0.x, p0.y); lineTo(p1.x, p1.y); lineTo(p2.x, p2.y); lineTo(p3.x, p3.y); close()
     }
-    drawPath(arrow, Color.White)
+    drawPath(arrow, Theme.background)
 }

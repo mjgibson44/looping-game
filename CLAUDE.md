@@ -10,7 +10,10 @@ iOS (iPhone, portrait, iOS 18+) SwiftUI game. You get a time bank (60s to start,
 - Swift 6, with **default MainActor isolation** (`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`). Tests use Swift Testing (`import Testing`, `@Test`, `#expect`) and `@testable import LoopingGame`.
 
 ## Android
-`android/` is the Android version (Kotlin + Jetpack Compose), with the same games and rules; see `android/README.md` for its layout, build commands and Swift→Kotlin porting notes. It has no Duel or online leaderboards yet. When a game's rules, tuning or look change on iOS, make the same change in its Android port (`android/core/.../games/<name>/` and `android/ui/src/.../games/<name>/`) and its tests.
+`android/` is the Android version (Kotlin + Jetpack Compose), with the same games, rules and look; see `android/README.md` for its layout, build commands and Swift→Kotlin porting notes, and `android/PLAY_STORE.md` for its release. `docs/PARITY.md` says what must match, how it's checked and where the two differ on purpose (no Multiplayer or leaderboards: they need Game Center). When a game's rules, tuning or look change on iOS:
+- Make the same change in its Android port (`android/core/.../games/<name>/` and `android/ui/src/.../games/<name>/`) and its tests. If the user wants iOS alone, leave Android and say what is left to port; `parity/status.sh` keeps the list.
+- If the rules or a generator changed, run `parity/generate.sh` (needs a Swift compiler, not Xcode) and commit `parity/golden.txt`, which Android's `ParityTest` checks against.
+- Once Android matches everything `parity/status.sh` lists, run `parity/status.sh --done` and commit the mark.
 
 ## Architecture
 - `LoopingGame/Core/MiniGame/MiniGame.swift`: `MiniGameID`, `MiniGameContext` (`difficulty` 0...1, `seed`, `finish(.success/.failure)`, `penalize(seconds)`, `bonus(seconds)`, `rules`, `score(quality)`), `MiniGameRules` (`bonuses`, `hardcore`, `expert`, `scored`), `MiniGameDescriptor`.

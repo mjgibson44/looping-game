@@ -8,7 +8,11 @@ import kotlin.math.max
  * Input phase: the sequence is hidden and the player re-enters it. Wins the moment the entry
  * equals the sequence; loses if a full-length entry is wrong.
  */
-class MemorySequenceModel(val puzzle: MemorySequencePuzzle) {
+class MemorySequenceModel(
+    val puzzle: MemorySequencePuzzle,
+    /** The study phase lasts until [startEarly] (Puzzle Precision), with no time limit. */
+    val untimedStudy: Boolean = false,
+) {
     enum class Phase { SHOWING, INPUT }
     enum class Outcome { PLAYING, WON, LOST }
 
@@ -31,7 +35,7 @@ class MemorySequenceModel(val puzzle: MemorySequencePuzzle) {
     fun step(dt: Double) {
         if (phase != Phase.SHOWING) return
         elapsed += dt
-        if (elapsed >= puzzle.studyDuration) phase = Phase.INPUT
+        if (!untimedStudy && elapsed >= puzzle.studyDuration) phase = Phase.INPUT
     }
 
     /** The player is ready before the study time runs out: hide the sequence and start input. */

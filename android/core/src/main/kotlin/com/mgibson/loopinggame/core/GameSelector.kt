@@ -31,7 +31,7 @@ class GameSelector(val pool: List<MiniGameID>, played: Set<MiniGameID> = emptySe
         val unseen = remaining.filter { it !in played }
         if (unseen.isNotEmpty()) remaining = unseen
         if (remaining.size > 1) remaining = remaining.filter { it != last }
-        val id = remaining[rng.nextInt(remaining.size)]
+        val id = remaining[rng.nextModulo(remaining.size)]
         played = played + id
         pass = pass + id
         last = id

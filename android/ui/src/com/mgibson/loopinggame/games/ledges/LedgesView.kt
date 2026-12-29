@@ -23,7 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -42,13 +42,14 @@ import com.mgibson.loopinggame.ui.components.MiniGameScaffold
 import com.mgibson.loopinggame.ui.components.ModelState
 import com.mgibson.loopinggame.ui.components.PressButton
 import com.mgibson.loopinggame.ui.components.Theme
+import com.mgibson.loopinggame.ui.components.miniGameEdgeToEdge
 import com.mgibson.loopinggame.ui.components.miniGamePlayArea
 import com.mgibson.loopinggame.ui.components.rememberModel
-import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /**
  * Columns visible across the board, and where the car's front bumper is (in columns from the
@@ -94,12 +95,13 @@ fun LedgesView(ctx: MiniGameContext) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 EdgePips(game)
+                // No card: the scene runs out to the screen's sides.
                 Canvas(
                     Modifier
-                        .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(Theme.cornerRadius))
-                        .background(Theme.surface),
+                        .miniGameEdgeToEdge()
+                        .fillMaxWidth()
+                        .clipToBounds(),
                 ) { drawBoard(game.model) }
             }
             Row(Modifier.height(CONTROL_ROW_HEIGHT), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -110,7 +112,7 @@ fun LedgesView(ctx: MiniGameContext) {
     }
 }
 
-/** One pip per edge: green once crossed, red where you crashed. */
+/** One pip per edge: ink once crossed, red where you crashed. */
 @Composable
 private fun EdgePips(game: ModelState<LedgesModel>) {
     val model = game.model
@@ -206,7 +208,7 @@ private fun DrawScope.drawColumn(
  */
 private fun DrawScope.drawCar(model: LedgesModel, frontX: Float, groundY: Float, h: Float) {
     val colour = if (model.outcome == Outcome.LOST) Theme.failure else Theme.accent
-    val surface = Theme.surface
+    val paper = Theme.background
     val length = h * 1.6f
     val back = frontX - length
     val wheel = h * 0.21f
@@ -220,7 +222,7 @@ private fun DrawScope.drawCar(model: LedgesModel, frontX: Float, groundY: Float,
     drawRoundRect(colour, Offset(cabinX, cabinY), Size(cabinW, cabinH), CornerRadius(h * 0.18f))
     val inset = h * 0.08f
     drawRoundRect(
-        surface,
+        paper,
         Offset(cabinX + inset, cabinY + inset + h * 0.02f),
         Size(cabinW - inset * 2, cabinH - inset * 2),
         CornerRadius(h * 0.1f),
@@ -233,7 +235,7 @@ private fun DrawScope.drawCar(model: LedgesModel, frontX: Float, groundY: Float,
     for (cx in listOf(back + length * 0.24f, frontX - length * 0.22f)) {
         drawCircle(Theme.ink, wheel, Offset(cx, wheelY))
         drawLine(
-            surface,
+            paper,
             Offset(cx - dx, wheelY - dy),
             Offset(cx + dx, wheelY + dy),
             strokeWidth = max(1.5f * density, wheel * 0.25f),

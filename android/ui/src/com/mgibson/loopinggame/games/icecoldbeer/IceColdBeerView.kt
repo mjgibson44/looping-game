@@ -1,7 +1,6 @@
 package com.mgibson.loopinggame.games.icecoldbeer
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -85,8 +84,7 @@ fun IceColdBeerView(ctx: MiniGameContext) {
                     Modifier
                         .size(width, width / aspect)
                         .miniGamePlayArea()
-                        .clip(RoundedCornerShape(Theme.cornerRadius))
-                        .background(Theme.surface),
+                        .clip(RoundedCornerShape(Theme.cornerRadius)),
                 ) { drawBoard(game.model, showsBonus, textMeasurer) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -124,11 +122,13 @@ private fun DrawScope.drawBoard(model: IceColdBeerModel, showsBonus: Boolean, te
         drawText(layout, topLeft = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f))
     }
 
-    // The lit hole: a filled target with one concentric ring.
+    // The lit hole: a target, two concentric rings round a dot, so it stands apart from the solid holes.
     val target = model.puzzle.target
     val success = Theme.success
-    drawCircle(success.copy(alpha = 0.6f), (holeR * 1.45).toFloat() * sx, point(target.x, target.y), style = Stroke(line))
-    disc(target.x, target.y, holeR, success)
+    for (ring in listOf(1.45, 0.85)) {
+        drawCircle(success, (holeR * ring).toFloat() * sx, point(target.x, target.y), style = Stroke(line * 1.5f))
+    }
+    disc(target.x, target.y, holeR * 0.35, success)
 
     // Fire rising from the bottom: a flat band with a row of flame tips reaching `fireY`.
     if (model.hasFire) {

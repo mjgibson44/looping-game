@@ -48,7 +48,7 @@ fun PressButton(
     title: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    tint: Color = Theme.ink,
+    tint: Color = Theme.accent,
     isEnabled: Boolean = true,
     fillsHeight: Boolean = false,
     iconOnly: Boolean = false,

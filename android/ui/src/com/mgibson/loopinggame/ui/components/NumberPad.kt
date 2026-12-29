@@ -132,7 +132,7 @@ fun NumberPad(
                     val canConfirm = confirmEnabled && entry.isNotEmpty()
                     PadKey(Modifier.fillMaxWidth().height(56.dp), confirm = true, enabled = canConfirm,
                         onClick = { Haptics.tap(); onConfirm() }) {
-                        Icon(Icons.Filled.Check, "Confirm", tint = Color.White)
+                        Icon(Icons.Filled.Check, "Confirm", tint = Theme.background)
                     }
                 }
             }
@@ -187,7 +187,7 @@ private fun PadKey(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val isDown = pressed && enabled
-    val fill = if (confirm) Theme.success.copy(alpha = if (isDown) 0.75f else 1f)
+    val fill = if (confirm) Theme.accent.copy(alpha = if (isDown) 0.75f else 1f)
     else if (isDown) Theme.surfaceStrong else Theme.surface
     Box(
         modifier

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,14 +25,23 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+/** The scaffold's gap at each side of the screen. */
+private val SIDE_INSET = 16.dp
+
+/** How much wider a board with [miniGameEdgeToEdge] can be than the space its game is given. */
+val EDGE_TO_EDGE_EXTRA = SIDE_INSET * 2
 
 /** Where the scaffold is on screen, so a play area inside it can report its top. */
 private class PlayAreaTracker {
@@ -49,7 +59,16 @@ private val LocalPlayAreaTracker = staticCompositionLocalOf<PlayAreaTracker?> { 
  * down to sit just above it, so the instruction is next to the action.
  */
 @Composable
-fun MiniGameScaffold(headline: String, content: @Composable BoxScope.() -> Unit) {
+fun MiniGameScaffold(headline: String, content: @Composable BoxScope.() -> Unit) =
+    MiniGameScaffold(AnnotatedString(headline), content = content)
+
+/** A headline built from an [AnnotatedString], so it can draw a symbol inline (Flash Count's orange star). */
+@Composable
+fun MiniGameScaffold(
+    headline: AnnotatedString,
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
+    content: @Composable BoxScope.() -> Unit,
+) {
     val gap = 12.dp
     val density = LocalDensity.current
     var headlineHeight by remember { mutableIntStateOf(0) }
@@ -63,25 +82,26 @@ fun MiniGameScaffold(headline: String, content: @Composable BoxScope.() -> Unit)
     Box(
         Modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .padding(start = SIDE_INSET, end = SIDE_INSET, bottom = 12.dp)
             .onGloballyPositioned { tracker.scaffold = it },
     ) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            // Reserves the headline's space at the top; the visible copy is drawn on top.
-            Headline(headline, Modifier.alpha(0f).onSizeChanged { headlineHeight = it.height })
+            // Reserves the headline's space at the top; the visible copy is drawn on top. Hidden from TalkBack.
+            Headline(headline, inlineContent, Modifier.alpha(0f).clearAndSetSemantics {}.onSizeChanged { headlineHeight = it.height })
             CompositionLocalProvider(LocalPlayAreaTracker provides tracker) {
                 Box(Modifier.fillMaxWidth().weight(1f), content = content)
             }
         }
-        Headline(headline, Modifier.offset { IntOffset(0, offset.roundToInt()) })
+        Headline(headline, inlineContent, Modifier.offset { IntOffset(0, offset.roundToInt()) })
     }
 }
 
 @Composable
-private fun Headline(text: String, modifier: Modifier) {
+private fun Headline(text: AnnotatedString, inlineContent: Map<String, InlineTextContent>, modifier: Modifier) {
     Text(
         text,
         modifier.fillMaxWidth(),
+        inlineContent = inlineContent,
         style = AppFont.title2,
         fontWeight = AppFont.heavy,
         textAlign = TextAlign.Center,
@@ -105,4 +125,20 @@ fun Modifier.miniGamePlayArea(): Modifier = composed {
             tracker.onTop(scaffold.localPositionOf(coordinates, Offset.Zero).y)
         }
     }
+}
+
+/**
+ * Lets a board reach the sides of the screen, through the scaffold's side gaps. Put it before the
+ * board's `aspectRatio` (so the board scales up to the full width) and before any `clip`.
+ */
+fun Modifier.miniGameEdgeToEdge(): Modifier = layout { measurable, constraints ->
+    val inset = SIDE_INSET.roundToPx()
+    val wider = constraints.copy(
+        minWidth = if (constraints.minWidth > 0) constraints.minWidth + 2 * inset else 0,
+        maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + 2 * inset else constraints.maxWidth,
+    )
+    val board = measurable.measure(wider)
+    // A board the full width of the screen takes the scaffold's width and hangs over both sides.
+    val overhang = (board.width - constraints.maxWidth).coerceIn(0, 2 * inset)
+    layout(board.width - overhang, board.height) { board.place(-overhang / 2, 0) }
 }

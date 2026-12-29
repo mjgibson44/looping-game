@@ -10,8 +10,11 @@ import kotlin.math.sqrt
  */
 object JumperTuning {
     const val VIEW_WIDTH = 9.0
-    /** Canvas shows world y in `-GROUND_DEPTH ... VIEW_HEIGHT - GROUND_DEPTH`. */
-    const val VIEW_HEIGHT = 4.0
+    /**
+     * The least world height the canvas shows (`-GROUND_DEPTH ... VIEW_HEIGHT - GROUND_DEPTH`); a taller
+     * canvas shows more sky.
+     */
+    const val VIEW_HEIGHT = 5.0
     const val GROUND_DEPTH = 0.5
 
     /** Player centre x on screen (fixed). */
